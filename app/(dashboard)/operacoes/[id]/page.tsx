@@ -10,6 +10,9 @@ import { FolderOpen } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { AcoesEtapa } from './acoes-etapa';
 import { PainelProposta } from './painel-proposta';
+import { PainelEtapa, type ParecerView } from './painel-etapa';
+import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
+import { acoesDisponiveis, comQuem, TAREFA } from '@/lib/fluxo/passagens';
 import {
   avaliarProposta,
   COLUNAS_FATOR_LOA,
@@ -159,6 +162,8 @@ export default async function OperacaoDetalhePage({
     { data: documentos },
     { data: tarefas },
     { data: usuariosOpt },
+    fluxo,
+    { data: pareceres },
   ] = await Promise.all([
     supabase
       .from('usuarios')
@@ -227,10 +232,24 @@ export default async function OperacaoDetalhePage({
       >(),
     supabase
       .from('usuarios')
-      .select('id, nome')
+      .select('id, nome, perfil:perfis(slug)')
       .eq('ativo', true)
       .order('nome')
-      .returns<{ id: string; nome: string | null }[]>(),
+      .returns<{ id: string; nome: string | null; perfil: { slug: string } | null }[]>(),
+    carregarContextoFluxo(supabase, id),
+    supabase
+      .from('pareceres')
+      .select(
+        'id, tipo, decisao, texto, created_at, autor:usuarios(nome), documento:documentos(id, nome_original)',
+      )
+      .eq('operacao_id', id)
+      .order('created_at')
+      .returns<
+        (Omit<ParecerView, 'autor' | 'documento'> & {
+          autor: { nome: string | null } | null;
+          documento: { id: string; nome_original: string } | null;
+        })[]
+      >(),
   ]);
 
   const calculo = await calculoP;
@@ -252,6 +271,46 @@ export default async function OperacaoDetalhePage({
   };
 
   const role = usuario?.perfil?.slug ?? '';
+
+  // Passagens depois do aceite (lib/fluxo/passagens.ts): com quem está e o
+  // que a pessoa logada pode fazer agora.
+  const PERFIL_LABEL: Record<string, string> = {
+    admin: 'Admin',
+    gestao: 'Gestão',
+    juridico: 'Jurídico',
+    broker: 'Broker',
+  };
+  const pessoas = usuariosOpt ?? [];
+  const comQuemId = comQuem({
+    responsavelId: fluxo.ok ? fluxo.ctx.responsavelId : null,
+    donoId: fluxo.ok ? fluxo.ctx.donoId : '',
+  });
+  const comQuemUser = pessoas.find((u) => u.id === comQuemId);
+  const comQuemView = {
+    nome: comQuemUser?.nome ?? '—',
+    // Nomes de teste já trazem o papel entre parênteses ("Robson (Jurídico)").
+    perfil: comQuemUser?.nome?.includes('(')
+      ? ''
+      : (PERFIL_LABEL[comQuemUser?.perfil?.slug ?? ''] ?? ''),
+    ehVoce: comQuemId === user.id,
+  };
+  const acoesFluxo = fluxo.ok ? acoesDisponiveis(fluxo.ctx) : [];
+  const pareceresView: ParecerView[] = (pareceres ?? []).map((x) => ({
+    ...x,
+    autor: x.autor?.nome ?? null,
+    documento: x.documento ? { id: x.documento.id, nome: x.documento.nome_original } : null,
+  }));
+  const pedidoAberto =
+    (tarefas ?? []).find(
+      (t) =>
+        t.titulo.startsWith(TAREFA.pedidoDoJuridico) &&
+        ['pendente', 'em_andamento'].includes(t.status),
+    )?.descricao ?? null;
+  const mostrarPainelEtapa =
+    fluxo.ok &&
+    op.etapa_atual !== 'precificacao' &&
+    !(op.etapa_atual === 'aceite' && op.preco_aceito !== true) &&
+    (!['finalizada', 'cancelada'].includes(op.etapa_atual) || pareceresView.length > 0);
   const podeAvancar = ['admin', 'gestao'].includes(role);
   const isAdmin = role === 'admin';
 
@@ -335,6 +394,18 @@ export default async function OperacaoDetalhePage({
               {op.cedente_nome}
             </h1>
             <Badge className={classesEtapa(op.etapa_atual)}>{labelEtapa(op.etapa_atual)}</Badge>
+            {!['precificacao', 'aceite', 'finalizada', 'cancelada'].includes(op.etapa_atual) && (
+              <span className="text-sm text-neutral-500">
+                {comQuemView.ehVoce ? (
+                  <strong className="text-sky-700">Com você</strong>
+                ) : (
+                  <>
+                    Com: <strong className="text-neutral-900">{comQuemView.nome}</strong>
+                    {comQuemView.perfil && ` (${comQuemView.perfil})`}
+                  </>
+                )}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-sm text-neutral-500">
             {labelTipo(op.tipo)} · <span className="capitalize">{op.esfera}</span> ·{' '}
@@ -399,6 +470,35 @@ export default async function OperacaoDetalhePage({
                   : pronto
                     ? null
                     : 'A conta da operação não fechou; veja a memória de cálculo.',
+            }}
+          />
+        </div>
+      )}
+
+      {mostrarPainelEtapa && fluxo.ok && (
+        <div className="mb-6">
+          <PainelEtapa
+            operacaoId={op.id}
+            etapa={op.etapa_atual}
+            comQuem={comQuemView}
+            acoes={acoesFluxo}
+            advogados={pessoas
+              .filter((u) => u.perfil?.slug === 'juridico')
+              // Estagiários também têm perfil jurídico; o advogado vem primeiro.
+              .sort(
+                (a, b) =>
+                  Number(/estagi/i.test(a.nome ?? '')) - Number(/estagi/i.test(b.nome ?? '')),
+              )
+              .map((u) => ({ id: u.id, nome: u.nome ?? '—' }))}
+            analistas={pessoas
+              .filter((u) => u.perfil?.slug === 'admin')
+              .map((u) => ({ id: u.id, nome: u.nome ?? '—' }))}
+            juridicoAtualId={fluxo.ctx.juridicoId}
+            pareceres={pareceresView}
+            pedidoAberto={pedidoAberto}
+            documentos={{
+              cedenteCompleto: fluxo.ctx.cedenteCompleto,
+              certidoesCompletas: fluxo.ctx.certidoesCompletas,
             }}
           />
         </div>
