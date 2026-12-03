@@ -8,9 +8,8 @@ import { TabTarefas, type Tarefa, type UsuarioOpt } from './tab-tarefas';
 import type { ContextoCedente } from '@/lib/documentos-checklist';
 import type { RedFlag } from '@/lib/judit/types';
 import { cn } from '@/lib/utils';
-import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
-import { Calculator, Info } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -202,110 +201,160 @@ export function DetalheTabs({
 function TabDetalhes({
   op,
   operacaoId,
-  atualizado,
+  atualizado: a,
 }: {
   op: OperacaoDetalhes;
   operacaoId: string;
   atualizado: ValorAtualizado;
 }) {
-  const totalPct = (v: number | null | undefined) =>
-    op.valor_total > 0 && v ? `${((v / op.valor_total) * 100).toFixed(2)}% do total` : '—';
+  // Mesmo desenho da Lajedo (pedido do Mateo em 03/12/2026): o que o ofício
+  // disse na data-base em cartões neutros, e o valor de hoje em cartões
+  // coloridos — verde o que o crédito vale, vermelho o que sai, azul o líquido.
+  const mesAno = a.competencia ? `${a.competencia.slice(5, 7)}/${a.competencia.slice(0, 4)}` : null;
+  const temConta = !a.erro && a.total !== null;
+  const totalBase = op.valor_total;
+  // O motor corrige o crédito inteiro mês a mês; cada componente cresce na
+  // mesma proporção, então a divisão de hoje é a da data-base vezes o fator.
+  const fator = temConta && totalBase > 0 ? a.total! / totalBase : null;
+  const hoje = (v: number | null) => (fator !== null && v !== null ? v * fator : null);
+  const pctBase = (v: number | null) =>
+    totalBase > 0 && v !== null ? `${((v / totalBase) * 100).toFixed(2)}% do total` : undefined;
+  const pctHoje = (v: number | null) =>
+    temConta && a.total! > 0 && v !== null
+      ? `${((v / a.total!) * 100).toFixed(2)}% do total`
+      : undefined;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <section>
-        <h3 className="mb-3 text-sm font-semibold text-neutral-900">
-          Valores do crédito na data-base ({fmtData(op.data_base)})
+        <h3 className="mb-3 text-base font-semibold text-neutral-900">
+          Na data-base ({fmtData(op.data_base)})
         </h3>
-        {/* "R$ 250.000,00" precisa de ~150px. Quatro colunas só em tela
-            grande; antes disso o valor saía cortado dentro do cartão. */}
         <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
-          <FinanceTile
-            label="Valor Principal"
+          <Tile
+            label="Valor principal"
             value={fmtBRL(op.valor_principal)}
-            sub={totalPct(op.valor_principal)}
+            sub={pctBase(op.valor_principal)}
           />
-          <FinanceTile
-            label="Valor dos Juros"
+          <Tile
+            label="Valor dos juros"
             value={fmtBRL(op.valor_juros)}
-            sub={totalPct(op.valor_juros)}
+            sub={pctBase(op.valor_juros)}
           />
-          <FinanceTile
-            label="Valor SELIC"
-            value={fmtBRL(op.valor_selic)}
-            sub={totalPct(op.valor_selic)}
+          <Tile
+            label="Valor da Selic"
+            value={fmtBRL(op.valor_selic ?? 0)}
+            sub={pctBase(op.valor_selic ?? 0)}
           />
-          <FinanceTile
-            label="Valor Total do Crédito"
-            value={fmtBRL(op.valor_total)}
+          <Tile
+            label="Valor total do crédito"
+            value={fmtBRL(totalBase)}
             sub="100% do crédito"
-            color="emerald"
+            cor="azul"
           />
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+          <Tile
+            label="Meses RRA"
+            canto={`IR: ${op.rra_ativo ? 'Sim' : 'Não'}`}
+            value={op.rra_ativo ? (op.rra_meses ? String(op.rra_meses) : '0') : '—'}
+            sub={
+              op.rra_ativo ? (op.rra_meses ? 'meses > 0 aplica RRA' : 'IR fixo de 3%') : undefined
+            }
+          />
+          <Tile label="PSS" value={op.pss_ativo ? fmtPct(op.pss_pct) : '0%'} />
+          <Tile label="Honorários contratuais" value={fmtPct(op.retencao_honorarios_pct)} />
+          <Tile label="Percentual de aquisição" value={fmtPct(op.percentual_aquisicao)} />
         </div>
       </section>
 
-      {/*
-        Pedido do Renato na reunião de 03/12/2026: "aqui tem que aparecer o
-        campo de atualização do ativo, porque aqui só tá o valor do ofício".
-        Mesmo desenho da Lajedo: o que o crédito vale hoje e o que sai dele,
-        fechando no líquido. Os números são os da tela de Precificação.
-      */}
-      <ValorAtualizadoSecao atualizado={atualizado} operacaoId={operacaoId} />
-
-      {/*
-        Esta seção já se chamou "Deduções e líquido" e mostrava três
-        percentuais sem nunca exibir líquido nenhum — o título prometia uma
-        conta que a tela não fazia. Agora os percentuais são o que são
-        (parâmetros do cálculo) e a conta mora na folha de precificação.
-      */}
       <section>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-neutral-900">Parâmetros de dedução</h3>
+        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-base font-semibold text-neutral-900">
+            Valor atualizado{mesAno ? ` (${mesAno})` : ''}
+          </h3>
           <Link
             href={`/operacoes/${operacaoId}/precificacao`}
-            className={buttonVariants({ size: 'sm' })}
+            className="text-sm font-medium text-emerald-700 underline-offset-2 hover:underline"
           >
-            <Calculator className="size-3.5" />
-            Abrir memória de cálculo
+            Ver conta linha a linha
           </Link>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <FinanceTile
-            label="Retenção Honorários"
-            value={fmtPct(op.retencao_honorarios_pct)}
-            color="rose"
-          />
-          <FinanceTile
-            label="RRA / IR"
-            value={
-              op.rra_ativo ? (op.rra_meses === 0 ? 'IR fixo 3%' : `${op.rra_meses} meses`) : '—'
-            }
-            color="rose"
-          />
-          <FinanceTile label="PSS" value={op.pss_ativo ? fmtPct(op.pss_pct) : '—'} color="rose" />
-          <FinanceTile
-            label="Preço Proposto"
-            value={op.preco_proposto ? fmtBRL(op.preco_proposto) : '—'}
-            sub={
-              op.preco_proposto
-                ? op.preco_aceito === true
-                  ? 'aceito pelo credor'
-                  : op.preco_aceito === false
-                    ? 'recusado pelo credor'
-                    : 'aguardando resposta'
-                : undefined
-            }
-            color="blue"
-          />
-        </div>
+        {!temConta ? (
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            {a.erro ?? 'Não foi possível atualizar o valor.'}
+          </p>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+              <Tile
+                label="Valor principal"
+                value={fmtBRL(hoje(op.valor_principal))}
+                sub={pctHoje(hoje(op.valor_principal))}
+                cor="verde"
+              />
+              <Tile
+                label="Valor dos juros"
+                value={fmtBRL(hoje(op.valor_juros))}
+                sub={pctHoje(hoje(op.valor_juros))}
+                cor="verde"
+              />
+              <Tile
+                label="Valor da Selic"
+                value={fmtBRL(hoje(op.valor_selic ?? 0))}
+                sub={pctHoje(hoje(op.valor_selic ?? 0))}
+                cor="verde"
+              />
+              <Tile
+                label="Valor total do crédito"
+                value={fmtBRL(a.total)}
+                sub="100% do crédito"
+                cor="verde"
+              />
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+              <Tile
+                label="Valor de honorários"
+                value={fmtBRL(a.honorarios)}
+                sub={pctHoje(a.honorarios)}
+                cor="vermelho"
+              />
+              <Tile
+                label="Valor de RRA (IR)"
+                value={fmtBRL(a.ir)}
+                sub={pctHoje(a.ir)}
+                cor="vermelho"
+              />
+              <Tile
+                label="Valor de PSS"
+                value={fmtBRL(a.pss)}
+                sub={pctHoje(a.pss)}
+                cor="vermelho"
+              />
+              <Tile
+                label="Valor líquido cedível"
+                value={fmtBRL(a.liquido)}
+                sub={pctHoje(a.liquido)}
+                cor="azul"
+              />
+            </div>
+          </>
+        )}
+        {a.aviso && (
+          <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700">
+            <Info className="mt-0.5 size-3.5 shrink-0" />
+            <span>{a.aviso.charAt(0).toUpperCase() + a.aviso.slice(1)}.</span>
+          </p>
+        )}
       </section>
 
       <section>
-        <h3 className="mb-3 text-sm font-semibold text-neutral-900">Datas</h3>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
+        <h3 className="mb-3 text-base font-semibold text-neutral-900">Datas</h3>
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
           <Item label="Data-base do cálculo" value={fmtData(op.data_base)} />
-          <Item label="Data de autuação" value={fmtData(op.data_autuacao)} />
           <Item label="Expedição do ofício" value={fmtData(op.data_expedicao_oficio)} />
-          <Item label="LOA estimada" value={op.loa ? String(op.loa) : '—'} />
+          <Item label="Autuação do processo" value={fmtData(op.data_autuacao)} />
+          <Item label="LOA" value={op.loa ? String(op.loa) : '—'} />
         </dl>
       </section>
 
@@ -321,117 +370,37 @@ function TabDetalhes({
   );
 }
 
-function ValorAtualizadoSecao({
-  atualizado: a,
-  operacaoId,
-}: {
-  atualizado: ValorAtualizado;
-  operacaoId: string;
-}) {
-  const pct = (v: number | null) =>
-    a.total && v !== null ? `${((v / a.total) * 100).toFixed(2)}% do total` : undefined;
-  const titulo = a.competencia
-    ? `Valor atualizado (${a.competencia.slice(5, 7)}/${a.competencia.slice(0, 4)})`
-    : 'Valor atualizado';
+const COR_TILE = {
+  neutro: { box: 'bg-neutral-50', valor: 'text-neutral-900' },
+  // green/red/sky de propósito: emerald/blue/rose são neutralizados no
+  // globals.css (paleta P&B). Ver a exceção de 2026-12-03 lá.
+  azul: { box: 'bg-sky-50', valor: 'text-sky-700' },
+  verde: { box: 'bg-green-50', valor: 'text-green-700' },
+  vermelho: { box: 'bg-red-50', valor: 'text-red-700' },
+} as const;
 
-  return (
-    <section>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-neutral-900">{titulo}</h3>
-        <Link
-          href={`/operacoes/${operacaoId}/precificacao`}
-          className="text-xs font-medium text-neutral-600 underline-offset-2 hover:underline"
-        >
-          Ver conta linha a linha
-        </Link>
-      </div>
-      {a.erro || a.total === null ? (
-        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
-          {a.erro ?? 'Não foi possível atualizar o valor.'}
-        </p>
-      ) : (
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-3">
-            <FinanceTile
-              label="Principal atualizado"
-              value={fmtBRL(a.principal)}
-              sub={pct(a.principal)}
-            />
-            <FinanceTile
-              label="Juros e correção"
-              value={fmtBRL(a.principal !== null ? a.total - a.principal : null)}
-              sub={pct(a.principal !== null ? a.total - a.principal : null)}
-            />
-            <FinanceTile
-              label="Total do crédito"
-              value={fmtBRL(a.total)}
-              sub="100% do crédito"
-              color="emerald"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
-            <FinanceTile
-              label="Honorários"
-              value={fmtBRL(a.honorarios)}
-              sub={pct(a.honorarios)}
-              color="rose"
-            />
-            <FinanceTile
-              label="Imposto de renda"
-              value={fmtBRL(a.ir)}
-              sub={pct(a.ir)}
-              color="rose"
-            />
-            <FinanceTile label="PSS" value={fmtBRL(a.pss)} sub={pct(a.pss)} color="rose" />
-            <FinanceTile
-              label="Valor líquido cedível"
-              value={fmtBRL(a.liquido)}
-              sub={pct(a.liquido)}
-              color="blue"
-            />
-          </div>
-          {a.aviso && (
-            <p className="flex items-start gap-1.5 text-xs text-amber-700">
-              <Info className="mt-0.5 size-3.5 shrink-0" />
-              <span>{a.aviso.charAt(0).toUpperCase() + a.aviso.slice(1)}.</span>
-            </p>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function FinanceTile({
+function Tile({
   label,
   value,
   sub,
-  color = 'neutral',
+  canto,
+  cor = 'neutro',
 }: {
   label: string;
   value: string;
   sub?: string;
-  color?: 'emerald' | 'rose' | 'blue' | 'amber' | 'neutral';
+  canto?: string;
+  cor?: keyof typeof COR_TILE;
 }) {
-  const bg: Record<string, string> = {
-    emerald: 'bg-emerald-50 ring-emerald-200',
-    rose: 'bg-rose-50 ring-rose-200',
-    blue: 'bg-blue-50 ring-blue-200',
-    amber: 'bg-amber-50 ring-amber-200',
-    neutral: 'bg-neutral-50 ring-neutral-200',
-  };
-  const valueColor: Record<string, string> = {
-    emerald: 'text-emerald-700',
-    rose: 'text-rose-700',
-    blue: 'text-blue-700',
-    amber: 'text-amber-700',
-    neutral: 'text-neutral-900',
-  };
+  const c = COR_TILE[cor];
   return (
-    <div className={`rounded-lg px-3 py-3 ring-1 ${bg[color]}`}>
-      <div className="text-xs font-medium text-neutral-600">{label}</div>
-      <div className={`mt-1 text-lg font-bold ${valueColor[color]}`}>{value}</div>
-      {sub && <div className="mt-0.5 text-[10px] text-neutral-500">{sub}</div>}
+    <div className={`rounded-xl px-4 py-4 ${c.box}`}>
+      <div className="flex items-start justify-between gap-2 text-sm text-neutral-600">
+        <span>{label}</span>
+        {canto && <span className="text-xs font-medium text-neutral-700">{canto}</span>}
+      </div>
+      <div className={`mt-1 text-xl font-semibold tabular-nums ${c.valor}`}>{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-neutral-500">{sub}</div>}
     </div>
   );
 }

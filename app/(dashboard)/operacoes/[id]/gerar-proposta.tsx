@@ -47,27 +47,21 @@ export function GerarProposta({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-neutral-200 p-3">
-        <div className="flex items-start gap-2 text-xs text-neutral-600">
-          <FileText className="mt-0.5 size-4 shrink-0" />
-          <span>
-            <strong className="text-neutral-900">Gerar proposta</strong>: resumo com os dados do
-            processo, os valores e o preço, pronto pra mandar no WhatsApp.
-            {motivoBloqueio && <span className="block text-amber-700">{motivoBloqueio}</span>}
-          </span>
-        </div>
-        <Button
-          size="sm"
-          disabled={!texto}
-          onClick={() => {
-            setRascunho(texto ?? '');
-            setAberto(true);
-          }}
-        >
-          <FileText className="size-3.5" />
-          Gerar proposta
-        </Button>
-      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!texto}
+        title={
+          motivoBloqueio ?? 'Resumo com os dados do processo, valores e preço, pronto pro WhatsApp'
+        }
+        onClick={() => {
+          setRascunho(texto ?? '');
+          setAberto(true);
+        }}
+      >
+        <FileText className="size-3.5" />
+        Gerar proposta
+      </Button>
 
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="sm:max-w-xl">

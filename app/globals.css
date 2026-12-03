@@ -61,7 +61,12 @@
    atrasado, red flag que afeta o preço. Cor de alerta é sinalização, não
    acento de marca. Quadros decorativos que usavam amber passaram a neutro
    em components/ui/section-hero.tsx; o gradiente amber continua escurecido
-   abaixo. */
+   abaixo.
+
+   Exceção aberta em 2026-12-03 (pedido do Mateo, no desenho da Lajedo): os
+   valores da operação e a proposta usam cor com significado — verde o que o
+   crédito vale, vermelho o que sai, azul o líquido. Usam green/red/sky, que
+   esta neutralização NÃO cobre; emerald/blue/rose continuam P&B no resto. */
 @layer utilities {
   [class*='from-emerald-'][class*='to-emerald-'],
   [class*='from-blue-'][class*='to-blue-'],

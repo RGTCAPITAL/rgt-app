@@ -320,60 +320,49 @@ export default async function OperacaoDetalhePage({
     <div className="mx-auto max-w-6xl">
       {sp.nova === '1' && <ToastNovaOperacao />}
 
-      <header className="mb-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-4xl font-semibold tracking-tight text-neutral-900">
-                {op.cedente_nome}
-              </h1>
-              <Badge className={classesEtapa(op.etapa_atual)}>{labelEtapa(op.etapa_atual)}</Badge>
-            </div>
-            <p className="mt-1 text-sm text-neutral-600">
-              {labelTipo(op.tipo)} · <span className="capitalize">{op.esfera}</span> · {op.tribunal}
-            </p>
+      {/* Cabeçalho enxuto: quem é, em que etapa, quanto vale hoje e o próximo
+          passo. Processo, CPF e devedor moram no cartão "Dados", à direita. */}
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">
+              {op.cedente_nome}
+            </h1>
+            <Badge className={classesEtapa(op.etapa_atual)}>{labelEtapa(op.etapa_atual)}</Badge>
           </div>
-          <div className="text-right">
-            <div className="text-xs tracking-wide text-neutral-500 uppercase">Valor total</div>
-            <div className="text-2xl font-semibold text-neutral-900">{fmtBRL(op.valor_total)}</div>
-          </div>
+          <p className="mt-1 text-sm text-neutral-500">
+            {labelTipo(op.tipo)} · <span className="capitalize">{op.esfera}</span> ·{' '}
+            {op.ente_devedor?.nome ?? op.tribunal}
+            {op.loa ? ` · LOA ${op.loa}` : ''}
+          </p>
         </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-4 border-t border-neutral-200 pt-4 sm:grid-cols-3">
-          <div>
-            <div className="text-[10px] font-medium tracking-wide text-neutral-500 uppercase">
-              Nº Processo
+        <div className="flex items-end gap-6">
+          <div className="text-right">
+            <div className="text-xs text-neutral-500">
+              {valorAtualizado.liquido !== null
+                ? `Líquido cedível${valorAtualizado.competencia ? ` · ${valorAtualizado.competencia.slice(5, 7)}/${valorAtualizado.competencia.slice(0, 4)}` : ''}`
+                : 'Valor do ofício'}
             </div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-neutral-900">
-              {op.numero_processo}
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] font-medium tracking-wide text-neutral-500 uppercase">
-              CPF do Cedente
-            </div>
-            <div className="mt-0.5 font-mono text-sm font-medium text-neutral-900">
-              {fmtCPF(op.cedente_cpf)}
+            <div className="text-2xl font-semibold text-neutral-900 tabular-nums">
+              {fmtBRL(valorAtualizado.liquido ?? op.valor_total)}
             </div>
           </div>
-          <div>
-            <div className="text-[10px] font-medium tracking-wide text-neutral-500 uppercase">
-              Ente Devedor
-            </div>
-            <div className="mt-0.5 text-sm font-medium text-neutral-900">
-              {op.ente_devedor?.nome ?? '—'}
-            </div>
-          </div>
+          <AcoesEtapa
+            operacaoId={op.id}
+            etapaAtual={op.etapa_atual}
+            podeAvancar={podeAvancar}
+            precoAceito={op.preco_aceito}
+            precoProposto={op.preco_proposto}
+          />
         </div>
       </header>
 
       {etapaProposta && desagio && (
-        <div className="mb-4">
+        <div className="mb-6">
           <PainelProposta
             operacaoId={op.id}
             etapa={etapaProposta}
             liquido={calculo.cascata?.liquidoDisponivel ?? null}
-            competencia={calculo.competenciaFinal}
             erroConta={valorAtualizado.erro}
             preco={{
               atual: op.preco_proposto,
@@ -399,16 +388,6 @@ export default async function OperacaoDetalhePage({
           />
         </div>
       )}
-
-      <div className="mb-6">
-        <AcoesEtapa
-          operacaoId={op.id}
-          etapaAtual={op.etapa_atual}
-          podeAvancar={podeAvancar}
-          precoAceito={op.preco_aceito}
-          precoProposto={op.preco_proposto}
-        />
-      </div>
 
       {/* Lado a lado só a partir de xl: em lg o menu lateral já ocupa 224px e
           sobravam ~720 pra conteúdo + 320 de coluna — vazava 41px (medido). */}
@@ -460,63 +439,49 @@ export default async function OperacaoDetalhePage({
         <aside className="space-y-4">
           <ProgressoTimeline etapaAtual={op.etapa_atual} historico={historico ?? []} />
 
-          <SideCard title="Identificação">
-            <SideItem label="Tipo" value={labelTipo(op.tipo)} />
-            <SideItem label="Esfera" value={<span className="capitalize">{op.esfera}</span>} />
-            <SideItem label="Natureza" value={<span className="capitalize">{op.natureza}</span>} />
-            <SideItem
-              label="Espécie"
-              value={ESPECIES.find((e) => e.value === op.especie)?.label ?? op.especie}
-            />
-          </SideCard>
-
-          <SideCard title="Cedente">
-            <SideItem label="Nome" value={op.cedente_nome} />
-            <SideItem label="CPF" value={fmtCPF(op.cedente_cpf)} />
-          </SideCard>
-
-          <SideCard title="Devedor & tribunal">
-            <SideItem label="Ente" value={op.ente_devedor?.nome ?? '—'} />
-            <SideItem label="Tribunal" value={op.tribunal} />
-          </SideCard>
-
-          <SideCard title="Responsáveis">
-            <SideItem label="Dono" value={op.dono?.nome ?? '—'} />
-            {op.broker?.nome && op.broker.nome !== op.dono?.nome && (
-              <SideItem label="Broker" value={op.broker.nome} />
-            )}
-          </SideCard>
-
-          <SideCard title="Sistema">
-            <SideItem label="Criada em" value={fmtDataBR(op.created_at)} />
-            <SideItem label="Atualizada" value={fmtDataBR(op.updated_at)} />
-          </SideCard>
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle className="text-sm font-semibold text-neutral-900">Dados</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl className="divide-y divide-neutral-100 text-sm">
+                <SideItem
+                  label="Processo"
+                  value={<span className="font-mono text-xs">{op.numero_processo}</span>}
+                />
+                <SideItem
+                  label="CPF"
+                  value={<span className="font-mono text-xs">{fmtCPF(op.cedente_cpf)}</span>}
+                />
+                <SideItem label="Devedor" value={op.ente_devedor?.nome ?? '—'} />
+                <SideItem label="Tribunal" value={op.tribunal.split(' - ')[0]} />
+                <SideItem
+                  label="Natureza"
+                  value={<span className="capitalize">{op.natureza}</span>}
+                />
+                <SideItem
+                  label="Espécie"
+                  value={ESPECIES.find((e) => e.value === op.especie)?.label ?? op.especie}
+                />
+                <SideItem label="Dono" value={op.dono?.nome ?? '—'} />
+                {op.broker?.nome && op.broker.nome !== op.dono?.nome && (
+                  <SideItem label="Broker" value={op.broker.nome} />
+                )}
+                <SideItem label="Criada em" value={fmtDataBR(op.created_at)} />
+              </dl>
+            </CardContent>
+          </Card>
         </aside>
       </div>
     </div>
   );
 }
 
-function SideCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-          {title}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <dl className="space-y-2 text-sm">{children}</dl>
-      </CardContent>
-    </Card>
-  );
-}
-
 function SideItem({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div>
-      <dt className="text-xs text-neutral-500">{label}</dt>
-      <dd className="font-medium text-neutral-900">{value}</dd>
+    <div className="flex items-baseline justify-between gap-3 py-2">
+      <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>
+      <dd className="text-right font-medium text-neutral-900">{value}</dd>
     </div>
   );
 }

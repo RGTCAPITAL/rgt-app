@@ -4,9 +4,8 @@ import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { AlertTriangle, Check, Pencil, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, Check, Pencil, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Spinner } from '@/components/ui/spinner';
@@ -61,7 +60,10 @@ export function CampoPreco({
   verTeto,
   loa,
   desagio,
+  variante = 'pagina',
 }: {
+  /** 'painel': cartões e botão grande, no topo da operação (desenho da Lajedo). */
+  variante?: 'pagina' | 'painel';
   operacaoId: string;
   precoAtual: number | null;
   justificativaAtual: string | null;
@@ -117,11 +119,6 @@ export function CampoPreco({
     setTexto(v.toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
   }
 
-  function usarSugerido() {
-    if (!sugerido) return;
-    setTexto(sugerido.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
-  }
-
   function salvar() {
     if (texto.trim() && valorDigitado === null) {
       toast.error('Não entendi esse valor. Use algo como 790.000,00');
@@ -160,6 +157,79 @@ export function CampoPreco({
     setEditando(false);
   }
 
+  if (!editando && variante === 'painel') {
+    const pct = (v: number | null) =>
+      v !== null && liquido !== null && liquido > 0
+        ? `${((v / liquido) * 100).toFixed(2)}% do líquido cedível`
+        : undefined;
+    const situacao = desagio.situacao;
+    return (
+      <div className="space-y-4">
+        {situacao.situacao === 'sem_fator' && (
+          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
+            O percentual da LOA {situacao.loaAno} não foi cadastrado, então não há faixa de oferta.
+          </p>
+        )}
+        {situacao.situacao === 'desatualizada' && (
+          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
+            <strong>Proposta desatualizada:</strong> o percentual da LOA {loa} mudou depois dela.
+            Negocie de novo dentro da nova faixa.
+          </p>
+        )}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-sky-50 px-4 py-4">
+            <div className="text-sm text-neutral-600">Valor líquido cedível</div>
+            <div className="mt-1 text-xl font-semibold text-sky-700 tabular-nums">
+              {liquido !== null ? fmtBRL(liquido) : '—'}
+            </div>
+            <div className="mt-0.5 text-xs text-neutral-500">100% do líquido cedível</div>
+          </div>
+          <div className="rounded-xl bg-green-50 px-4 py-4">
+            <div className="text-sm text-neutral-600">Pagamento ao cedente</div>
+            <div className="mt-1 text-xl font-semibold text-green-700 tabular-nums">
+              {precoAtual !== null ? fmtBRL(precoAtual) : '—'}
+            </div>
+            <div className="mt-0.5 text-xs text-neutral-500">
+              {precoAtual !== null
+                ? pct(precoAtual)
+                : sugerido
+                  ? `a definir · oferta inicial ${fmtBRL(sugerido.preco)}`
+                  : 'a definir'}
+            </div>
+          </div>
+          <div className="rounded-xl bg-amber-50 px-4 py-4">
+            <div className="text-sm text-neutral-600">Faixa de oferta</div>
+            <div className="mt-1 text-xl font-semibold text-amber-700 tabular-nums">
+              {faixa ? `${fmtPercentual(faixa.minPct)} a ${fmtPercentual(faixa.maxPct)}` : '—'}
+            </div>
+            <div className="mt-0.5 text-xs text-neutral-500">
+              {faixa
+                ? `${fmtBRL(faixa.precoMin)} a ${fmtBRL(faixa.precoMax)}${verTeto && sugerido ? ` · teto ${fmtPercentual(sugerido.fator.percentual)}` : ''}`
+                : 'sem percentual cadastrado'}
+            </div>
+          </div>
+        </div>
+        {podeEditar && precoAceito !== true && (
+          <div className="space-y-2 text-center">
+            <Button
+              onClick={() => setEditando(true)}
+              className="h-12 w-full bg-blue-600 text-base text-white hover:bg-blue-700"
+            >
+              <TrendingUp className="size-5" />
+              Negociar valores
+            </Button>
+            <p className="text-sm text-neutral-600">
+              Ajuste o valor de pagamento ao cedente conforme a negociação, dentro da faixa.
+            </p>
+          </div>
+        )}
+        {justificativaAtual && (
+          <p className="text-xs text-neutral-500">Motivo do preço: {justificativaAtual}</p>
+        )}
+      </div>
+    );
+  }
+
   if (!editando) {
     const pctAtual =
       precoAtual !== null && liquido !== null && liquido > 0 ? (precoAtual / liquido) * 100 : null;
@@ -173,7 +243,7 @@ export function CampoPreco({
           podeEditar={podeEditar}
           verTeto={verTeto}
         />
-        <div className="rounded-lg border border-neutral-200 p-4">
+        <div className="rounded-md border border-neutral-200 px-3 py-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="text-sm font-medium text-neutral-900">Preço proposto ao cedente</div>
@@ -224,109 +294,125 @@ export function CampoPreco({
     );
   }
 
+  const pctAtual = pctDaBase ?? pctDigitado;
+  const corValor = foraDaFaixa ? 'text-amber-700' : 'text-green-700';
+
   return (
-    <div className="rounded-lg border border-neutral-300 bg-neutral-50 p-4">
-      <div className="space-y-3">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[200px_1fr]">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="preco">Preço ao cedente</Label>
-            <Input
-              id="preco"
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              placeholder="790.000,00"
-              disabled={pending}
-              autoFocus
-              className="tabular-nums"
-            />
-            {sugerido && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={usarSugerido}
+    <div className="rounded-xl border border-neutral-200 bg-white p-5">
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Esquerda: o número e a régua da faixa */}
+        <div className="space-y-4">
+          <div>
+            <Label htmlFor="preco" className="text-sm text-neutral-600">
+              Pagamento ao cedente
+            </Label>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="text-xl font-semibold text-neutral-400">R$</span>
+              <input
+                id="preco"
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                placeholder="0,00"
                 disabled={pending}
-                className="h-auto justify-start py-1.5 text-left whitespace-normal"
-              >
-                <Sparkles className="size-3.5 shrink-0" />
-                Usar a oferta mínima ({fmtBRL(sugerido.preco)})
-              </Button>
-            )}
-            {faixa && faixa.maxPct > faixa.minPct && (
-              <div className="mt-1 flex flex-col gap-1">
-                <input
-                  type="range"
-                  aria-label="Percentual da oferta"
-                  min={faixa.minPct}
-                  max={faixa.maxPct}
-                  step={0.5}
-                  value={Math.min(faixa.maxPct, Math.max(faixa.minPct, pctDaBase ?? faixa.minPct))}
-                  onChange={(e) => escolherPct(Number(e.target.value))}
-                  disabled={pending}
-                  className="w-full accent-neutral-900"
-                />
-                <div className="flex justify-between text-[10px] text-neutral-500 tabular-nums">
-                  <span>{fmtPercentual(faixa.minPct)}</span>
-                  <span>{fmtPercentual(faixa.maxPct)}</span>
-                </div>
-              </div>
-            )}
-            {/* Sobre o líquido a linha "% do líquido" abaixo já diz isso. */}
-            {pctDaBase !== null && sugerido && sugerido.fator.base === 'face' && (
-              <span className="text-[11px] text-neutral-600">
-                {pctDaBase.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% do{' '}
-                {rotuloBase(sugerido.fator.base)}
-              </span>
-            )}
-            {foraDaFaixa && faixa && (
-              <span className="text-[11px] font-medium text-amber-700">
-                Fora da faixa de oferta ({fmtBRL(faixa.precoMin)} a {fmtBRL(faixa.precoMax)}).{' '}
-                {verTeto ? 'Explique o motivo ao lado.' : 'Ajuste pra dentro da faixa.'}
-              </span>
-            )}
-            {pctDigitado !== null && (
-              <span
-                className={`text-[11px] ${acimaDoLiquido ? 'font-medium text-red-600' : 'text-neutral-500'}`}
-              >
-                {pctDigitado.toFixed(2)}% do líquido
-                {acimaDoLiquido && ' — acima do crédito disponível'}
-              </span>
-            )}
-            {liquido === null && (
-              <span className="text-[11px] text-amber-700">
-                o líquido não pôde ser calculado, então não dá pra conferir o percentual
-              </span>
-            )}
+                autoFocus
+                inputMode="decimal"
+                className={`w-full min-w-0 border-0 border-b-2 border-neutral-200 bg-transparent pb-1 text-3xl font-semibold tabular-nums outline-none focus:border-neutral-900 ${corValor}`}
+              />
+            </div>
+            <div className="mt-1 text-sm text-neutral-500">
+              {pctAtual !== null
+                ? `${pctAtual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% do ${sugerido ? rotuloBase(sugerido.fator.base) : 'líquido'}`
+                : liquido === null
+                  ? 'o líquido não pôde ser calculado'
+                  : 'digite o valor ou use a régua'}
+              {acimaDoLiquido && (
+                <span className="ml-1 font-medium text-red-600">— acima do crédito disponível</span>
+              )}
+            </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="justificativa">Por que esse preço (opcional)</Label>
-            <Textarea
-              id="justificativa"
-              value={justificativa}
-              onChange={(e) => setJustificativa(e.target.value)}
-              placeholder="Ex: ente com histórico de atraso, credor com urgência, negociado por telefone"
-              rows={2}
-              disabled={pending}
-            />
-          </div>
+          {faixa && faixa.maxPct > faixa.minPct && (
+            <div className="space-y-2">
+              <input
+                type="range"
+                aria-label="Percentual da oferta"
+                min={faixa.minPct}
+                max={faixa.maxPct}
+                step={0.5}
+                value={Math.min(faixa.maxPct, Math.max(faixa.minPct, pctDaBase ?? faixa.minPct))}
+                onChange={(e) => escolherPct(Number(e.target.value))}
+                disabled={pending}
+                className="w-full accent-green-600"
+              />
+              <div className="flex justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => escolherPct(faixa.minPct)}
+                  disabled={pending}
+                  className="rounded-md px-2 py-1 text-left text-xs text-neutral-600 hover:bg-neutral-100"
+                >
+                  <span className="block font-medium text-neutral-900">
+                    Mínimo {fmtPercentual(faixa.minPct)}
+                  </span>
+                  {fmtBRL(faixa.precoMin)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => escolherPct(faixa.maxPct)}
+                  disabled={pending}
+                  className="rounded-md px-2 py-1 text-right text-xs text-neutral-600 hover:bg-neutral-100"
+                >
+                  <span className="block font-medium text-neutral-900">
+                    Máximo {fmtPercentual(faixa.maxPct)}
+                  </span>
+                  {fmtBRL(faixa.precoMax)}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {foraDaFaixa && faixa && (
+            <p className="rounded-md bg-amber-50 p-2.5 text-xs text-amber-800">
+              Fora da faixa de oferta ({fmtBRL(faixa.precoMin)} a {fmtBRL(faixa.precoMax)}).{' '}
+              {verTeto ? 'Explique o motivo ao lado.' : 'Ajuste pra dentro da faixa.'}
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] text-neutral-500">
-            Salvar aqui não registra aceite do credor. A resposta dele é registrada na etapa de
-            Aceite.
-          </p>
-          <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={cancelar} disabled={pending}>
-              <X className="size-3.5" />
-              Cancelar
-            </Button>
-            <Button size="sm" onClick={salvar} disabled={pending}>
-              {pending ? <Spinner /> : <Check className="size-3.5" />}
-              Salvar preço
-            </Button>
-          </div>
+        {/* Direita: o motivo */}
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="justificativa" className="text-sm text-neutral-600">
+            Motivo do preço {foraDaFaixa ? '(obrigatório fora da faixa)' : '(opcional)'}
+          </Label>
+          <Textarea
+            id="justificativa"
+            value={justificativa}
+            onChange={(e) => setJustificativa(e.target.value)}
+            placeholder="Ex: credor pediu mais, negociado por telefone, urgência"
+            rows={5}
+            disabled={pending}
+            className="flex-1"
+          />
+        </div>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
+        <p className="text-xs text-neutral-500">
+          Salvar não registra a resposta do credor: isso é feito em &quot;Aceitar&quot; ou
+          &quot;Recusar&quot;.
+        </p>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={cancelar} disabled={pending}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={salvar}
+            disabled={pending}
+            className="bg-green-600 text-white hover:bg-green-700"
+          >
+            {pending ? <Spinner /> : <Check className="size-4" />}
+            Salvar preço
+          </Button>
         </div>
       </div>
     </div>
@@ -425,7 +511,7 @@ function Sugestao({
         </div>
       )}
 
-      <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-md bg-neutral-50 px-3 py-2.5">
         <div className="text-xs text-neutral-600">
           <div className="text-sm font-medium text-neutral-900">Oferta inicial (mínimo)</div>
           <div>{origem}</div>
@@ -445,7 +531,7 @@ function Sugestao({
           )}
         </div>
         <div className="text-right">
-          <div className="text-lg font-semibold text-emerald-900 tabular-nums">
+          <div className="text-base font-semibold text-neutral-900 tabular-nums">
             {fmtBRL(sugestao.preco)}
           </div>
           {faixa.maxPct > faixa.minPct && (

@@ -7,7 +7,6 @@ import { mudarEtapa, registrarAceite } from './actions';
 import { labelEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,6 +35,8 @@ type Props = {
   podeAvancar: boolean;
   precoAceito: boolean | null;
   precoProposto: number | null;
+  /** 'botao': o botão Mudar etapa (cabeçalho). 'resposta': aceitou/recusou (cartão da proposta). */
+  variante?: 'botao' | 'resposta';
 };
 
 function fmtBRL(v: number): string {
@@ -48,6 +49,7 @@ export function AcoesEtapa({
   podeAvancar,
   precoAceito,
   precoProposto,
+  variante = 'botao',
 }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   const [novaEtapa, setNovaEtapa] = useState<Etapa | ''>('');
@@ -109,154 +111,110 @@ export function AcoesEtapa({
     });
   }
 
-  if (!podeAvancar && !emAceite) return null;
-
   const temPreco = precoProposto !== null && precoProposto > 0;
+
+  // Resposta do credor: dentro do cartão da proposta, só enquanto ninguém respondeu.
+  if (variante === 'resposta') {
+    if (!emAceite || precoAceito !== null) return null;
+    return (
+      <div className="space-y-2">
+        {!temPreco && (
+          <p className="text-center text-xs text-neutral-500">
+            Defina o pagamento ao cedente antes de registrar a resposta.
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          {/* Aceitar confirma o valor que já está salvo. */}
+          <AlertDialog>
+            <AlertDialogTrigger
+              disabled={pending || !temPreco}
+              render={
+                <button
+                  type="button"
+                  className={cn(
+                    buttonVariants(),
+                    'h-12 bg-emerald-600 text-base text-white hover:bg-emerald-700 disabled:opacity-40',
+                  )}
+                />
+              }
+            >
+              {pending ? <Spinner /> : <Check className="size-5" />}
+              Aceitar proposta
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Registrar o aceite do credor?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Confirma que o credor aceitou{' '}
+                  <strong className="text-neutral-900">
+                    {temPreco ? fmtBRL(precoProposto) : ''}
+                  </strong>
+                  . A operação segue para a due diligence. Se o valor está errado, cancele e ajuste
+                  o preço.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={aceitarValorAtual}
+                  className="bg-emerald-600 text-white hover:bg-emerald-700"
+                >
+                  Confirmar aceite
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {/* Recusa não tem desfazer pela tela: pede confirmação. */}
+          <AlertDialog>
+            <AlertDialogTrigger
+              disabled={pending}
+              render={
+                <button
+                  type="button"
+                  className={cn(
+                    buttonVariants({ variant: 'destructive' }),
+                    'h-12 bg-red-600 text-base text-white hover:bg-red-700 disabled:opacity-40',
+                  )}
+                />
+              }
+            >
+              {pending ? <Spinner /> : <X className="size-5" />}
+              Recusar proposta
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Registrar recusa do credor?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  A operação fica marcada como <strong>recusada pelo credor</strong>. Não há botão
+                  pra desfazer — reverter exige mudar a etapa manualmente.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Voltar</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={registrarRecusa}
+                  className="bg-red-600 text-white hover:bg-red-700"
+                >
+                  Sim, registrar recusa
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+        {erro && <div className="text-sm text-red-700">{erro}</div>}
+      </div>
+    );
+  }
+
+  if (!podeAvancar || terminal) return null;
 
   return (
     <>
-      {emAceite && precoAceito === null && (
-        <Card className="border-blue-100 bg-blue-50/30">
-          <CardContent className="space-y-5">
-            <div>
-              <h3 className="text-sm font-semibold text-neutral-900">
-                Condições Comerciais de Compra
-              </h3>
-              <p className="mt-0.5 text-xs text-neutral-500">
-                Aguardando resposta do credor sobre a proposta enviada
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-blue-50 px-4 py-3 ring-1 ring-blue-200">
-              <div className="text-xs font-medium text-neutral-600">Preço proposto ao credor</div>
-              <div className="mt-1 text-2xl font-bold text-blue-700">
-                {temPreco ? fmtBRL(precoProposto) : '— a definir —'}
-              </div>
-              <div className="mt-0.5 text-[10px] text-neutral-500">
-                {temPreco
-                  ? 'valor que a RGT paga ao cedente'
-                  : 'defina o preço no painel da proposta, acima'}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              {/* Aceitar confirma o valor que já está na tela. Antes este botão
-                  abria o mesmo modal do "Ajustar", pedindo o preço de novo. */}
-              <AlertDialog>
-                <AlertDialogTrigger
-                  disabled={pending || !temPreco}
-                  render={
-                    <button
-                      type="button"
-                      className={cn(
-                        buttonVariants(),
-                        'h-12 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40',
-                      )}
-                    />
-                  }
-                >
-                  {pending && <Spinner />}
-                  <Check className="size-5" />
-                  Aceitar Proposta
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Registrar o aceite do credor?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Confirma que o credor aceitou{' '}
-                      <strong className="text-neutral-900">
-                        {temPreco ? fmtBRL(precoProposto) : ''}
-                      </strong>
-                      . A operação segue para a due diligence. Se o valor está errado, cancele e
-                      ajuste o preço no painel da proposta, acima.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={aceitarValorAtual}
-                      className="bg-emerald-600 text-white hover:bg-emerald-700"
-                    >
-                      Confirmar aceite
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-
-              {/* Recusa é irreversível pela UI e antes disparava direto no clique */}
-              <AlertDialog>
-                <AlertDialogTrigger
-                  disabled={pending}
-                  render={
-                    <button
-                      type="button"
-                      className={cn(
-                        buttonVariants({ variant: 'destructive' }),
-                        'h-12 bg-red-600 text-white hover:bg-red-700 disabled:opacity-40',
-                      )}
-                    />
-                  }
-                >
-                  {pending && <Spinner />}
-                  <X className="size-5" />
-                  Recusar Proposta
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Registrar recusa do credor?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      A operação fica marcada como <strong>recusada pelo credor</strong>. Não há
-                      botão pra desfazer — reverter exige mudar a etapa manualmente.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Voltar</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={registrarRecusa}
-                      className="bg-red-600 text-white hover:bg-red-700"
-                    >
-                      Sim, registrar recusa
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {(!emAceite || precoAceito !== null) && (
-        <Card>
-          <CardContent className="flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <div className="text-sm font-medium text-neutral-900">Ações da operação</div>
-              <div className="text-xs text-neutral-500">
-                {terminal
-                  ? etapaAtual === 'finalizada'
-                    ? 'Operação finalizada — sem novas transições.'
-                    : 'Operação cancelada — sem novas transições.'
-                  : 'Mover a operação para outra etapa do workflow.'}
-              </div>
-              {emAceite && (
-                <div className="mt-2 text-xs text-neutral-600">
-                  Preço:{' '}
-                  {precoAceito === true
-                    ? `✓ Aceito pelo credor${precoProposto ? ` — ${fmtBRL(precoProposto)}` : ''}`
-                    : '✗ Recusado pelo credor'}
-                </div>
-              )}
-            </div>
-            <div className="flex shrink-0 gap-2">
-              {podeAvancar && (
-                <Button onClick={abrir} disabled={terminal}>
-                  Mudar etapa
-                  <ArrowRight className="size-4" />
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <Button onClick={abrir}>
+        Mudar etapa
+        <ArrowRight className="size-4" />
+      </Button>
 
       {erro && !modalOpen && (
         <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">

@@ -6,7 +6,6 @@ import { NotifSino, type Notif } from './notif-sino';
 import { SidebarNav } from './sidebar-nav';
 import { UserMenu } from './user-menu';
 import { Breadcrumbs } from './breadcrumbs';
-import { AvisoDadosExemplo } from './aviso-dados-exemplo';
 import { AvisosAoVivo } from './avisos-ao-vivo';
 import { MenuMovel } from './menu-movel';
 
@@ -75,10 +74,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <NotifSino notifs={notifs ?? []} />
           <AvisosAoVivo userId={user.id} />
         </header>
-        <main className="p-4 sm:p-6 lg:p-10 xl:p-12">
-          <AvisoDadosExemplo />
-          {children}
-        </main>
+        <main className="p-4 sm:p-6 lg:p-10 xl:p-12">{children}</main>
       </div>
     </div>
   );

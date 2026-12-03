@@ -1,6 +1,6 @@
-import Link from 'next/link';
 import { Card, CardContent } from '@/components/ui/card';
 import type { PrecoSugerido, SituacaoProposta } from '@/lib/precificacao/desagio';
+import { AcoesEtapa } from './acoes-etapa';
 import { CampoPreco } from './precificacao/campo-preco';
 import { GerarProposta } from './gerar-proposta';
 
@@ -9,16 +9,15 @@ import { GerarProposta } from './gerar-proposta';
  * Precificação ou Aceite.
  *
  * Pedido do Renato em 03/12/2026: "quando eu tô mudando a etapa aqui ele não
- * tá mudando nada na tela". O preço só podia ser definido numa página à parte
- * (a memória de cálculo), que ninguém achava. Aqui ele aparece onde o trabalho
- * da etapa acontece: o líquido, a faixa de oferta pra negociar e o preço.
- * A conta linha a linha continua na memória de cálculo, pra quem quer conferir.
+ * tá mudando nada na tela". Aqui fica tudo o que a etapa pede, num cartão só:
+ * a faixa de oferta, o preço, gerar a proposta e a resposta do credor.
+ * O líquido aparece no cabeçalho da operação; a conta linha a linha, na
+ * memória de cálculo.
  */
 export function PainelProposta({
   operacaoId,
   etapa,
   liquido,
-  competencia,
   erroConta,
   preco,
   podeEditar,
@@ -30,8 +29,6 @@ export function PainelProposta({
   operacaoId: string;
   etapa: 'precificacao' | 'aceite';
   liquido: number | null;
-  /** Até quando a conta foi atualizada ('2026-10-01'). */
-  competencia: string | null;
   erroConta: string | null;
   preco: {
     atual: number | null;
@@ -46,42 +43,36 @@ export function PainelProposta({
   desagio: { situacao: SituacaoProposta; sugestao: PrecoSugerido | null };
   proposta: { texto: string | null; telefone: string | null; motivoBloqueio: string | null };
 }) {
-  const mesAno = competencia ? `${competencia.slice(5, 7)}/${competencia.slice(0, 4)}` : null;
+  const status =
+    preco.aceito === true
+      ? { texto: 'Aceita pelo credor', cls: 'bg-green-50 text-green-700' }
+      : preco.aceito === false
+        ? { texto: 'Recusada pelo credor', cls: 'bg-red-50 text-red-700' }
+        : etapa === 'aceite'
+          ? { texto: 'Aguardando o credor', cls: 'bg-amber-50 text-amber-700' }
+          : null;
 
   return (
-    <Card className="border-emerald-200">
+    <Card>
       <CardContent className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-neutral-900">Proposta ao credor</h2>
-            <p className="mt-0.5 text-xs text-neutral-500">
-              {etapa === 'precificacao'
-                ? 'Defina o preço dentro da faixa de oferta. Depois, mude a etapa para Aceite.'
-                : 'Negocie dentro da faixa e registre a resposta do credor logo abaixo.'}
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-neutral-900">Proposta ao credor</h2>
+            {status && (
+              <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${status.cls}`}>
+                {status.texto}
+              </span>
+            )}
           </div>
-          <div className="text-right">
-            <div className="text-[10px] font-medium tracking-wide text-neutral-500 uppercase">
-              Líquido cedível{mesAno ? ` (${mesAno})` : ''}
-            </div>
-            <div className="text-2xl font-semibold text-neutral-900 tabular-nums">
-              {liquido !== null
-                ? liquido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-                : '—'}
-            </div>
-            <Link
-              href={`/operacoes/${operacaoId}/precificacao`}
-              className="text-xs font-medium text-neutral-600 underline-offset-2 hover:underline"
-            >
-              Ver a conta linha a linha
-            </Link>
-          </div>
+          <GerarProposta
+            texto={proposta.texto}
+            telefone={proposta.telefone}
+            motivoBloqueio={proposta.motivoBloqueio}
+          />
         </div>
 
         {erroConta && (
-          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
-            {erroConta}
-          </p>
+          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">{erroConta}</p>
         )}
 
         <CampoPreco
@@ -96,12 +87,16 @@ export function PainelProposta({
           verTeto={verTeto}
           loa={loa}
           desagio={desagio}
+          variante="painel"
         />
 
-        <GerarProposta
-          texto={proposta.texto}
-          telefone={proposta.telefone}
-          motivoBloqueio={proposta.motivoBloqueio}
+        <AcoesEtapa
+          operacaoId={operacaoId}
+          etapaAtual={etapa}
+          podeAvancar={false}
+          precoAceito={preco.aceito}
+          precoProposto={preco.atual}
+          variante="resposta"
         />
       </CardContent>
     </Card>
