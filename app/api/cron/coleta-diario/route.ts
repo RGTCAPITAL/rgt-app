@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { autorizarCron } from '@/lib/cron/autorizar';
-import { prepararDia, rodarFila } from '@/lib/djen/coleta-banco';
+import { prepararDia, retentarErros, rodarFila } from '@/lib/djen/coleta-banco';
 import { createServiceClient } from '@/lib/supabase/service';
 
 /**
@@ -51,10 +51,12 @@ async function rodar(req: Request): Promise<NextResponse> {
   try {
     const sb = createServiceClient();
     const criados = await prepararDia(sb, dia, tribunais);
+    const retentados = url.searchParams.get('retentar') === '1' ? await retentarErros(sb, dia) : 0;
     const r = await rodarFila(sb, 240_000);
     return NextResponse.json({
       dia,
       linhasCriadas: criados,
+      retentados,
       acabou: r.acabou,
       novos: r.feitos.reduce((a, f) => a + f.novos, 0),
       feitos: r.feitos,

@@ -54,11 +54,15 @@ async function esperarAte(hhmm) {
   await dormir(alvo - new Date());
 }
 
-async function coletar(dia) {
+async function coletar(dia, retentar = false) {
   const p = new URLSearchParams({ dia });
+  if (retentar) p.set('retentar', '1');
   if (TRIBUNAIS) p.set('tribunais', TRIBUNAIS);
   const url = `http://localhost:${PORTA}/api/cron/coleta-diario?${p}`;
-  log(dia, `Robô do Banco de processos · dia ${dia}${TRIBUNAIS ? ` · ${TRIBUNAIS}` : ' · todos os tribunais'}`);
+  log(
+    dia,
+    `Robô do Banco de processos · dia ${dia}${TRIBUNAIS ? ` · ${TRIBUNAIS}` : ' · todos os tribunais'}`,
+  );
   let total = 0;
   let falhasSeguidas = 0;
   const inicio = Date.now();
@@ -91,6 +95,15 @@ async function coletar(dia) {
   }
   const min = Math.round((Date.now() - inicio) / 60000);
   log(dia, `Fim do dia ${dia}: ${total} processos novos no banco em ${min} min.`);
+  return total;
+}
+
+/** Uma passada no dia e, no fim, mais uma só pros tribunais que deram erro. */
+async function coletarComRetentativa(dia) {
+  await coletar(dia);
+  log(dia, 'Tentando de novo os tribunais que deram erro (se houver)…');
+  await dormir(30_000);
+  await coletar(dia, true);
 }
 
 if (TODO_DIA) {
@@ -98,9 +111,9 @@ if (TODO_DIA) {
   console.log(`Modo todo dia: às ${hora} busca o dia anterior. Deixe esta janela aberta.`);
   for (;;) {
     await esperarAte(hora);
-    await coletar(ontem());
+    await coletarComRetentativa(ontem());
   }
 } else {
   if (AS) await esperarAte(AS);
-  await coletar(DIA_FIXO ?? ontem());
+  await coletarComRetentativa(DIA_FIXO ?? ontem());
 }

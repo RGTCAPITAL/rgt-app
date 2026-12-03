@@ -136,6 +136,19 @@ export async function processarProxima(sb: SupabaseClient): Promise<ResumoTribun
   }
 }
 
+/** Põe de volta na fila os tribunais que deram erro num dia (o Diário às vezes
+ * responde "sistema muito ocupado"). Devolve quantos voltaram. */
+export async function retentarErros(sb: SupabaseClient, dia: string): Promise<number> {
+  const { data, error } = await sb
+    .from('diario_coletas')
+    .update({ status: 'pendente' })
+    .eq('dia', dia)
+    .eq('status', 'erro')
+    .select('id');
+  if (error) throw new Error(`retentarErros: ${error.message}`);
+  return data?.length ?? 0;
+}
+
 /** Roda a fila até acabar ou até `limiteMs`. */
 export async function rodarFila(
   sb: SupabaseClient,
