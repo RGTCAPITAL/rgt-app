@@ -20,6 +20,8 @@
 /** Sobre o que o percentual incide. Decisão do Renato, gravada por fator. */
 export type BaseDesagio = 'face' | 'liquido';
 
+export type EsferaFator = 'federal' | 'estadual' | 'municipal';
+
 export type FatorLoa = {
   id: string;
   loaAno: number;
@@ -28,6 +30,15 @@ export type FatorLoa = {
   /** Início da vigência, ISO (YYYY-MM-DD). */
   vigenteDesde: string;
   observacao: string | null;
+  /** null = vale pra todas as esferas que não têm vigência própria. */
+  esfera: EsferaFator | null;
+  /**
+   * Faixa que se oferece ao credor (migration 052). `percentual` é o TETO da
+   * gestora; a oferta começa no mínimo e o estagiário negocia até o máximo.
+   * null = vigência antiga, sem faixa: aí o teto faz as vezes dos dois.
+   */
+  ofertaMinPct: number | null;
+  ofertaMaxPct: number | null;
 };
 
 /** Como a linha de `fatores_loa` chega do PostgREST. */
@@ -39,10 +50,14 @@ export type LinhaFatorLoa = {
   base: BaseDesagio;
   vigente_desde: string;
   observacao: string | null;
+  esfera: EsferaFator | null;
+  oferta_min_pct: string | number | null;
+  oferta_max_pct: string | number | null;
 };
 
 /** Colunas pra pedir no select, na mesma ordem do tipo acima. */
-export const COLUNAS_FATOR_LOA = 'id, loa_ano, percentual, base, vigente_desde, observacao';
+export const COLUNAS_FATOR_LOA =
+  'id, loa_ano, percentual, base, vigente_desde, observacao, esfera, oferta_min_pct, oferta_max_pct';
 
 /**
  * Linha do banco → FatorLoa. Converter o percentual aqui evita que a
@@ -56,7 +71,17 @@ export function fatorDaLinha(l: LinhaFatorLoa): FatorLoa {
     base: l.base,
     vigenteDesde: l.vigente_desde,
     observacao: l.observacao,
+    esfera: l.esfera ?? null,
+    ofertaMinPct:
+      l.oferta_min_pct === null || l.oferta_min_pct === undefined ? null : Number(l.oferta_min_pct),
+    ofertaMaxPct:
+      l.oferta_max_pct === null || l.oferta_max_pct === undefined ? null : Number(l.oferta_max_pct),
   };
+}
+
+/** Faixa de oferta efetiva: a cadastrada, ou o teto nos dois lados quando não há. */
+export function faixaOferta(f: FatorLoa): { min: number; max: number } {
+  return { min: f.ofertaMinPct ?? f.percentual, max: f.ofertaMaxPct ?? f.percentual };
 }
 
 /**
@@ -70,11 +95,18 @@ export function fatorVigente(
   fatores: readonly FatorLoa[],
   loaAno: number,
   dataIso: string,
+  /**
+   * Esfera da operação. A vigência própria da esfera vence; sem ela, vale a
+   * que serve pra todas (esfera null). "O precatório estadual tem um preço e o
+   * federal tem um preço" (Renato, 03/12/2026).
+   */
+  esfera: EsferaFator | null = null,
 ): FatorLoa | null {
-  const candidatos = fatores
-    .filter((f) => f.loaAno === loaAno && f.vigenteDesde <= dataIso)
-    .sort((a, b) => b.vigenteDesde.localeCompare(a.vigenteDesde));
-  return candidatos[0] ?? null;
+  const maisRecente = (lista: FatorLoa[]) =>
+    lista.sort((a, b) => b.vigenteDesde.localeCompare(a.vigenteDesde))[0] ?? null;
+  const vigentes = fatores.filter((f) => f.loaAno === loaAno && f.vigenteDesde <= dataIso);
+  const proprio = esfera ? maisRecente(vigentes.filter((f) => f.esfera === esfera)) : null;
+  return proprio ?? maisRecente(vigentes.filter((f) => f.esfera === null));
 }
 
 /**
@@ -100,8 +132,10 @@ export function precoPeloFator(
 export type PrecoSugerido =
   | {
       ok: true;
-      /** Em reais, arredondado no centavo — é o número que vai pro campo. */
+      /** Em reais, arredondado no centavo — é o número que vai pro campo. É o MÍNIMO da faixa. */
       preco: number;
+      /** Faixa de negociação, em % e em reais (já com o % de aquisição). */
+      faixa: { minPct: number; maxPct: number; precoMin: number; precoMax: number };
       fator: FatorLoa;
       /** O valor sobre o qual o percentual incidiu, já antes do % de aquisição. */
       valorBase: number;
@@ -129,12 +163,26 @@ export function sugerirPreco(args: {
   provisorio: boolean;
 }): PrecoSugerido {
   const { fator, brutoAtualizado, liquido, percentualAquisicao, provisorio } = args;
-  const sobreBase = precoPeloFator(fator, { face: brutoAtualizado, liquido });
-  if (sobreBase === null) return { ok: false, motivo: 'base_indisponivel', fator };
+  const valorBase = fator.base === 'face' ? brutoAtualizado : liquido;
+  if (valorBase === null || !Number.isFinite(valorBase) || valorBase <= 0) {
+    return { ok: false, motivo: 'base_indisponivel', fator };
+  }
 
-  const valorBase = fator.base === 'face' ? brutoAtualizado! : liquido!;
-  const preco = Math.round(sobreBase * percentualAquisicao) / 100;
-  return { ok: true, preco, fator, valorBase, percentualAquisicao, provisorio };
+  // A sugestão é o mínimo da faixa, não o teto: "por estratégia de venda eu
+  // não boto o teto" (Renato, 03/12/2026). Sem faixa cadastrada, o teto.
+  const { min, max } = faixaOferta(fator);
+  const emReais = (pct: number) =>
+    Math.round(((valorBase * pct) / 100) * percentualAquisicao) / 100;
+  const preco = emReais(min);
+  return {
+    ok: true,
+    preco,
+    faixa: { minPct: min, maxPct: max, precoMin: preco, precoMax: emReais(max) },
+    fator,
+    valorBase,
+    percentualAquisicao,
+    provisorio,
+  };
 }
 
 export type SituacaoProposta =
@@ -178,12 +226,13 @@ export function avaliarProposta(args: {
   /** Se já existe preço proposto. */
   temProposta: boolean;
   hojeIso: string;
+  esfera?: EsferaFator | null;
 }): SituacaoProposta {
   const { fatores, loaAno, fatorUsadoId, temProposta, hojeIso } = args;
 
   if (loaAno === null) return { situacao: 'sem_loa' };
 
-  const atual = fatorVigente(fatores, loaAno, hojeIso);
+  const atual = fatorVigente(fatores, loaAno, hojeIso, args.esfera ?? null);
   if (!atual) return { situacao: 'sem_fator', loaAno };
 
   if (!temProposta) return { situacao: 'sem_proposta', atual };

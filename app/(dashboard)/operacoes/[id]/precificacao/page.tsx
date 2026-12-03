@@ -96,7 +96,11 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
     .eq('id', user.id)
     .single<{ perfil: { slug: string } | null }>();
   const role = usuario?.perfil?.slug ?? '';
-  const podeEditar = ['admin', 'gestao'].includes(role);
+  // Admin e gestão definem preço livremente e veem o teto da gestora. O broker
+  // (quem negocia com o credor) só se move dentro da faixa e não vê o teto:
+  // "por estratégia de venda eu não boto o teto" (Renato, 03/12/2026).
+  const podeEditar = ['admin', 'gestao', 'broker'].includes(role);
+  const verTeto = ['admin', 'gestao'].includes(role);
 
   const hoje = hojeEmSaoPaulo();
   const { cascata, faltaBase, erroFator, dataFinal, competenciaFinal, truncado, porRegime } =
@@ -120,6 +124,7 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
     fatorUsadoId: op.fator_loa_id,
     temProposta: op.preco_proposto !== null,
     hojeIso: hoje,
+    esfera: op.esfera,
   });
   const fatorAtual = 'atual' in situacao ? situacao.atual : null;
   const sugestao = fatorAtual
@@ -171,6 +176,7 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
         competenciaFinal={competenciaFinal}
         truncado={truncado}
         podeEditar={podeEditar}
+        verTeto={verTeto}
         desagio={{ situacao, sugestao }}
       />
     </div>

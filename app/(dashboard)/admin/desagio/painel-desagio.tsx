@@ -16,9 +16,18 @@ import {
   fmtPercentual,
   fmtVigencia,
   ROTULO_BASE,
+  faixaOferta,
   type BaseDesagio,
+  type EsferaFator,
   type FatorLoa,
 } from '@/lib/precificacao/desagio';
+
+const ROTULO_ESFERA: Record<string, string> = {
+  todas: 'Todas as esferas',
+  federal: 'Federal',
+  estadual: 'Estadual',
+  municipal: 'Municipal',
+};
 import { salvarFator } from './actions';
 
 export type LoaEmUso = { ano: number; operacoes: number; operacoesReais: number };
@@ -103,6 +112,10 @@ export function PainelDesagio({
         const futuros = historico.filter((f) => f.vigenteDesde > hojeIso);
         const passados = historico.filter((f) => vigente && f.vigenteDesde < vigente.vigenteDesde);
         const uso = loasEmUso.find((l) => l.ano === ano);
+        // Uma vigência por esfera: a geral (todas) e as que ele separou.
+        const vigentesPorEsfera = ([null, 'federal', 'estadual', 'municipal'] as const)
+          .map((esf) => historico.find((f) => f.esfera === esf && f.vigenteDesde <= hojeIso))
+          .filter((f): f is FatorLoa => f !== undefined);
 
         return (
           <Card key={ano}>
@@ -119,16 +132,32 @@ export function PainelDesagio({
                     )}
                   </div>
 
-                  {vigente ? (
-                    <div className="mt-1.5 flex flex-wrap items-baseline gap-2">
-                      <span className="text-2xl font-semibold text-neutral-900 tabular-nums">
-                        {fmtPercentual(vigente.percentual)}
-                      </span>
-                      <span className="text-xs text-neutral-600">
-                        sobre o <strong>{ROTULO_BASE[vigente.base]}</strong>, desde{' '}
-                        {fmtVigencia(vigente.vigenteDesde)}
-                      </span>
-                    </div>
+                  {vigentesPorEsfera.length > 0 ? (
+                    <ul className="mt-1.5 space-y-2">
+                      {vigentesPorEsfera.map((v) => {
+                        const faixa = faixaOferta(v);
+                        return (
+                          <li key={v.id}>
+                            <div className="text-[11px] font-medium tracking-wide text-neutral-500 uppercase">
+                              {ROTULO_ESFERA[v.esfera ?? 'todas']}
+                            </div>
+                            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                              <span className="text-sm text-neutral-700">
+                                Oferta ao credor{' '}
+                                <strong className="text-lg text-neutral-900 tabular-nums">
+                                  {fmtPercentual(faixa.min)} a {fmtPercentual(faixa.max)}
+                                </strong>
+                              </span>
+                              <span className="text-xs text-neutral-600">
+                                teto da gestora {fmtPercentual(v.percentual)} · sobre o{' '}
+                                <strong>{ROTULO_BASE[v.base]}</strong> · desde{' '}
+                                {fmtVigencia(v.vigenteDesde)}
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   ) : (
                     <div className="mt-1.5 text-sm text-amber-700">Percentual não cadastrado.</div>
                   )}
@@ -174,7 +203,9 @@ export function PainelDesagio({
                         toast.error(res.error, { duration: 9000 });
                         return;
                       }
-                      toast.success(`LOA ${dados.loaAno}: ${fmtPercentual(dados.percentual)}`);
+                      toast.success(
+                        `LOA ${dados.loaAno}: oferta ${fmtPercentual(dados.ofertaMinPct)} a ${fmtPercentual(dados.ofertaMaxPct)}`,
+                      );
                       setAbertoPara(null);
                       router.refresh();
                     })
@@ -273,29 +304,39 @@ function FormularioFator({
     base: BaseDesagio;
     vigenteDesde: string;
     observacao: string;
+    esfera: EsferaFator | null;
+    ofertaMinPct: number;
+    ofertaMaxPct: number;
   }) => void;
 }) {
   const [percentual, setPercentual] = useState('');
+  const [esfera, setEsfera] = useState<EsferaFator | 'todas'>('todas');
+  const [ofertaMin, setOfertaMin] = useState('');
+  const [ofertaMax, setOfertaMax] = useState('');
   const [base, setBase] = useState<BaseDesagio | ''>(anterior?.base ?? '');
   const [vigenteDesde, setVigenteDesde] = useState(hojeIso);
   const [observacao, setObservacao] = useState('');
 
   const num = Number(percentual.replace(',', '.'));
-  const valido = Number.isFinite(num) && num > 0 && num <= 100 && base !== '';
+  const min = Number(ofertaMin.replace(',', '.'));
+  const max = Number(ofertaMax.replace(',', '.'));
+  const faixaPreenchida = ofertaMin !== '' && ofertaMax !== '';
+  const faixaValida = faixaPreenchida && min > 0 && min <= max && max <= num;
+  const valido = Number.isFinite(num) && num > 0 && num <= 100 && base !== '' && faixaValida;
 
   // Prévia com números redondos, pra conferir a ordem de grandeza antes de
   // salvar — é o mesmo exemplo que foi pro Renato por WhatsApp.
   const previa = valido
     ? base === 'face'
-      ? (1_000_000 * num) / 100
-      : (600_000 * num) / 100
+      ? (1_000_000 * min) / 100
+      : (600_000 * min) / 100
     : null;
 
   return (
     <div className="space-y-3 rounded-md border border-neutral-200 bg-neutral-50 p-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`pct-${ano}`}>Percentual a pagar</Label>
+          <Label htmlFor={`pct-${ano}`}>Teto da gestora</Label>
           <div className="flex items-center gap-2">
             <Input
               id={`pct-${ano}`}
@@ -324,6 +365,64 @@ function FormularioFator({
         </div>
       </div>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`esfera-${ano}`}>Esfera</Label>
+          <select
+            id={`esfera-${ano}`}
+            value={esfera}
+            onChange={(e) => setEsfera(e.target.value as EsferaFator | 'todas')}
+            disabled={pending}
+            className="h-9 rounded-md border border-neutral-200 bg-white px-2 text-sm"
+          >
+            {Object.entries(ROTULO_ESFERA).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`min-${ano}`}>Oferta mínima</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id={`min-${ano}`}
+              value={ofertaMin}
+              onChange={(e) => setOfertaMin(e.target.value)}
+              disabled={pending}
+              inputMode="decimal"
+              placeholder="45"
+              className="w-24"
+            />
+            <span className="text-sm text-neutral-500">%</span>
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`max-${ano}`}>Oferta máxima</Label>
+          <div className="flex items-center gap-2">
+            <Input
+              id={`max-${ano}`}
+              value={ofertaMax}
+              onChange={(e) => setOfertaMax(e.target.value)}
+              disabled={pending}
+              inputMode="decimal"
+              placeholder="65"
+              className="w-24"
+            />
+            <span className="text-sm text-neutral-500">%</span>
+          </div>
+        </div>
+      </div>
+      <p className="text-[11px] text-neutral-500">
+        O teto é o que a gestora paga. A proposta começa na oferta mínima e o estagiário negocia até
+        a máxima, que não pode passar do teto. Estagiário e broker não veem o teto.
+        {faixaPreenchida && !faixaValida && (
+          <span className="mt-1 block text-rose-700">
+            A mínima tem que ser menor ou igual à máxima, e a máxima não pode passar do teto.
+          </span>
+        )}
+      </p>
+
       <fieldset className="flex flex-col gap-1.5">
         <legend className="mb-1.5 text-sm font-medium text-neutral-900">
           O percentual incide sobre o quê?
@@ -351,7 +450,7 @@ function FormularioFator({
       {previa !== null && (
         <div className="rounded-md border border-blue-200 bg-blue-50 p-2.5 text-xs text-blue-900">
           <strong>Confira a ordem de grandeza:</strong> num precatório de R$ 1 milhão com R$ 400 mil
-          de deduções (líquido de R$ 600 mil), {fmtPercentual(num)} sobre o{' '}
+          de deduções (líquido de R$ 600 mil), a oferta mínima de {fmtPercentual(min)} sobre o{' '}
           {ROTULO_BASE[base as BaseDesagio]} dá uma proposta de{' '}
           <strong>{previa.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}</strong>.
         </div>
@@ -383,6 +482,9 @@ function FormularioFator({
               base: base as BaseDesagio,
               vigenteDesde,
               observacao,
+              esfera: esfera === 'todas' ? null : esfera,
+              ofertaMinPct: min,
+              ofertaMaxPct: max,
             })
           }
         >

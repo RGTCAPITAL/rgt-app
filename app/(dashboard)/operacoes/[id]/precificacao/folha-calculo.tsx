@@ -171,6 +171,7 @@ export function FolhaCalculo({
   competenciaFinal,
   truncado,
   podeEditar,
+  verTeto,
   desagio,
 }: {
   operacao: Operacao;
@@ -182,6 +183,8 @@ export function FolhaCalculo({
   competenciaFinal: string | null;
   truncado: boolean;
   podeEditar: boolean;
+  /** Admin e gestão veem o teto da gestora; quem negocia vê só a faixa. */
+  verTeto: boolean;
   desagio: { situacao: SituacaoProposta; sugestao: PrecoSugerido | null };
 }) {
   const liquido = cascata?.liquidoDisponivel ?? null;
@@ -325,6 +328,7 @@ export function FolhaCalculo({
                 definidoEm={operacao.precoDefinidoEm}
                 definidoPor={operacao.precoDefinidoPor}
                 podeEditar={podeEditar}
+                verTeto={verTeto}
                 loa={operacao.loa}
                 desagio={desagio}
               />
@@ -384,7 +388,7 @@ export function FolhaCalculo({
 
       {!podeEditar && (
         <p className="text-xs text-neutral-400">
-          Você está vendo em modo leitura. Alterar valores exige perfil admin ou gestão.
+          Você está vendo em modo leitura. Definir preço exige perfil admin, gestão ou broker.
         </p>
       )}
     </div>

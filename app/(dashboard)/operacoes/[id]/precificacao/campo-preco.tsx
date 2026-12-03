@@ -58,6 +58,7 @@ export function CampoPreco({
   definidoEm,
   definidoPor,
   podeEditar,
+  verTeto,
   loa,
   desagio,
 }: {
@@ -69,6 +70,8 @@ export function CampoPreco({
   definidoEm: string | null;
   definidoPor: string | null;
   podeEditar: boolean;
+  /** Admin e gestão: veem o teto e podem sair da faixa explicando o motivo. */
+  verTeto: boolean;
   loa: number | null;
   desagio: { situacao: SituacaoProposta; sugestao: PrecoSugerido | null };
 }) {
@@ -91,12 +94,28 @@ export function CampoPreco({
   const acimaDoLiquido = pctDigitado !== null && pctDigitado > 100;
 
   const sugerido = desagio.sugestao?.ok ? desagio.sugestao : null;
-  // O fator só vai junto quando o valor salvo É o sugerido. Se ele mexeu no
-  // número, o preço é dele, e dizer que veio do percentual seria mentira.
-  const fatorParaSalvar =
-    sugerido && valorDigitado !== null && Math.abs(valorDigitado - sugerido.preco) < 0.005
-      ? sugerido.fator.id
+  const faixa = sugerido?.faixa ?? null;
+  // Dentro da faixa o preço saiu do percentual da LOA (o mínimo, o máximo ou
+  // qualquer ponto entre eles): o fator vai junto. Fora dela o preço é de
+  // quem digitou, e dizer que veio do percentual seria mentira.
+  const dentroDaFaixa =
+    faixa !== null &&
+    valorDigitado !== null &&
+    valorDigitado >= faixa.precoMin - 0.005 &&
+    valorDigitado <= faixa.precoMax + 0.005;
+  const fatorParaSalvar = sugerido && dentroDaFaixa ? sugerido.fator.id : null;
+  const foraDaFaixa = faixa !== null && valorDigitado !== null && !dentroDaFaixa;
+  // % da base de negociação (líquido ou face), na mesma régua da faixa.
+  const pctDaBase =
+    sugerido && valorDigitado !== null && sugerido.valorBase > 0
+      ? (valorDigitado / sugerido.valorBase / (sugerido.percentualAquisicao / 100)) * 100
       : null;
+
+  function escolherPct(pct: number) {
+    if (!sugerido) return;
+    const v = Math.round(((sugerido.valorBase * pct) / 100) * sugerido.percentualAquisicao) / 100;
+    setTexto(v.toLocaleString('pt-BR', { minimumFractionDigits: 2 }));
+  }
 
   function usarSugerido() {
     if (!sugerido) return;
@@ -106,6 +125,14 @@ export function CampoPreco({
   function salvar() {
     if (texto.trim() && valorDigitado === null) {
       toast.error('Não entendi esse valor. Use algo como 790.000,00');
+      return;
+    }
+    if (foraDaFaixa && !verTeto) {
+      toast.error('O preço tem que ficar dentro da faixa de oferta desta LOA.');
+      return;
+    }
+    if (foraDaFaixa && !justificativa.trim()) {
+      toast.error('Fora da faixa de oferta: explique o motivo no campo ao lado.');
       return;
     }
     startTransition(async () => {
@@ -139,7 +166,13 @@ export function CampoPreco({
 
     return (
       <div className="space-y-3">
-        <Sugestao desagio={desagio} loa={loa} precoAtual={precoAtual} podeEditar={podeEditar} />
+        <Sugestao
+          desagio={desagio}
+          loa={loa}
+          precoAtual={precoAtual}
+          podeEditar={podeEditar}
+          verTeto={verTeto}
+        />
         <div className="rounded-lg border border-neutral-200 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -216,13 +249,39 @@ export function CampoPreco({
                 className="h-auto justify-start py-1.5 text-left whitespace-normal"
               >
                 <Sparkles className="size-3.5 shrink-0" />
-                Usar o sugerido ({fmtBRL(sugerido.preco)})
+                Usar a oferta mínima ({fmtBRL(sugerido.preco)})
               </Button>
             )}
-            {sugerido && valorDigitado !== null && fatorParaSalvar === null && (
-              <span className="text-[11px] text-amber-700">
-                {fmtDelta(valorDigitado, sugerido.preco)} em relação ao sugerido — vale explicar ao
-                lado
+            {faixa && faixa.maxPct > faixa.minPct && (
+              <div className="mt-1 flex flex-col gap-1">
+                <input
+                  type="range"
+                  aria-label="Percentual da oferta"
+                  min={faixa.minPct}
+                  max={faixa.maxPct}
+                  step={0.5}
+                  value={Math.min(faixa.maxPct, Math.max(faixa.minPct, pctDaBase ?? faixa.minPct))}
+                  onChange={(e) => escolherPct(Number(e.target.value))}
+                  disabled={pending}
+                  className="w-full accent-neutral-900"
+                />
+                <div className="flex justify-between text-[10px] text-neutral-500 tabular-nums">
+                  <span>{fmtPercentual(faixa.minPct)}</span>
+                  <span>{fmtPercentual(faixa.maxPct)}</span>
+                </div>
+              </div>
+            )}
+            {/* Sobre o líquido a linha "% do líquido" abaixo já diz isso. */}
+            {pctDaBase !== null && sugerido && sugerido.fator.base === 'face' && (
+              <span className="text-[11px] text-neutral-600">
+                {pctDaBase.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% do{' '}
+                {rotuloBase(sugerido.fator.base)}
+              </span>
+            )}
+            {foraDaFaixa && faixa && (
+              <span className="text-[11px] font-medium text-amber-700">
+                Fora da faixa de oferta ({fmtBRL(faixa.precoMin)} a {fmtBRL(faixa.precoMax)}).{' '}
+                {verTeto ? 'Explique o motivo ao lado.' : 'Ajuste pra dentro da faixa.'}
               </span>
             )}
             {pctDigitado !== null && (
@@ -285,11 +344,13 @@ function Sugestao({
   loa,
   precoAtual,
   podeEditar,
+  verTeto,
 }: {
   desagio: { situacao: SituacaoProposta; sugestao: PrecoSugerido | null };
   loa: number | null;
   precoAtual: number | null;
   podeEditar: boolean;
+  verTeto: boolean;
 }) {
   const { situacao, sugestao } = desagio;
 
@@ -308,7 +369,7 @@ function Sugestao({
         <span>
           O percentual de aquisição da LOA {situacao.loaAno} ainda não foi cadastrado, então não há
           preço sugerido.{' '}
-          {podeEditar && (
+          {podeEditar && verTeto && (
             <Link href="/admin/desagio" className="font-medium underline">
               Cadastrar percentual
             </Link>
@@ -330,12 +391,15 @@ function Sugestao({
     );
   }
 
+  const { faixa } = sugestao;
   const origem = (
     <>
-      {fmtPercentual(sugestao.fator.percentual)} sobre o {rotuloBase(sugestao.fator.base)} (
-      {fmtBRL(sugestao.valorBase)}), vigente desde {fmtVigencia(sugestao.fator.vigenteDesde)}
+      Oferta de {fmtPercentual(faixa.minPct)} a {fmtPercentual(faixa.maxPct)} sobre o{' '}
+      {rotuloBase(sugestao.fator.base)} ({fmtBRL(sugestao.valorBase)}), vigente desde{' '}
+      {fmtVigencia(sugestao.fator.vigenteDesde)}
       {sugestao.percentualAquisicao !== 100 &&
         ` · compra de ${fmtPercentual(sugestao.percentualAquisicao)} do crédito`}
+      {verTeto && ` · teto da gestora ${fmtPercentual(sugestao.fator.percentual)}`}
     </>
   );
 
@@ -345,19 +409,25 @@ function Sugestao({
         <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            <strong>Proposta desatualizada.</strong> Foi feita com{' '}
-            {fmtPercentual(situacao.usado.percentual)} ({fmtVigencia(situacao.usado.vigenteDesde)}
-            ). Hoje a LOA {loa} está em {fmtPercentual(situacao.atual.percentual)} (
-            {situacao.variacaoPontos > 0 ? '+' : ''}
-            {situacao.variacaoPontos.toLocaleString('pt-BR')} p.p.). O novo preço sugerido está
-            abaixo.
+            <strong>Proposta desatualizada.</strong>{' '}
+            {verTeto ? (
+              <>
+                Foi feita com {fmtPercentual(situacao.usado.percentual)} (
+                {fmtVigencia(situacao.usado.vigenteDesde)}). Hoje a LOA {loa} está em{' '}
+                {fmtPercentual(situacao.atual.percentual)} ({situacao.variacaoPontos > 0 ? '+' : ''}
+                {situacao.variacaoPontos.toLocaleString('pt-BR')} p.p.).
+              </>
+            ) : (
+              <>O percentual da LOA {loa} mudou depois desta proposta.</>
+            )}{' '}
+            A nova faixa está abaixo.
           </span>
         </div>
       )}
 
       <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3">
         <div className="text-xs text-neutral-600">
-          <div className="text-sm font-medium text-neutral-900">Preço sugerido</div>
+          <div className="text-sm font-medium text-neutral-900">Oferta inicial (mínimo)</div>
           <div>{origem}</div>
           {sugestao.provisorio && (
             <div className="mt-0.5 font-medium text-amber-700">
@@ -374,8 +444,15 @@ function Sugestao({
             </div>
           )}
         </div>
-        <div className="text-lg font-semibold text-emerald-900 tabular-nums">
-          {fmtBRL(sugestao.preco)}
+        <div className="text-right">
+          <div className="text-lg font-semibold text-emerald-900 tabular-nums">
+            {fmtBRL(sugestao.preco)}
+          </div>
+          {faixa.maxPct > faixa.minPct && (
+            <div className="text-[11px] text-neutral-600 tabular-nums">
+              pode chegar a {fmtBRL(faixa.precoMax)}
+            </div>
+          )}
         </div>
       </div>
     </div>

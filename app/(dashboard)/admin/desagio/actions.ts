@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
-import type { BaseDesagio } from '@/lib/precificacao/desagio';
+import type { BaseDesagio, EsferaFator } from '@/lib/precificacao/desagio';
 
 /**
  * Cadastro do percentual de aquisição por ano de LOA.
@@ -17,6 +17,7 @@ import type { BaseDesagio } from '@/lib/precificacao/desagio';
 type Result = { ok: true } | { ok: false; error: string };
 
 const BASES: readonly BaseDesagio[] = ['face', 'liquido'];
+const ESFERAS: readonly EsferaFator[] = ['federal', 'estadual', 'municipal'];
 
 export async function salvarFator(payload: {
   loaAno: number;
@@ -24,6 +25,10 @@ export async function salvarFator(payload: {
   base: string;
   vigenteDesde: string;
   observacao: string;
+  /** null = vale pra todas as esferas. */
+  esfera: string | null;
+  ofertaMinPct: number;
+  ofertaMaxPct: number;
 }): Promise<Result> {
   const auth = await exigirPerfil(['admin', 'gestao']);
   if (!auth.ok) return { ok: false, error: auth.error };
@@ -40,6 +45,24 @@ export async function salvarFator(payload: {
     // Sem default: face e líquido dão preços muito diferentes, e assumir um
     // produziria proposta errada numa operação real.
     return { ok: false, error: 'Escolha se o percentual incide sobre a face ou sobre o líquido.' };
+  }
+  if (payload.esfera !== null && !ESFERAS.includes(payload.esfera as EsferaFator)) {
+    return { ok: false, error: 'Esfera inválida.' };
+  }
+  const { ofertaMinPct, ofertaMaxPct } = payload;
+  if (
+    !Number.isFinite(ofertaMinPct) ||
+    !Number.isFinite(ofertaMaxPct) ||
+    ofertaMinPct <= 0 ||
+    ofertaMinPct > ofertaMaxPct ||
+    ofertaMaxPct > percentual
+  ) {
+    // Mesma regra do banco (migration 052): mínimo ≤ máximo ≤ teto.
+    return {
+      ok: false,
+      error:
+        'A oferta mínima tem que ser menor ou igual à máxima, e a máxima não pode passar do teto da gestora.',
+    };
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(vigenteDesde)) {
     return { ok: false, error: 'Data de início inválida.' };
@@ -58,9 +81,12 @@ export async function salvarFator(payload: {
       base: payload.base,
       vigente_desde: vigenteDesde,
       observacao: payload.observacao.trim() || null,
+      esfera: payload.esfera,
+      oferta_min_pct: ofertaMinPct,
+      oferta_max_pct: ofertaMaxPct,
       criado_por: auth.userId,
     },
-    { onConflict: 'loa_ano,vigente_desde' },
+    { onConflict: 'loa_ano,esfera,vigente_desde' },
   );
 
   if (error) {

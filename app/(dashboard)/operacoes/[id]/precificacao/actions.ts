@@ -7,8 +7,15 @@ import {
   COLUNAS_FATOR_LOA,
   fatorDaLinha,
   fatorVigente,
+  sugerirPreco,
+  type EsferaFator,
   type LinhaFatorLoa,
 } from '@/lib/precificacao/desagio';
+import {
+  calcularOperacao,
+  COLUNAS_CALCULO,
+  type OperacaoParaCalculo,
+} from '@/lib/precificacao/calcular-operacao';
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -56,9 +63,13 @@ export async function salvarPrecoProposto(
     .single<{ perfil: { slug: string } | null }>();
 
   const role = usuario?.perfil?.slug ?? '';
-  if (!['admin', 'gestao'].includes(role)) {
-    return { ok: false, error: 'Apenas admin ou gestão pode definir preço.' };
+  // Broker negocia dentro da faixa da LOA; admin e gestão podem sair dela
+  // explicando o motivo (Renato, 03/12/2026: o estagiário "consegue mudar essa
+  // porcentagem", entre o mínimo e o máximo).
+  if (!['admin', 'gestao', 'broker'].includes(role)) {
+    return { ok: false, error: 'Seu perfil não pode definir preço.' };
   }
+  const livre = role === 'admin' || role === 'gestao';
 
   if (preco !== null) {
     if (!Number.isFinite(preco) || preco <= 0) {
@@ -71,9 +82,15 @@ export async function salvarPrecoProposto(
 
   const { data: op } = await supabase
     .from('operacoes')
-    .select('etapa_atual, preco_aceito, loa')
+    .select(`etapa_atual, preco_aceito, percentual_aquisicao, ${COLUNAS_CALCULO}`)
     .eq('id', operacaoId)
-    .single<{ etapa_atual: string; preco_aceito: boolean | null; loa: number | null }>();
+    .single<
+      OperacaoParaCalculo & {
+        etapa_atual: string;
+        preco_aceito: boolean | null;
+        percentual_aquisicao: number | null;
+      }
+    >();
 
   if (!op) return { ok: false, error: 'Operação não encontrada.' };
 
@@ -101,25 +118,68 @@ export async function salvarPrecoProposto(
     };
   }
 
-  // O fator só é aceito se for o que vale hoje pra LOA desta operação. Se o
-  // Renato mudou o percentual enquanto a tela estava aberta, gravar o antigo
-  // pregaria na proposta um número que já não é o dele.
-  if (fatorLoaId !== null && preco !== null) {
+  // O fator só é aceito se for o que vale hoje pra LOA e a esfera desta
+  // operação. Se o Renato mudou o percentual enquanto a tela estava aberta,
+  // gravar o antigo pregaria na proposta um número que já não é o dele.
+  const precisaFaixa = preco !== null && (fatorLoaId !== null || !livre);
+  if (precisaFaixa) {
     if (op.loa === null) {
-      return { ok: false, error: 'A operação não tem LOA, então não há percentual a aplicar.' };
+      return {
+        ok: false,
+        error: 'A operação não tem LOA, então não há faixa de oferta a aplicar.',
+      };
     }
     const { data: linhas } = await supabase
       .from('fatores_loa')
       .select(COLUNAS_FATOR_LOA)
       .eq('loa_ano', op.loa)
       .returns<LinhaFatorLoa[]>();
-    const vigente = fatorVigente((linhas ?? []).map(fatorDaLinha), op.loa, hojeEmSaoPaulo());
-    if (vigente?.id !== fatorLoaId) {
+    const vigente = fatorVigente(
+      (linhas ?? []).map(fatorDaLinha),
+      op.loa,
+      hojeEmSaoPaulo(),
+      (op.esfera as EsferaFator | null) ?? null,
+    );
+    if (!vigente) {
+      return { ok: false, error: 'Não há percentual cadastrado pra esta LOA.' };
+    }
+    if (fatorLoaId !== null && vigente.id !== fatorLoaId) {
       return {
         ok: false,
         error: 'O percentual desta LOA mudou desde que a tela foi aberta. Recarregue a página.',
       };
     }
+
+    // A faixa é conferida aqui, com a conta refeita no servidor: a tela pode
+    // estar velha ou ser contornada.
+    const calculo = await calcularOperacao(op);
+    const sugestao = sugerirPreco({
+      fator: vigente,
+      brutoAtualizado: calculo.cascata?.brutoAtualizado ?? null,
+      liquido: calculo.cascata?.liquidoDisponivel ?? null,
+      percentualAquisicao: op.percentual_aquisicao ?? 100,
+      provisorio: calculo.cascata?.provisorio ?? false,
+    });
+    if (!sugestao.ok) {
+      return { ok: false, error: 'O valor sobre o qual a faixa incide não pôde ser calculado.' };
+    }
+    const dentro =
+      preco! >= sugestao.faixa.precoMin - 0.005 && preco! <= sugestao.faixa.precoMax + 0.005;
+    if (!dentro && !livre) {
+      return { ok: false, error: 'O preço tem que ficar dentro da faixa de oferta desta LOA.' };
+    }
+    if (!dentro && fatorLoaId !== null) {
+      return {
+        ok: false,
+        error: 'Preço fora da faixa não pode ser marcado como vindo do percentual.',
+      };
+    }
+  }
+  if (preco !== null && livre && fatorLoaId === null && !justificativa?.trim()) {
+    return {
+      ok: false,
+      error: 'Preço fora da faixa de oferta da LOA: explique o motivo na justificativa.',
+    };
   }
 
   const { error } = await supabase

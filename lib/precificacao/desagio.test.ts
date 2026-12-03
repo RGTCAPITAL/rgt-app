@@ -20,6 +20,9 @@ const OUT: FatorLoa = {
   base: 'liquido',
   vigenteDesde: '2026-10-01',
   observacao: null,
+  esfera: null,
+  ofertaMinPct: null,
+  ofertaMaxPct: null,
 };
 const NOV: FatorLoa = {
   id: 'f-nov',
@@ -28,6 +31,9 @@ const NOV: FatorLoa = {
   base: 'liquido',
   vigenteDesde: '2026-11-01',
   observacao: 'mais perto do pagamento',
+  esfera: null,
+  ofertaMinPct: null,
+  ofertaMaxPct: null,
 };
 const LOA27: FatorLoa = {
   id: 'f-27',
@@ -36,6 +42,9 @@ const LOA27: FatorLoa = {
   base: 'liquido',
   vigenteDesde: '2026-10-01',
   observacao: null,
+  esfera: null,
+  ofertaMinPct: null,
+  ofertaMaxPct: null,
 };
 
 const TODOS = [OUT, NOV, LOA27];
@@ -261,5 +270,77 @@ describe('formatação', () => {
   it('percentual inteiro sem casa decimal', () => {
     expect(fmtPercentual(55)).toBe('55%');
     expect(fmtPercentual(62.5)).toBe('62,5%');
+  });
+});
+
+/**
+ * Reunião de 03/12/2026: o percentual é o TETO da gestora (65% na LOA 2027),
+ * a oferta ao credor começa em 45% e vai até 65%, e estadual e federal podem
+ * ter preços diferentes.
+ */
+describe('faixa de oferta e esfera (migration 052)', () => {
+  const GERAL: FatorLoa = {
+    id: 'g-27',
+    loaAno: 2027,
+    percentual: 65,
+    base: 'liquido',
+    vigenteDesde: '2026-12-03',
+    observacao: null,
+    esfera: null,
+    ofertaMinPct: 45,
+    ofertaMaxPct: 65,
+  };
+  const FEDERAL: FatorLoa = {
+    ...GERAL,
+    id: 'f-27',
+    esfera: 'federal',
+    percentual: 80,
+    ofertaMinPct: 60,
+    ofertaMaxPct: 75,
+  };
+
+  it('a sugestão é o mínimo da faixa, não o teto', () => {
+    const r = sugerirPreco({
+      fator: GERAL,
+      brutoAtualizado: 1000,
+      liquido: 800,
+      percentualAquisicao: 100,
+      provisorio: false,
+    });
+    expect(r.ok && r.preco).toBe(360);
+    expect(r.ok && r.faixa).toEqual({ minPct: 45, maxPct: 65, precoMin: 360, precoMax: 520 });
+  });
+
+  it('o % de aquisição reduz a faixa inteira', () => {
+    const r = sugerirPreco({
+      fator: GERAL,
+      brutoAtualizado: 1000,
+      liquido: 800,
+      percentualAquisicao: 80,
+      provisorio: false,
+    });
+    expect(r.ok && r.faixa).toEqual({ minPct: 45, maxPct: 65, precoMin: 288, precoMax: 416 });
+  });
+
+  it('vigência antiga sem faixa: o teto vale como mínimo e máximo', () => {
+    const r = sugerirPreco({
+      fator: OUT,
+      brutoAtualizado: 1000,
+      liquido: 800,
+      percentualAquisicao: 100,
+      provisorio: false,
+    });
+    expect(r.ok && r.faixa).toEqual({ minPct: 55, maxPct: 55, precoMin: 440, precoMax: 440 });
+  });
+
+  it('a esfera com vigência própria vence a geral; sem ela, vale a geral', () => {
+    const lista = [GERAL, FEDERAL];
+    expect(fatorVigente(lista, 2027, '2026-12-10', 'federal')?.id).toBe('f-27');
+    expect(fatorVigente(lista, 2027, '2026-12-10', 'estadual')?.id).toBe('g-27');
+    expect(fatorVigente(lista, 2027, '2026-12-10')?.id).toBe('g-27');
+  });
+
+  it('vigência de outra esfera nunca vale pra quem não é dela', () => {
+    expect(fatorVigente([FEDERAL], 2027, '2026-12-10', 'estadual')).toBeNull();
   });
 });
