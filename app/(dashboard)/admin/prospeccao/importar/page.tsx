@@ -20,7 +20,7 @@ export default async function ImportarProspeccaoPage() {
     return (
       <div className="mx-auto max-w-2xl">
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-          Apenas admin ou gestão pode importar planilhas de prospecção.
+          Apenas admin ou gestão pode importar planilhas no banco de processos.
         </div>
       </div>
     );

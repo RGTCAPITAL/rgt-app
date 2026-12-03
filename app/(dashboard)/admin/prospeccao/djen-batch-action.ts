@@ -63,7 +63,7 @@ export async function enriquecerLoteDjen(
 
   if (fetchErr) return { ok: false, error: fetchErr.message };
   if (!pendentes?.length) {
-    return { ok: false, error: 'Prospecções não encontradas.' };
+    return { ok: false, error: 'Processos não encontrados.' };
   }
 
   const resumo = { ok: 0, not_found: 0, error: 0 };

@@ -51,7 +51,7 @@ export function DescartarDialog({ row, onClose, onSuccess }: Props) {
         toast.error(res.error);
         return;
       }
-      toast.success('Prospecção descartada.');
+      toast.success('Processo descartado.');
       onSuccess();
     });
   }
@@ -62,7 +62,7 @@ export function DescartarDialog({ row, onClose, onSuccess }: Props) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <XCircle className="size-5 text-red-600" />
-            Descartar prospecção
+            Descartar processo
           </DialogTitle>
           <DialogDescription>
             Processo{' '}

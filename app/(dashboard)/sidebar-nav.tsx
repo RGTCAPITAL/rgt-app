@@ -28,7 +28,7 @@ export type NavItem = {
 
 export const NAV_BASE: NavItem[] = [
   { label: 'Dashboard', href: '/', icon: Home },
-  { label: 'Prospecção', href: '/admin/prospeccao', icon: Search },
+  { label: 'Banco de processos', href: '/admin/prospeccao', icon: Search },
   { label: 'CRM', href: '/crm', icon: Users },
   { label: 'Conversas', href: '/conversas', icon: MessagesSquare },
   { label: 'Operações', href: '/operacoes', icon: Briefcase },

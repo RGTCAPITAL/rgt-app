@@ -14,7 +14,6 @@ import {
   Filter,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -28,6 +27,7 @@ import {
 import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { infoRedFlag, ordenarFlagsParaExibir, temAlertaGrave } from '@/lib/djen/red-flags';
+import { emQuePe, FAIXAS_VALOR, type TomSituacao } from '@/lib/prospeccao/em-que-pe';
 import {
   GRUPO_TEXTO,
   grupoFila,
@@ -59,12 +59,24 @@ type Row = {
   lead_id: string | null;
   responsavel_id: string | null;
   qtd_rps: number;
+  created_at: string;
 };
 
 type Props = {
   rows: Row[];
-  lotes: string[];
-  filtros: { lote: string; status: string; q: string; visao: VisaoProspeccao };
+  tribunais: string[];
+  devedores: string[];
+  filtros: {
+    lote: string;
+    status: string;
+    q: string;
+    visao: VisaoProspeccao;
+    tribunal: string;
+    faixa: string;
+    devedor: string;
+    origem: string;
+    chegou: string;
+  };
   role: string;
   juditOn: boolean;
 };
@@ -79,50 +91,6 @@ const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof 
   },
   lead_criado: { label: 'Virou lead', color: 'bg-emerald-100 text-emerald-700', icon: CheckCircle },
   descartado: { label: 'Descartado', color: 'bg-red-100 text-red-700', icon: XCircle },
-};
-
-// Alerta grave (cessão, FIDC, penhora, pagamento) sai em preto: é o selo que
-// mais pesa e a paleta é P&B. Fora dos graves, a única flag vermelha do
-// catálogo é a X7 — boilerplate do art. 100 §14 que sai em toda expedição —,
-// então "vermelho" que não é grave cai no cinza em vez de gritar mais alto que
-// uma cessão de verdade. Amarelo continua sendo o aviso de atenção.
-const SELO_GRAVE_CLS = 'border-neutral-900 bg-neutral-900 text-white';
-
-const RED_FLAG_COR_CLS: Record<'vermelho' | 'amarelo' | 'cinza', string> = {
-  vermelho: 'border-neutral-200 bg-neutral-50 text-neutral-700',
-  amarelo: 'border-amber-200 bg-amber-50 text-amber-800',
-  cinza: 'border-neutral-200 bg-neutral-50 text-neutral-700',
-};
-
-// Quantos selos cabem na célula antes do "+N".
-const MAX_SELOS = 4;
-
-/**
- * Selos que aparecem na célula, já na ordem de ordenarFlagsParaExibir. Se a
- * linha tem 4 ou mais alertas graves, o X1 cairia no "+N" — então ele toma o
- * último lugar: é o sinal positivo (ofício expedido) e não pode sumir, e os
- * graves que sobram na tela já bastam pra mandar conferir.
- */
-function selosVisiveis(flags: readonly string[]): string[] {
-  const visiveis = flags.slice(0, MAX_SELOS);
-  if (flags.includes('X1') && !visiveis.includes('X1')) visiveis[MAX_SELOS - 1] = 'X1';
-  return visiveis;
-}
-
-const RED_FLAG_CAT_LABEL: Record<'BLOQUEADOR' | 'PRICING' | 'NAVEGACIONAL', string> = {
-  BLOQUEADOR: 'Bloqueia a compra',
-  PRICING: 'Afeta o preço',
-  NAVEGACIONAL: 'Info',
-};
-
-// A coluna no banco ainda se chama judit_status (herança do batch da Judit),
-// mas hoje quem grava é o batch do DJEN — o rótulo na tela acompanha a fonte.
-const DJEN_LABEL: Record<string, { label: string; color: string }> = {
-  pendente: { label: 'Pendente', color: 'bg-neutral-100 text-neutral-600' },
-  ok: { label: 'DJEN OK', color: 'bg-emerald-100 text-emerald-700' },
-  not_found: { label: 'Não encontrado', color: 'bg-amber-100 text-amber-800' },
-  error: { label: 'Erro', color: 'bg-red-100 text-red-700' },
-  skipped: { label: 'Ignorado', color: 'bg-neutral-100 text-neutral-500' },
 };
 
 /**
@@ -145,6 +113,9 @@ const GRUPO_CLS: Record<GrupoFila, string> = {
   conferir: 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-50',
 };
 
+/** "Novo" = chegou nas últimas 36 horas (a noite anterior, vista no dia seguinte). */
+const NOVO_MS = 36 * 3600 * 1000;
+
 function fmtBRL(v: number | null): string {
   if (v === null) return '—';
   return Number(v).toLocaleString('pt-BR', {
@@ -154,7 +125,7 @@ function fmtBRL(v: number | null): string {
   });
 }
 
-export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) {
+export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, juditOn }: Props) {
   const router = useRouter();
   const sp = useSearchParams();
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
@@ -171,16 +142,25 @@ export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) 
   const canEnriquecer = ['admin', 'gestao', 'juridico'].includes(role);
 
   const naFila = filtros.visao === 'fila';
-  const temFiltro = Boolean(filtros.lote || filtros.status || filtros.q);
+  const temFiltro = Boolean(
+    filtros.lote ||
+    filtros.status ||
+    filtros.q ||
+    filtros.tribunal ||
+    filtros.faixa ||
+    filtros.devedor ||
+    filtros.origem ||
+    filtros.chegou,
+  );
 
   // Na fila, as linhas vêm agrupadas (ofício → outros → conferir) mantendo a
   // ordem de valor do servidor dentro de cada bloco. Em "todos", fica como veio.
   const linhas = useMemo(() => (naFila ? ordenarParaFila(rows) : rows), [naFila, rows]);
   const resumo = useMemo(() => resumoGrupos(rows), [rows]);
 
-  // Colunas fixas: processo, cedente, advogado, valor, devedor, DJEN, red
-  // flags, status. A linha-título do bloco precisa cobrir a tabela inteira.
-  const totalColunas = 8 + (canEnriquecer ? 1 : 0) + (canWrite ? 1 : 0);
+  // Colunas fixas: processo, credor, advogado, valor, devedor, em que pé está,
+  // situação. A linha-título do bloco precisa cobrir a tabela inteira.
+  const totalColunas = 7 + (canEnriquecer ? 1 : 0) + (canWrite ? 1 : 0);
 
   const pendentesSelecionados = useMemo(
     () =>
@@ -264,6 +244,54 @@ export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) 
           </div>
 
           <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-neutral-600">Tribunal</label>
+            <select
+              value={filtros.tribunal}
+              onChange={(e) => updateFiltro('tribunal', e.target.value)}
+              className="h-9 max-w-56 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
+            >
+              <option value="">Todos</option>
+              {tribunais.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-neutral-600">Valor</label>
+            <select
+              value={filtros.faixa}
+              onChange={(e) => updateFiltro('faixa', e.target.value)}
+              className="h-9 max-w-56 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
+            >
+              <option value="">Qualquer valor</option>
+              {FAIXAS_VALOR.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-neutral-600">Devedor</label>
+            <select
+              value={filtros.devedor}
+              onChange={(e) => updateFiltro('devedor', e.target.value)}
+              className="h-9 max-w-56 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
+            >
+              <option value="">Todos</option>
+              {devedores.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-neutral-600">Visão</label>
             <select
               value={filtros.visao}
@@ -289,23 +317,34 @@ export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) 
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Lote</label>
+            <label className="text-xs font-medium text-neutral-600">Origem</label>
             <select
-              value={filtros.lote}
-              onChange={(e) => updateFiltro('lote', e.target.value)}
+              value={filtros.origem}
+              onChange={(e) => updateFiltro('origem', e.target.value)}
               className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
             >
-              <option value="">Todos os lotes</option>
-              {lotes.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
+              <option value="">Todas</option>
+              <option value="diario">Diário (robô)</option>
+              <option value="planilha">Planilha</option>
             </select>
           </div>
 
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Status</label>
+            <label className="text-xs font-medium text-neutral-600">Chegaram</label>
+            <select
+              value={filtros.chegou}
+              onChange={(e) => updateFiltro('chegou', e.target.value)}
+              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
+            >
+              <option value="">Quando for</option>
+              <option value="hoje">Hoje</option>
+              <option value="ontem">Ontem</option>
+              <option value="semana">Nos últimos 7 dias</option>
+            </select>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-neutral-600">Situação</label>
             <select
               value={filtros.status}
               onChange={(e) => updateFiltro('status', e.target.value)}
@@ -401,26 +440,21 @@ export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) 
                     </TableHead>
                   )}
                   <TableHead>Nº Processo</TableHead>
-                  <TableHead>Cedente</TableHead>
+                  <TableHead>Credor</TableHead>
                   <TableHead>Advogado</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Devedor</TableHead>
-                  <TableHead>DJEN</TableHead>
-                  <TableHead>Red flags</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>Em que pé está</TableHead>
+                  <TableHead>Situação</TableHead>
                   {canWrite && <TableHead className="text-right">Ações</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {linhas.map((r, i) => {
                   const s = STATUS_LABEL[r.status];
-                  const j = DJEN_LABEL[r.judit_status];
                   const StatusIcon = s?.icon ?? Clock;
                   const isTerminal = r.status === 'lead_criado' || r.status === 'descartado';
-                  // Grave primeiro, depois o X1: o corte em MAX_SELOS não pode
-                  // esconder a cessão nem o ofício atrás do "+N".
                   const flags = ordenarFlagsParaExibir(r.red_flags);
-                  const selos = selosVisiveis(flags);
                   const cedente = r.cedente_nome_provavel?.trim();
                   // Linha que já virou lead ou foi descartada (aparece em "todos")
                   // não tem ligação pela frente — o passo seria ruído.
@@ -468,7 +502,19 @@ export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) 
                             />
                           </TableCell>
                         )}
-                        <TableCell className="font-mono text-xs">{r.numero_processo}</TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {r.numero_processo}
+                          {Date.now() - new Date(r.created_at).getTime() < NOVO_MS && (
+                            <span className="ml-1.5 rounded bg-sky-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white">
+                              Novo
+                            </span>
+                          )}
+                          {r.fonte_lote.startsWith('diario:') && (
+                            <div className="font-sans text-[10px] text-neutral-400">
+                              Diário · {r.fonte_lote.slice(7).split('-').reverse().join('/')}
+                            </div>
+                          )}
+                        </TableCell>
                         {/* Nome e advogado quebram linha: em nowrap, um nome longo com OAB
                           esticava a tabela para 1555px e ela não cabia na tela do Mac. */}
                         <TableCell className="max-w-56 min-w-36 whitespace-normal">
@@ -520,61 +566,8 @@ export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) 
                             </div>
                           )}
                         </TableCell>
-                        <TableCell>
-                          {j && (
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${j.color}`}
-                            >
-                              {j.label}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="max-w-36 whitespace-normal">
-                          {r.red_flags.length === 0 ? (
-                            <span className="text-xs text-neutral-400">—</span>
-                          ) : (
-                            <TooltipProvider delay={200}>
-                              <div className="flex flex-wrap gap-1">
-                                {selos.map((f) => {
-                                  const info = infoRedFlag(f);
-                                  const cls = temAlertaGrave([f])
-                                    ? SELO_GRAVE_CLS
-                                    : RED_FLAG_COR_CLS[info.cor];
-                                  return (
-                                    <Tooltip key={f}>
-                                      <TooltipTrigger
-                                        render={
-                                          <Badge
-                                            variant="outline"
-                                            className={`cursor-help text-[10px] ${cls}`}
-                                          />
-                                        }
-                                      >
-                                        <AlertTriangle className="size-2.5" />
-                                        {f}
-                                      </TooltipTrigger>
-                                      <TooltipContent className="max-w-xs">
-                                        <div className="space-y-1">
-                                          <div className="font-semibold">
-                                            {info.descricaoHumana}
-                                          </div>
-                                          <div className="text-[10px] opacity-70">
-                                            Código {info.codigo} ·{' '}
-                                            {RED_FLAG_CAT_LABEL[info.categoria]}
-                                          </div>
-                                        </div>
-                                      </TooltipContent>
-                                    </Tooltip>
-                                  );
-                                })}
-                                {flags.length > selos.length && (
-                                  <span className="text-[10px] text-neutral-500">
-                                    +{flags.length - selos.length}
-                                  </span>
-                                )}
-                              </div>
-                            </TooltipProvider>
-                          )}
+                        <TableCell className="max-w-64 min-w-48 whitespace-normal">
+                          <SituacaoCelula flags={flags} djenStatus={r.judit_status} />
                         </TableCell>
                         <TableCell>
                           {s && (
@@ -668,5 +661,57 @@ export function ProspeccaoTable({ rows, lotes, filtros, role, juditOn }: Props) 
         />
       )}
     </>
+  );
+}
+
+const TOM_CLS: Record<TomSituacao, string> = {
+  bom: 'text-green-700',
+  atencao: 'text-amber-700',
+  ruim: 'text-red-700',
+  neutro: 'text-neutral-600',
+};
+
+const TOM_PONTO: Record<TomSituacao, string> = {
+  bom: 'bg-green-600',
+  atencao: 'bg-amber-500',
+  ruim: 'bg-red-600',
+  neutro: 'bg-neutral-300',
+};
+
+/**
+ * "Em que pé está": a frase em português simples no lugar dos selos de código
+ * (pedido do Renato em 03/12/2026). Passando o mouse, o detalhe de cada alerta
+ * que o Diário mostrou, pra quem quiser conferir.
+ */
+function SituacaoCelula({ flags, djenStatus }: { flags: string[]; djenStatus: string }) {
+  const s = emQuePe({ red_flags: flags, judit_status: djenStatus });
+  const detalhes = flags.map((f) => infoRedFlag(f).descricaoHumana);
+  const corpo = (
+    <div className="text-left">
+      <div className={`flex items-start gap-1.5 text-sm font-medium ${TOM_CLS[s.tom]}`}>
+        <span className={`mt-1.5 size-2 shrink-0 rounded-full ${TOM_PONTO[s.tom]}`} />
+        {s.frase}
+      </div>
+      {s.outras.map((o) => (
+        <div key={o} className="mt-0.5 pl-3.5 text-xs text-neutral-500">
+          {o}
+        </div>
+      ))}
+    </div>
+  );
+  if (detalhes.length === 0) return corpo;
+  return (
+    <TooltipProvider delay={200}>
+      <Tooltip>
+        <TooltipTrigger render={<div className="cursor-help" />}>{corpo}</TooltipTrigger>
+        <TooltipContent className="max-w-sm">
+          <ul className="list-disc space-y-1 pl-4">
+            {detalhes.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

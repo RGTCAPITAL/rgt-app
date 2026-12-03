@@ -15,7 +15,7 @@ const LABELS: Record<string, string> = {
   usuarios: 'Usuários',
   conversas: 'Conversas',
   robo: 'Robô',
-  prospeccao: 'Prospecção',
+  prospeccao: 'Banco de processos',
   importar: 'Importar',
   'buscar-por-nome': 'Buscar por nome',
   mensagens: 'Mensagens',

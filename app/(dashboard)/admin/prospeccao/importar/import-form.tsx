@@ -161,10 +161,21 @@ function parseTRT19(
   return { linhas: Array.from(agrupadas.values()), erroLayout: null };
 }
 
-export function ImportForm() {
+/**
+ * `embutido`: dentro da aba "Importar planilha" do Banco de processos (sem
+ * título próprio; ao terminar, a lista embaixo já mostra o que entrou).
+ */
+export function ImportForm({ embutido = false }: { embutido?: boolean }) {
   const router = useRouter();
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<LinhaProspeccao[] | null>(null);
+  const voltar = () => {
+    if (embutido) {
+      setFile(null);
+      setRows(null);
+      router.refresh();
+    } else router.push('/admin/prospeccao?aba=planilha');
+  };
   const [fonteLote, setFonteLote] = useState<string>('trt19_venc_2027');
   const [erroParse, setErroParse] = useState<string | null>(null);
   const [pdfEscolhido, setPdfEscolhido] = useState<string | null>(null);
@@ -229,7 +240,7 @@ export function ImportForm() {
           `${criados} precatório${criados === 1 ? '' : 's'} importado${criados === 1 ? '' : 's'}`,
         );
       }
-      router.push('/admin/prospeccao');
+      voltar();
     });
   }
 
@@ -241,11 +252,13 @@ export function ImportForm() {
 
   return (
     <div>
-      <SectionHero
-        title="Importar planilha de prospecção"
-        subtitle="Suba a lista oficial de precatórios do TRT/TJ. Vira fila pré-lead pro time comercial."
-        color="blue"
-      />
+      {!embutido && (
+        <SectionHero
+          title="Importar planilha no banco de processos"
+          subtitle="Suba a lista oficial de precatórios do TRT/TJ. Vira fila pré-lead pro time comercial."
+          color="blue"
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-4">
@@ -382,11 +395,7 @@ export function ImportForm() {
               </Card>
 
               <div className="flex justify-end gap-2">
-                <Button
-                  variant="ghost"
-                  onClick={() => router.push('/admin/prospeccao')}
-                  disabled={pending}
-                >
+                <Button variant="ghost" onClick={voltar} disabled={pending}>
                   <X className="size-4" />
                   Cancelar
                 </Button>

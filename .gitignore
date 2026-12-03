@@ -42,3 +42,4 @@ next-env.d.ts
 
 # Artefatos do Supabase CLI (cache de versão etc)
 supabase/.temp/
+scripts/coleta-*.log

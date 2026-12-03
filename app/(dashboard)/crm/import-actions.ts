@@ -185,7 +185,7 @@ export async function conferirPlanilha(rows: LinhaImport[]): Promise<Result<Conf
       console.error('[import] falha ao conferir prospecção:', erroProsp);
       return {
         ok: false,
-        error: 'Não consegui conferir a fila de prospecção. Nada foi importado — tente de novo.',
+        error: 'Não consegui conferir o banco de processos. Nada foi importado — tente de novo.',
       };
     }
     prospeccoes = data ?? [];
@@ -309,7 +309,7 @@ export async function conferirPlanilha(rows: LinhaImport[]): Promise<Result<Conf
         ...base,
         duplicataDe: {
           origem: 'prospeccao',
-          motivo: `Já na fila de prospecção (${prospPorCpf.get(cpf)})`,
+          motivo: `Já no banco de processos (${prospPorCpf.get(cpf)})`,
         },
       };
     }
@@ -319,7 +319,7 @@ export async function conferirPlanilha(rows: LinhaImport[]): Promise<Result<Conf
         ...base,
         duplicataDe: {
           origem: 'prospeccao',
-          motivo: 'Mesma pessoa e mesmo processo já na fila de prospecção',
+          motivo: 'Mesma pessoa e mesmo processo já no banco de processos',
         },
       };
     }

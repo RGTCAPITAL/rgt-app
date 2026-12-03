@@ -534,7 +534,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                                   }`}
                                 >
                                   {l.duplicataDe?.origem === 'prospeccao'
-                                    ? 'prospecção'
+                                    ? 'banco de processos'
                                     : l.duplicataDe?.origem === 'planilha'
                                       ? 'repetida'
                                       : 'CRM'}
