@@ -6,6 +6,16 @@ import { calcularOperacao } from '@/lib/precificacao/calcular-operacao';
 import type { Esfera } from '@/lib/precificacao/regimes';
 import type { Serie } from '@/lib/indices/series';
 import { AcoesEtapa } from './acoes-etapa';
+import { PainelProposta } from './painel-proposta';
+import {
+  avaliarProposta,
+  COLUNAS_FATOR_LOA,
+  fatorDaLinha,
+  sugerirPreco,
+  type EsferaFator,
+  type LinhaFatorLoa,
+} from '@/lib/precificacao/desagio';
+import { hojeEmSaoPaulo } from '@/lib/datas';
 import { ToastNovaOperacao } from './toast-auto-hide';
 import { ProgressoTimeline } from './progresso-timeline';
 import { labelEtapa } from '@/lib/workflow';
@@ -46,6 +56,10 @@ type Operacao = {
   observacoes: string | null;
   preco_aceito: boolean | null;
   preco_proposto: number | null;
+  preco_justificativa: string | null;
+  preco_proposto_em: string | null;
+  fator_loa_id: string | null;
+  definidor: { nome: string | null } | null;
   etapa_atual: string;
   created_at: string;
   updated_at: string;
@@ -111,7 +125,8 @@ export default async function OperacaoDetalhePage({
        pss_ativo, pss_pct, pss_valor, rra_ativo, rra_meses,
        data_base, data_autuacao, data_expedicao_oficio, loa, atualizar_valores_ate, indice_correcao,
        cedente_nome, cedente_cpf, cedente_data_nascimento, cedente_estado_civil,
-       observacoes, preco_aceito, preco_proposto,
+       observacoes, preco_aceito, preco_proposto, preco_justificativa, preco_proposto_em, fator_loa_id,
+       definidor:usuarios!operacoes_preco_proposto_por_fkey(nome),
        etapa_atual, created_at, updated_at,
        dd_judit_atualizado_em, dd_judit_red_flags,
        dono:usuarios!operacoes_dono_id_fkey(nome),
@@ -234,6 +249,42 @@ export default async function OperacaoDetalhePage({
   const podeAvancar = ['admin', 'gestao'].includes(role);
   const isAdmin = role === 'admin';
 
+  // Painel da proposta: só nas etapas em que o preço é trabalhado.
+  const etapaProposta =
+    op.etapa_atual === 'precificacao' || op.etapa_atual === 'aceite' ? op.etapa_atual : null;
+  let desagio: Parameters<typeof PainelProposta>[0]['desagio'] | null = null;
+  if (etapaProposta) {
+    const { data: linhasFator } = op.loa
+      ? await supabase
+          .from('fatores_loa')
+          .select(COLUNAS_FATOR_LOA)
+          .eq('loa_ano', op.loa)
+          .returns<LinhaFatorLoa[]>()
+      : { data: [] as LinhaFatorLoa[] };
+    const fatores = (linhasFator ?? []).map(fatorDaLinha);
+    const situacao = avaliarProposta({
+      fatores,
+      loaAno: op.loa,
+      fatorUsadoId: op.fator_loa_id,
+      temProposta: op.preco_proposto !== null,
+      hojeIso: hojeEmSaoPaulo(),
+      esfera: (op.esfera || null) as EsferaFator | null,
+    });
+    const fatorAtual = 'atual' in situacao ? situacao.atual : null;
+    desagio = {
+      situacao,
+      sugestao: fatorAtual
+        ? sugerirPreco({
+            fator: fatorAtual,
+            brutoAtualizado: calculo.cascata?.brutoAtualizado ?? null,
+            liquido: calculo.cascata?.liquidoDisponivel ?? null,
+            percentualAquisicao: op.percentual_aquisicao ?? 100,
+            provisorio: calculo.cascata?.provisorio ?? false,
+          })
+        : null,
+    };
+  }
+
   return (
     <div className="mx-auto max-w-6xl">
       {sp.nova === '1' && <ToastNovaOperacao />}
@@ -284,6 +335,29 @@ export default async function OperacaoDetalhePage({
           </div>
         </div>
       </header>
+
+      {etapaProposta && desagio && (
+        <div className="mb-4">
+          <PainelProposta
+            operacaoId={op.id}
+            etapa={etapaProposta}
+            liquido={calculo.cascata?.liquidoDisponivel ?? null}
+            competencia={calculo.competenciaFinal}
+            erroConta={valorAtualizado.erro}
+            preco={{
+              atual: op.preco_proposto,
+              justificativa: op.preco_justificativa,
+              aceito: op.preco_aceito,
+              definidoEm: op.preco_proposto_em,
+              definidoPor: op.definidor?.nome ?? null,
+            }}
+            podeEditar={['admin', 'gestao', 'broker'].includes(role)}
+            verTeto={['admin', 'gestao'].includes(role)}
+            loa={op.loa}
+            desagio={desagio}
+          />
+        </div>
+      )}
 
       <div className="mb-6">
         <AcoesEtapa

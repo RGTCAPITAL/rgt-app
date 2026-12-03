@@ -114,6 +114,27 @@ export async function registrarAceite(
     return { ok: false, error: 'Aceite só pode ser registrado na etapa "Aceite".' };
   }
 
+  // O preço é definido no painel da proposta (salvarPrecoProposto), que confere
+  // a faixa de oferta da LOA. Aqui o broker só confirma o que já está salvo:
+  // mandar outro número por este caminho pularia a faixa.
+  if (
+    role === 'broker' &&
+    precoProposto !== null &&
+    op.preco_proposto !== null &&
+    Math.abs(precoProposto - op.preco_proposto) > 0.005
+  ) {
+    return {
+      ok: false,
+      error: 'Ajuste o preço no painel da proposta antes de registrar o aceite.',
+    };
+  }
+  if (role === 'broker' && op.preco_proposto === null && aceitou) {
+    return {
+      ok: false,
+      error: 'Defina o preço no painel da proposta antes de registrar o aceite.',
+    };
+  }
+
   // Pra aceitar, é preciso ter preço proposto (constraint operacoes_aceite_precisa_preco).
   // O valor informado agora tem precedência sobre o que já está salvo — antes era
   // `op.preco_proposto ?? informado`, o que fazia o salvo sempre vencer e o botão

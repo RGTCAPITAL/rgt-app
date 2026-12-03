@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { ArrowRight, Check, TrendingUp, X } from 'lucide-react';
+import { ArrowRight, Check, X } from 'lucide-react';
 import { mudarEtapa, registrarAceite } from './actions';
 import { labelEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -52,8 +52,6 @@ export function AcoesEtapa({
   const [modalOpen, setModalOpen] = useState(false);
   const [novaEtapa, setNovaEtapa] = useState<Etapa | ''>('');
   const [observacao, setObservacao] = useState('');
-  const [aceiteModalOpen, setAceiteModalOpen] = useState(false);
-  const [precoInput, setPrecoInput] = useState(precoProposto ? String(precoProposto) : '');
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -81,32 +79,6 @@ export function AcoesEtapa({
       }
       setModalOpen(false);
       toast.success(`Operação movida para ${destino}`);
-    });
-  }
-
-  function abrirAjuste() {
-    setErro(null);
-    setPrecoInput(precoProposto ? String(precoProposto) : '');
-    setAceiteModalOpen(true);
-  }
-
-  /** Salva o preço digitado no modal e registra o aceite com ele. */
-  function confirmarAjuste() {
-    setErro(null);
-    const preco = Number(precoInput.replace(',', '.'));
-    if (!preco || preco <= 0) {
-      setErro('Informe um preço proposto válido (> 0).');
-      return;
-    }
-    startTransition(async () => {
-      const res = await registrarAceite(operacaoId, true, preco);
-      if (!res.ok) {
-        setErro(res.error);
-        toast.error(res.error);
-        return;
-      }
-      setAceiteModalOpen(false);
-      toast.success(`Aceite registrado — ${fmtBRL(preco)}`);
     });
   }
 
@@ -163,19 +135,9 @@ export function AcoesEtapa({
               <div className="mt-0.5 text-[10px] text-neutral-500">
                 {temPreco
                   ? 'valor que a RGT paga ao cedente'
-                  : 'informe o valor antes de registrar o aceite'}
+                  : 'defina o preço no painel da proposta, acima'}
               </div>
             </div>
-
-            <Button
-              onClick={abrirAjuste}
-              disabled={pending}
-              variant="outline"
-              className="w-full border-blue-200 bg-white text-blue-700 hover:bg-blue-50"
-            >
-              <TrendingUp className="size-4" />
-              {temPreco ? 'Alterar o valor proposto' : 'Informar valor proposto'}
-            </Button>
 
             <div className="grid grid-cols-2 gap-3">
               {/* Aceitar confirma o valor que já está na tela. Antes este botão
@@ -205,8 +167,8 @@ export function AcoesEtapa({
                       <strong className="text-neutral-900">
                         {temPreco ? fmtBRL(precoProposto) : ''}
                       </strong>
-                      . A operação segue para a due diligence. Se o valor está errado, cancele e use
-                      &quot;Alterar o valor proposto&quot;.
+                      . A operação segue para a due diligence. Se o valor está errado, cancele e
+                      ajuste o preço no painel da proposta, acima.
                     </AlertDialogDescription>
                   </AlertDialogHeader>
                   <AlertDialogFooter>
@@ -296,7 +258,7 @@ export function AcoesEtapa({
         </Card>
       )}
 
-      {erro && !modalOpen && !aceiteModalOpen && (
+      {erro && !modalOpen && (
         <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {erro}
         </div>
@@ -360,53 +322,6 @@ export function AcoesEtapa({
             <Button onClick={confirmar} disabled={pending || !novaEtapa}>
               {pending && <Spinner />}
               {pending ? 'Salvando…' : 'Confirmar mudança'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={aceiteModalOpen} onOpenChange={(open) => !pending && setAceiteModalOpen(open)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Valor proposto ao credor</DialogTitle>
-            <DialogDescription>
-              Informe o preço que a RGT paga ao cedente. Salvar já registra o aceite do credor por
-              esse valor.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="preco">Preço proposto (R$) *</Label>
-            <input
-              id="preco"
-              type="text"
-              inputMode="decimal"
-              value={precoInput}
-              onChange={(e) => setPrecoInput(e.target.value)}
-              disabled={pending}
-              placeholder="Ex: 30000"
-              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-neutral-900"
-              autoFocus
-            />
-          </div>
-
-          {erro && (
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              {erro}
-            </div>
-          )}
-
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setAceiteModalOpen(false)} disabled={pending}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={confirmarAjuste}
-              disabled={pending || !precoInput}
-              className="bg-emerald-600 text-white hover:bg-emerald-700"
-            >
-              {pending && <Spinner />}
-              {pending ? 'Salvando…' : 'Salvar e registrar aceite'}
             </Button>
           </DialogFooter>
         </DialogContent>
