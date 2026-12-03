@@ -130,6 +130,7 @@ export const step2Schema = z
     }, 'Percentual entre 0 (exclusive) e 100'),
     pss_ativo: z.boolean(),
     pss_pct: z.string().optional().or(z.literal('')),
+    previdencia_orgao: z.string().optional().or(z.literal('')),
     rra_ativo: z.boolean(),
     rra_meses: z.string().optional().or(z.literal('')),
     observacoes: z.string().optional().or(z.literal('')),

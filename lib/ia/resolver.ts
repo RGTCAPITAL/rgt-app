@@ -439,6 +439,13 @@ export function montarRevisao(
       monetario: true,
     },
     {
+      id: 'previdencia_orgao',
+      passo: 2,
+      label: 'Órgão da previdência',
+      campo: ler('previdencia_orgao'),
+      parse: (v) => (v && v.trim().length >= 2 ? v.trim() : null),
+    },
+    {
       id: 'rra_meses',
       passo: 2,
       label: 'RRA',
@@ -527,5 +534,6 @@ const ORDEM = [
   'valor_selic',
   'retencao_honorarios_pct',
   'pss_pct',
+  'previdencia_orgao',
   'rra_meses',
 ];

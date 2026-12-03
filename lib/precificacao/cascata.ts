@@ -214,28 +214,34 @@ export function montarCascata(entrada: EntradaCascata): ResultadoCascata {
     if (acumulado !== null && valor !== null) acumulado = round2(acumulado - valor);
   };
 
+  // Nome do desconto: PSS no federal, AL Previdência no Estado de Alagoas…
+  // A lei citada (10.887/2004) é a da PSS; para outro órgão, sem norma.
+  const nomePrev = entrada.rotuloPrevidencia ?? 'PSS';
+  const rotuloPrev = nomePrev === 'PSS' ? 'Previdência (PSS)' : nomePrev;
+  const normaPrev = nomePrev === 'PSS' ? NORMA_PSS : undefined;
+
   // PSS: o ofício entrega o valor pronto, apurado sobre o principal.
   if (!deducoes.pssIncide) {
     linhas.push({
       id: 'pss',
       grupo: 'deducoes',
-      rotulo: 'Previdência (PSS)',
+      rotulo: rotuloPrev,
       valor: 0,
       sinal: '−',
       origem: 'oficio',
       detalhe: 'ofício informa que não incide',
-      norma: NORMA_PSS,
+      norma: normaPrev,
     });
   } else if (deducoes.pssValor === null) {
     linhas.push({
       id: 'pss',
       grupo: 'deducoes',
-      rotulo: 'Previdência (PSS)',
+      rotulo: rotuloPrev,
       valor: null,
       sinal: '−',
       origem: 'falta',
       detalhe: 'ofício indica incidência mas o valor não foi informado',
-      norma: NORMA_PSS,
+      norma: normaPrev,
     });
     bloqueios.push({
       campo: 'pssValor',
@@ -251,12 +257,12 @@ export function montarCascata(entrada: EntradaCascata): ResultadoCascata {
     linhas.push({
       id: 'pss',
       grupo: 'deducoes',
-      rotulo: 'Previdência (PSS)',
+      rotulo: rotuloPrev,
       valor: deducoes.pssValor,
       sinal: '−',
       origem: 'oficio',
       detalhe: pct ? `${pct}% sobre o principal` : undefined,
-      norma: NORMA_PSS,
+      norma: normaPrev,
     });
     descontar(deducoes.pssValor);
   }

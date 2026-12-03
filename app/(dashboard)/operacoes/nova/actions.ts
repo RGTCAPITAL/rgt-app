@@ -67,6 +67,7 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
     percentual_aquisicao: parseNumero(s2.data.percentual_aquisicao),
     pss_ativo: s2.data.pss_ativo,
     pss_pct: s2.data.pss_ativo ? parseNumero(s2.data.pss_pct) : null,
+    previdencia_orgao: s2.data.pss_ativo ? s2.data.previdencia_orgao?.trim() || null : null,
     rra_ativo: s2.data.rra_ativo,
     rra_meses: s2.data.rra_ativo ? Number(s2.data.rra_meses) : null,
     data_base: s1.data.data_base,

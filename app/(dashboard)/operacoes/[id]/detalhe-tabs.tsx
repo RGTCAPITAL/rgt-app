@@ -69,6 +69,8 @@ export type ValorAtualizado = {
   pss: number | null;
   liquido: number | null;
   aviso: string | null;
+  /** 'PSS', 'AL Previdência'… */
+  rotuloPrevidencia: string;
   /** Por que não há conta (falta dado, falta índice). */
   erro: string | null;
 };
@@ -262,7 +264,7 @@ function TabDetalhes({
               op.rra_ativo ? (op.rra_meses ? 'meses > 0 aplica RRA' : 'IR fixo de 3%') : undefined
             }
           />
-          <Tile label="PSS" value={op.pss_ativo ? fmtPct(op.pss_pct) : '0%'} />
+          <Tile label={a.rotuloPrevidencia} value={op.pss_ativo ? fmtPct(op.pss_pct) : '0%'} />
           <Tile label="Honorários contratuais" value={fmtPct(op.retencao_honorarios_pct)} />
           <Tile label="Percentual de aquisição" value={fmtPct(op.percentual_aquisicao)} />
         </div>
@@ -326,7 +328,7 @@ function TabDetalhes({
                 cor="vermelho"
               />
               <Tile
-                label="Valor de PSS"
+                label={`Valor de ${a.rotuloPrevidencia}`}
                 value={fmtBRL(a.pss)}
                 sub={pctHoje(a.pss)}
                 cor="vermelho"

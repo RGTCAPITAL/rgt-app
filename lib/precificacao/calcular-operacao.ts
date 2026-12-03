@@ -12,6 +12,7 @@ import type { Serie } from '@/lib/indices/series';
 import { montarCascata } from './cascata';
 import { obterCorrecaoPorRegime } from './correcao';
 import type { Esfera } from './regimes';
+import { rotuloPrevidencia } from './previdencia';
 import type { EntradaCascata, ResultadoCascata } from './tipos';
 
 export type OperacaoParaCalculo = {
@@ -32,12 +33,13 @@ export type OperacaoParaCalculo = {
   rra_ativo: boolean | null;
   rra_meses: number | null;
   retencao_honorarios_pct: number | null;
+  previdencia_orgao: string | null;
 };
 
 /** Colunas que `calcularOperacao` precisa, pra quem monta o select. */
 export const COLUNAS_CALCULO = `numero_processo, esfera, natureza, loa, data_base, data_expedicao_oficio, indice_correcao,
   atualizar_valores_ate, valor_principal, valor_juros, valor_selic,
-  pss_ativo, pss_pct, pss_valor, rra_ativo, rra_meses, retencao_honorarios_pct`;
+  pss_ativo, pss_pct, pss_valor, rra_ativo, rra_meses, retencao_honorarios_pct, previdencia_orgao`;
 
 export type CalculoOperacao = {
   cascata: ResultadoCascata | null;
@@ -52,6 +54,8 @@ export type CalculoOperacao = {
   principalAtualizado: number | null;
   /** Ressalva da correção, pra quem mostra só o resumo. */
   aviso: string | null;
+  /** 'PSS', 'AL Previdência'… */
+  rotuloPrevidencia: string;
 };
 
 export async function calcularOperacao(op: OperacaoParaCalculo): Promise<CalculoOperacao> {
@@ -137,6 +141,7 @@ export async function calcularOperacao(op: OperacaoParaCalculo): Promise<Calculo
     dataFinal: competenciaFinal ?? dataFinal,
     fatorCorrecao: null,
     correcaoPorRegime,
+    rotuloPrevidencia: rotuloPrevidencia(op.previdencia_orgao, op.esfera),
   };
 
   const cascata = faltaBase.length === 0 ? montarCascata(entrada) : null;
@@ -151,5 +156,6 @@ export async function calcularOperacao(op: OperacaoParaCalculo): Promise<Calculo
     porRegime: correcaoPorRegime !== null,
     principalAtualizado: correcaoPorRegime?.principalAtualizado ?? null,
     aviso: correcaoPorRegime?.aviso ?? null,
+    rotuloPrevidencia: rotuloPrevidencia(op.previdencia_orgao, op.esfera),
   };
 }

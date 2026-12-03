@@ -50,6 +50,7 @@ type OperacaoPrecificacao = {
   pss_ativo: boolean | null;
   pss_pct: number | null;
   pss_valor: number | null;
+  previdencia_orgao: string | null;
   rra_ativo: boolean | null;
   rra_meses: number | null;
   retencao_honorarios_pct: number | null;
@@ -79,7 +80,7 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
       `id, numero_processo, cedente_nome, tipo, natureza, esfera, especie, tribunal, loa,
        valor_principal, valor_juros, valor_selic, valor_total,
        data_base, data_expedicao_oficio, indice_correcao, atualizar_valores_ate,
-       pss_ativo, pss_pct, pss_valor, rra_ativo, rra_meses,
+       pss_ativo, pss_pct, pss_valor, previdencia_orgao, rra_ativo, rra_meses,
        retencao_honorarios_pct, percentual_aquisicao, etapa_atual,
        preco_proposto, preco_aceito, preco_proposto_em, preco_justificativa, fator_loa_id,
        definidor:usuarios!operacoes_preco_proposto_por_fkey(nome),

@@ -39,6 +39,7 @@ export const CAMPOS_CONHECIDOS = [
   'valor_selic',
   'retencao_honorarios_pct',
   'pss_pct',
+  'previdencia_orgao',
   'rra_meses',
 ] as const;
 

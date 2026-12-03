@@ -45,7 +45,8 @@ Devolva **só os que você encontrou**. Use exatamente estes nomes; omita o rest
 | \`valor_juros\` | juros moratórios | 125430.55 |
 | \`valor_selic\` | atualização Selic, se destacada à parte | 125430.55 |
 | \`retencao_honorarios_pct\` | honorários contratuais destacados do crédito | só o número: 20 |
-| \`pss_pct\` | percentual de PSS retido | só o número: 11 |
+| \`pss_pct\` | percentual da previdência do servidor retida (PSS, ou "Valor da Previdência Social" no TJAL) | só o número: 11 |
+| \`previdencia_orgao\` | órgão que recebe a previdência do servidor ("Órgão Previdência Social") | como escrito: ALAGOAS PREVIDENCIA, PSS… |
 | \`rra_meses\` | meses do RRA | inteiro |`;
 
 export type ResultadoExtracao = {

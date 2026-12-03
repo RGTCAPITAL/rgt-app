@@ -71,6 +71,7 @@ type Step2State = {
   percentual_aquisicao: string;
   pss_ativo: boolean;
   pss_pct: string;
+  previdencia_orgao: string;
   rra_ativo: boolean;
   rra_meses: string;
   observacoes: string;
@@ -103,6 +104,7 @@ const initialStep2: Step2State = {
   percentual_aquisicao: '100',
   pss_ativo: false,
   pss_pct: '',
+  previdencia_orgao: '',
   rra_ativo: false,
   rra_meses: '',
   observacoes: '',
@@ -633,7 +635,7 @@ export function NovaOperacaoForm({
                       onChange={(e) => updateS2('pss_ativo', e.target.checked)}
                       className="h-4 w-4 cursor-pointer"
                     />
-                    <span>Ativar PSS (Plano de Seguridade Social)</span>
+                    <span>Ativar previdência do servidor (PSS ou AL Previdência)</span>
                     <InfoTip text="PSS = contribuição previdenciária retida pelo tribunal. Marque se o precatório do cedente sofre desconto de PSS (comum em servidores públicos). Percentual típico: 11%." />
                   </label>
                   {s2.pss_ativo && (
@@ -645,6 +647,16 @@ export function NovaOperacaoForm({
                       daIA={origemIA.has('pss_pct')}
                       placeholder="Ex: 11"
                       required
+                    />
+                  )}
+                  {s2.pss_ativo && (
+                    <FieldText
+                      label="Órgão da previdência"
+                      value={s2.previdencia_orgao}
+                      onChange={(v) => updateS2('previdencia_orgao', v)}
+                      daIA={origemIA.has('previdencia_orgao')}
+                      placeholder="Ex: ALAGOAS PREVIDENCIA ou PSS"
+                      hint="Como o ofício escreve. É o nome que aparece na conta e na proposta."
                     />
                   )}
 

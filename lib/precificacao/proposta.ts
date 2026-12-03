@@ -30,6 +30,8 @@ export type DadosProposta = {
   percentualAquisicao: number;
   /** 'YYYY-MM-DD'. A proposta vale até o fim deste mês. */
   hojeIso: string;
+  /** Nome do desconto previdenciário: 'PSS', 'AL Previdência'… */
+  rotuloPrevidencia?: string;
 };
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -66,7 +68,7 @@ export function montarTextoProposta(d: DadosProposta): string {
   linhas.push('', `*Seu crédito${mesAno ? `, atualizado até ${mesAno}` : ''}*`);
   linhas.push(`Valor bruto: ${brl(d.brutoAtualizado)}`);
   if (d.honorarios > 0) linhas.push(`(−) Honorários contratuais: ${brl(d.honorarios)}`);
-  if (d.pss > 0) linhas.push(`(−) Previdência: ${brl(d.pss)}`);
+  if (d.pss > 0) linhas.push(`(−) ${d.rotuloPrevidencia ?? 'Previdência'}: ${brl(d.pss)}`);
   if (d.ir > 0) linhas.push(`(−) Imposto de renda: ${brl(d.ir)}`);
   linhas.push(`*Valor líquido a receber: ${brl(d.liquido)}*`);
   if (d.loa) {

@@ -84,6 +84,8 @@ export type EntradaCascata = {
   dataFinal: string;
   /** Fator de correção da data-base até dataFinal, vindo do motor de índices. */
   fatorCorrecao: number | null;
+  /** Nome do desconto previdenciário na conta: 'PSS', 'AL Previdência'… (padrão: PSS). */
+  rotuloPrevidencia?: string;
   /**
    * Correção mês a mês pelo regime de cada período (regimes.ts). Quando vem,
    * substitui `fatorCorrecao`: a tela mostra uma linha por período e o

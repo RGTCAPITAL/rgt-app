@@ -42,6 +42,7 @@ type Operacao = {
   pss_ativo: boolean;
   pss_pct: number | null;
   pss_valor: number | null;
+  previdencia_orgao: string | null;
   atualizar_valores_ate: string | null;
   data_expedicao_oficio: string | null;
   indice_correcao: Serie | null;
@@ -123,7 +124,7 @@ export default async function OperacaoDetalhePage({
       `id, numero_processo, tipo, esfera, natureza, especie, tribunal,
        valor_total, valor_principal, valor_juros, valor_selic,
        retencao_honorarios_pct, percentual_aquisicao,
-       pss_ativo, pss_pct, pss_valor, rra_ativo, rra_meses,
+       pss_ativo, pss_pct, pss_valor, previdencia_orgao, rra_ativo, rra_meses,
        data_base, data_autuacao, data_expedicao_oficio, loa, atualizar_valores_ate, indice_correcao,
        cedente_nome, cedente_cpf, cedente_data_nascimento, cedente_estado_civil,
        observacoes, preco_aceito, preco_proposto, preco_justificativa, preco_proposto_em, fator_loa_id,
@@ -240,6 +241,7 @@ export default async function OperacaoDetalhePage({
     pss: linha('pss'),
     liquido: calculo.cascata?.liquidoDisponivel ?? null,
     aviso: calculo.aviso,
+    rotuloPrevidencia: calculo.rotuloPrevidencia,
     erro:
       calculo.faltaBase.length > 0
         ? `Falta preencher: ${calculo.faltaBase.join(', ')}.`
@@ -313,6 +315,7 @@ export default async function OperacaoDetalhePage({
         preco: op.preco_proposto!,
         percentualAquisicao: op.percentual_aquisicao ?? 100,
         hojeIso: hojeEmSaoPaulo(),
+        rotuloPrevidencia: v.rotuloPrevidencia,
       })
     : null;
 
