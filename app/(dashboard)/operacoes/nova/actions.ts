@@ -72,6 +72,7 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
     data_base: s1.data.data_base,
     indice_correcao: s1.data.indice_correcao,
     data_autuacao: s1.data.data_autuacao || null,
+    data_expedicao_oficio: s1.data.data_expedicao_oficio || null,
     loa: s1.data.loa ? Number(s1.data.loa) : null,
     cedente_nome: titleCase(s1.data.cedente_nome),
     cedente_cpf: s1.data.cedente_cpf,

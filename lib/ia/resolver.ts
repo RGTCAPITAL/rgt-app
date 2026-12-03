@@ -377,6 +377,14 @@ export function montarRevisao(
       exibir: fmtData,
     },
     {
+      id: 'data_expedicao_oficio',
+      passo: 1,
+      label: 'Data de expedição do ofício',
+      campo: ler('data_expedicao_oficio'),
+      parse: parseData,
+      exibir: fmtData,
+    },
+    {
       id: 'loa',
       passo: 1,
       label: 'LOA',
@@ -512,6 +520,7 @@ const ORDEM = [
   'data_base',
   'indice_correcao',
   'data_autuacao',
+  'data_expedicao_oficio',
   'loa',
   'valor_principal',
   'valor_juros',

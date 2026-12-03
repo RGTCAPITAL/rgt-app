@@ -1,7 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { juditConfigurada } from '@/lib/judit/client';
-import { DetalheTabs } from './detalhe-tabs';
+import { DetalheTabs, type ValorAtualizado } from './detalhe-tabs';
+import { calcularOperacao } from '@/lib/precificacao/calcular-operacao';
+import type { Esfera } from '@/lib/precificacao/regimes';
+import type { Serie } from '@/lib/indices/series';
 import { AcoesEtapa } from './acoes-etapa';
 import { ToastNovaOperacao } from './toast-auto-hide';
 import { ProgressoTimeline } from './progresso-timeline';
@@ -27,6 +30,10 @@ type Operacao = {
   percentual_aquisicao: number;
   pss_ativo: boolean;
   pss_pct: number | null;
+  pss_valor: number | null;
+  atualizar_valores_ate: string | null;
+  data_expedicao_oficio: string | null;
+  indice_correcao: Serie | null;
   rra_ativo: boolean;
   rra_meses: number | null;
   data_base: string;
@@ -101,8 +108,8 @@ export default async function OperacaoDetalhePage({
       `id, numero_processo, tipo, esfera, natureza, especie, tribunal,
        valor_total, valor_principal, valor_juros, valor_selic,
        retencao_honorarios_pct, percentual_aquisicao,
-       pss_ativo, pss_pct, rra_ativo, rra_meses,
-       data_base, data_autuacao, loa,
+       pss_ativo, pss_pct, pss_valor, rra_ativo, rra_meses,
+       data_base, data_autuacao, data_expedicao_oficio, loa, atualizar_valores_ate, indice_correcao,
        cedente_nome, cedente_cpf, cedente_data_nascimento, cedente_estado_civil,
        observacoes, preco_aceito, preco_proposto,
        etapa_atual, created_at, updated_at,
@@ -115,6 +122,11 @@ export default async function OperacaoDetalhePage({
     .single<Operacao>();
 
   if (error || !op) notFound();
+
+  // A mesma conta da tela de Precificação (calcularOperacao), resumida aqui
+  // como a Lajedo mostra: valor do ofício em cima, valor atualizado embaixo.
+  // Roda em paralelo com as consultas abaixo.
+  const calculoP = calcularOperacao({ ...op, esfera: (op.esfera || null) as Esfera | null });
 
   // As 5 queries abaixo são independentes entre si e da checagem de perfil.
   // Em série custavam ~350-600ms de I/O na página mais acessada do app; em
@@ -200,6 +212,23 @@ export default async function OperacaoDetalhePage({
       .order('nome')
       .returns<{ id: string; nome: string | null }[]>(),
   ]);
+
+  const calculo = await calculoP;
+  const linha = (id: string) => calculo.cascata?.linhas.find((l) => l.id === id)?.valor ?? null;
+  const valorAtualizado: ValorAtualizado = {
+    competencia: calculo.competenciaFinal,
+    principal: calculo.principalAtualizado,
+    total: calculo.cascata?.brutoAtualizado ?? null,
+    honorarios: calculo.cascata ? (linha('honorarios-contratuais') ?? 0) : null,
+    ir: linha('ir'),
+    pss: linha('pss'),
+    liquido: calculo.cascata?.liquidoDisponivel ?? null,
+    aviso: calculo.aviso,
+    erro:
+      calculo.faltaBase.length > 0
+        ? `Falta preencher: ${calculo.faltaBase.join(', ')}.`
+        : calculo.erroFator,
+  };
 
   const role = usuario?.perfil?.slug ?? '';
   const podeAvancar = ['admin', 'gestao'].includes(role);
@@ -304,10 +333,12 @@ export default async function OperacaoDetalhePage({
               rra_meses: op.rra_meses,
               data_base: op.data_base,
               data_autuacao: op.data_autuacao,
+              data_expedicao_oficio: op.data_expedicao_oficio,
               loa: op.loa,
               observacoes: op.observacoes,
             }}
             historico={historico ?? []}
+            valorAtualizado={valorAtualizado}
           />
         </div>
 

@@ -51,8 +51,27 @@ type OperacaoDetalhes = {
   rra_meses: number | null;
   data_base: string;
   data_autuacao: string | null;
+  data_expedicao_oficio: string | null;
   loa: number | null;
   observacoes: string | null;
+};
+
+/**
+ * Resumo da conta (calcularOperacao) pra aba Detalhes. Os números vêm prontos
+ * do servidor: são os mesmos da tela de Precificação.
+ */
+export type ValorAtualizado = {
+  /** Competência até a qual a conta foi atualizada ('2026-10-01'). */
+  competencia: string | null;
+  principal: number | null;
+  total: number | null;
+  honorarios: number | null;
+  ir: number | null;
+  pss: number | null;
+  liquido: number | null;
+  aviso: string | null;
+  /** Por que não há conta (falta dado, falta índice). */
+  erro: string | null;
 };
 
 type Props = {
@@ -61,6 +80,7 @@ type Props = {
   ctxCedente?: ContextoCedente;
   operacao: OperacaoDetalhes;
   historico: EtapaHistorico[];
+  valorAtualizado: ValorAtualizado;
   comentarios: Comentario[];
   documentos: Documento[];
   tarefas: Tarefa[];
@@ -123,6 +143,7 @@ export function DetalheTabs({
   usuarioAtualId,
   isAdmin,
   juditProps,
+  valorAtualizado,
 }: Props) {
   return (
     <Card className="p-0">
@@ -141,7 +162,7 @@ export function DetalheTabs({
         </div>
 
         <TabsContent value="detalhes" className="p-4 sm:p-6">
-          <TabDetalhes op={operacao} operacaoId={operacaoId} />
+          <TabDetalhes op={operacao} operacaoId={operacaoId} atualizado={valorAtualizado} />
         </TabsContent>
         <TabsContent value="documentos" className="p-4 sm:p-6">
           <TabDocumentos
@@ -178,13 +199,23 @@ export function DetalheTabs({
   );
 }
 
-function TabDetalhes({ op, operacaoId }: { op: OperacaoDetalhes; operacaoId: string }) {
+function TabDetalhes({
+  op,
+  operacaoId,
+  atualizado,
+}: {
+  op: OperacaoDetalhes;
+  operacaoId: string;
+  atualizado: ValorAtualizado;
+}) {
   const totalPct = (v: number | null | undefined) =>
     op.valor_total > 0 && v ? `${((v / op.valor_total) * 100).toFixed(2)}% do total` : '—';
   return (
     <div className="space-y-6">
       <section>
-        <h3 className="mb-3 text-sm font-semibold text-neutral-900">Valores do crédito</h3>
+        <h3 className="mb-3 text-sm font-semibold text-neutral-900">
+          Valores do crédito na data-base ({fmtData(op.data_base)})
+        </h3>
         {/* "R$ 250.000,00" precisa de ~150px. Quatro colunas só em tela
             grande; antes disso o valor saía cortado dentro do cartão. */}
         <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
@@ -211,6 +242,14 @@ function TabDetalhes({ op, operacaoId }: { op: OperacaoDetalhes; operacaoId: str
           />
         </div>
       </section>
+
+      {/*
+        Pedido do Renato na reunião de 03/12/2026: "aqui tem que aparecer o
+        campo de atualização do ativo, porque aqui só tá o valor do ofício".
+        Mesmo desenho da Lajedo: o que o crédito vale hoje e o que sai dele,
+        fechando no líquido. Os números são os da tela de Precificação.
+      */}
+      <ValorAtualizadoSecao atualizado={atualizado} operacaoId={operacaoId} />
 
       {/*
         Esta seção já se chamou "Deduções e líquido" e mostrava três
@@ -265,6 +304,7 @@ function TabDetalhes({ op, operacaoId }: { op: OperacaoDetalhes; operacaoId: str
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
           <Item label="Data-base do cálculo" value={fmtData(op.data_base)} />
           <Item label="Data de autuação" value={fmtData(op.data_autuacao)} />
+          <Item label="Expedição do ofício" value={fmtData(op.data_expedicao_oficio)} />
           <Item label="LOA estimada" value={op.loa ? String(op.loa) : '—'} />
         </dl>
       </section>
@@ -278,6 +318,87 @@ function TabDetalhes({ op, operacaoId }: { op: OperacaoDetalhes; operacaoId: str
         </section>
       )}
     </div>
+  );
+}
+
+function ValorAtualizadoSecao({
+  atualizado: a,
+  operacaoId,
+}: {
+  atualizado: ValorAtualizado;
+  operacaoId: string;
+}) {
+  const pct = (v: number | null) =>
+    a.total && v !== null ? `${((v / a.total) * 100).toFixed(2)}% do total` : undefined;
+  const titulo = a.competencia
+    ? `Valor atualizado (${a.competencia.slice(5, 7)}/${a.competencia.slice(0, 4)})`
+    : 'Valor atualizado';
+
+  return (
+    <section>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-neutral-900">{titulo}</h3>
+        <Link
+          href={`/operacoes/${operacaoId}/precificacao`}
+          className="text-xs font-medium text-neutral-600 underline-offset-2 hover:underline"
+        >
+          Ver conta linha a linha
+        </Link>
+      </div>
+      {a.erro || a.total === null ? (
+        <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800 ring-1 ring-amber-200">
+          {a.erro ?? 'Não foi possível atualizar o valor.'}
+        </p>
+      ) : (
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-3">
+            <FinanceTile
+              label="Principal atualizado"
+              value={fmtBRL(a.principal)}
+              sub={pct(a.principal)}
+            />
+            <FinanceTile
+              label="Juros e correção"
+              value={fmtBRL(a.principal !== null ? a.total - a.principal : null)}
+              sub={pct(a.principal !== null ? a.total - a.principal : null)}
+            />
+            <FinanceTile
+              label="Total do crédito"
+              value={fmtBRL(a.total)}
+              sub="100% do crédito"
+              color="emerald"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+            <FinanceTile
+              label="Honorários"
+              value={fmtBRL(a.honorarios)}
+              sub={pct(a.honorarios)}
+              color="rose"
+            />
+            <FinanceTile
+              label="Imposto de renda"
+              value={fmtBRL(a.ir)}
+              sub={pct(a.ir)}
+              color="rose"
+            />
+            <FinanceTile label="PSS" value={fmtBRL(a.pss)} sub={pct(a.pss)} color="rose" />
+            <FinanceTile
+              label="Valor líquido cedível"
+              value={fmtBRL(a.liquido)}
+              sub={pct(a.liquido)}
+              color="blue"
+            />
+          </div>
+          {a.aviso && (
+            <p className="flex items-start gap-1.5 text-xs text-amber-700">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              <span>{a.aviso.charAt(0).toUpperCase() + a.aviso.slice(1)}.</span>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

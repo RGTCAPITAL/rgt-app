@@ -17,7 +17,39 @@
  */
 
 import { calcularIr } from './ir';
+import type { Regime } from './regimes';
 import type { Bloqueio, EntradaCascata, LinhaCascata, ResultadoCascata } from './tipos';
+
+/** Como cada regime aparece na conta, com a norma que o manda existir. */
+const ROTULO_REGIME: Record<Regime, { rotulo: string; norma: string }> = {
+  ipca_e_juros: {
+    rotulo: 'Correção IPCA-E e juros de mora (poupança)',
+    norma: 'Res. CNJ 303/2019, art. 21-A; Lei 9.494/97, art. 1º-F',
+  },
+  tr_juros: { rotulo: 'Correção TR e juros de mora', norma: 'Res. CNJ 303/2019, art. 21-A §3º' },
+  tr_graca: {
+    rotulo: 'Correção TR, período de graça (sem juros)',
+    norma: 'Res. CNJ 303/2019, art. 21-A §5º',
+  },
+  ipca_e_graca: {
+    rotulo: 'Correção IPCA-E, período de graça (sem juros)',
+    norma: 'Res. CNJ 303/2019, art. 21-A §5º',
+  },
+  selic: { rotulo: 'Correção pela Selic', norma: 'EC 113/2021; Res. CNJ 303/2019, art. 21' },
+  ipca_juros: {
+    rotulo: 'Correção IPCA e juros de 2% a.a.',
+    norma: 'EC 136/2025; Prov. CNJ 207/2025',
+  },
+  ipca_graca: {
+    rotulo: 'Correção IPCA, período de graça (sem juros)',
+    norma: 'Prov. CNJ 207/2025, art. 3º §3º',
+  },
+  selic_teto: { rotulo: 'Correção pela Selic (teto do mês)', norma: 'Prov. CNJ 207/2025' },
+  selic_tributario: {
+    rotulo: 'Correção pela Selic (tributário)',
+    norma: 'Prov. CNJ 207/2025, art. 4º',
+  },
+};
 
 /** Centavos. Dinheiro não carrega fração de centavo entre linhas. */
 function round2(n: number): number {
@@ -102,8 +134,37 @@ export function montarCascata(entrada: EntradaCascata): ResultadoCascata {
   // de modelo, 20 meses de Selic a menos.
 
   let brutoAtualizado: number | null = null;
+  const porRegime = entrada.correcaoPorRegime ?? null;
 
-  if (fatorCorrecao === null) {
+  if (porRegime) {
+    porRegime.trechos.forEach((t, i) => {
+      const r = ROTULO_REGIME[t.regime];
+      linhas.push({
+        id: `correcao-${i}`,
+        grupo: 'atualizacao',
+        rotulo: r.rotulo,
+        valor: t.valor,
+        sinal: '+',
+        origem: 'calculado',
+        detalhe:
+          (t.meses === 1
+            ? `${mesAno(t.de)} · 1 mês`
+            : `${mesAno(t.de)} a ${mesAno(t.ate)} · ${t.meses} meses`) +
+          (i === porRegime.trechos.length - 1 && porRegime.aviso ? ` · ${porRegime.aviso}` : ''),
+        norma: r.norma,
+      });
+    });
+    brutoAtualizado = round2(porRegime.total);
+    linhas.push({
+      id: 'bruto-atualizado',
+      grupo: 'atualizacao',
+      rotulo: `Bruto atualizado em ${mesAno(dataFinal)}`,
+      valor: brutoAtualizado,
+      sinal: '=',
+      origem: 'calculado',
+      destaque: true,
+    });
+  } else if (fatorCorrecao === null) {
     linhas.push({
       id: 'correcao-periodo',
       grupo: 'atualizacao',
@@ -288,7 +349,9 @@ export function montarCascata(entrada: EntradaCascata): ResultadoCascata {
       norma: NORMA_RRA,
     });
   } else {
-    const principalAtualizado = round2(composicao.principal * (fatorCorrecao ?? 1));
+    const principalAtualizado = porRegime
+      ? round2(porRegime.principalAtualizado)
+      : round2(composicao.principal * (fatorCorrecao ?? 1));
     const ir = calcularIr({
       base: principalAtualizado,
       rraMeses: tributacao.rraMeses,

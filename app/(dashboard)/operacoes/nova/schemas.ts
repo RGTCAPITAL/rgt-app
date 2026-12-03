@@ -94,6 +94,7 @@ export const step1Schema = z.object({
     message: 'Escolha o índice de correção que o ofício indica',
   }),
   data_autuacao: z.string().optional().or(z.literal('')),
+  data_expedicao_oficio: z.string().optional().or(z.literal('')),
   loa: z
     .string()
     .optional()

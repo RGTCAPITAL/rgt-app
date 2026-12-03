@@ -59,6 +59,7 @@ type Step1State = {
   data_base: string;
   indice_correcao: string;
   data_autuacao: string;
+  data_expedicao_oficio: string;
   loa: string;
 };
 
@@ -90,6 +91,7 @@ const initialStep1: Step1State = {
   data_base: '',
   indice_correcao: '',
   data_autuacao: '',
+  data_expedicao_oficio: '',
   loa: '',
 };
 
@@ -538,6 +540,16 @@ export function NovaOperacaoForm({
                 type="date"
                 error={erros.data_autuacao}
                 daIA={origemIA.has('data_autuacao')}
+                hint="Do processo originário, não do precatório."
+              />
+              <FieldText
+                label="Data de expedição do ofício"
+                value={s1.data_expedicao_oficio}
+                onChange={(v) => updateS1('data_expedicao_oficio', v)}
+                type="date"
+                error={erros.data_expedicao_oficio}
+                daIA={origemIA.has('data_expedicao_oficio')}
+                hint="Começa aí o período de graça, em que não correm juros. Sem ela, a conta sai acima do real."
               />
               <FieldText
                 label="LOA estimada (ano)"

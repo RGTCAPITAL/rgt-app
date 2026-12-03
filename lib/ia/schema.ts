@@ -32,6 +32,7 @@ export const CAMPOS_CONHECIDOS = [
   'data_base',
   'indice_correcao',
   'data_autuacao',
+  'data_expedicao_oficio',
   'loa',
   'valor_principal',
   'valor_juros',

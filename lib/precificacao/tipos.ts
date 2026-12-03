@@ -20,6 +20,7 @@
 
 import type { Serie } from '@/lib/indices/series';
 import type { ModoAliquota } from './ir';
+import type { TrechoRegime } from './regimes';
 
 /** Como o crédito está composto na data-base, conforme o ofício. */
 export type ComposicaoOficio = {
@@ -83,6 +84,18 @@ export type EntradaCascata = {
   dataFinal: string;
   /** Fator de correção da data-base até dataFinal, vindo do motor de índices. */
   fatorCorrecao: number | null;
+  /**
+   * Correção mês a mês pelo regime de cada período (regimes.ts). Quando vem,
+   * substitui `fatorCorrecao`: a tela mostra uma linha por período e o
+   * imposto usa o principal que o motor atualizou.
+   */
+  correcaoPorRegime?: {
+    total: number;
+    principalAtualizado: number;
+    trechos: TrechoRegime[];
+    /** Ressalva que acompanha a conta (ex.: período de graça não aplicado). */
+    aviso: string | null;
+  } | null;
 };
 
 /** De onde veio cada número — o que permite auditar a conta. */

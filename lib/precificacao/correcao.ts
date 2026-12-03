@@ -15,6 +15,7 @@ import { createClient } from '@/lib/supabase/server';
 import { calcularFator, competenciaDe, type PontoPersistido } from '@/lib/indices/fator';
 import type { Serie } from '@/lib/indices/series';
 import { LIMITE_ATRASO_MESES } from './limites';
+import { corrigirPorRegime, type EntradaRegimes } from './regimes';
 
 // Reexportado pra quem já importava daqui. A definição mora em `limites.ts`,
 // que não importa nada — este arquivo puxa `next/headers` por tabela, e um
@@ -108,6 +109,92 @@ export async function obterFatorCorrecao(
     competenciaFinal: ultima,
     truncadoNaUltima: atraso > 0,
   };
+}
+
+export type ResultadoCorrecaoRegime =
+  | {
+      ok: true;
+      resultado: Extract<ReturnType<typeof corrigirPorRegime>, { ok: true }>;
+      competenciaFinal: string;
+      truncadoNaUltima: boolean;
+    }
+  | { ok: false; erro: string; serieDefasada?: boolean };
+
+/**
+ * Correção pelo regime de cada período (regimes.ts), lendo do banco só o
+ * intervalo necessário das cinco séries que a regra pode usar.
+ *
+ * A conta vai até a última competência em que Selic e IPCA já saíram — os
+ * dois são exigidos a partir de 2025, então o mais atrasado manda.
+ */
+export async function obterCorrecaoPorRegime(
+  entrada: Omit<EntradaRegimes, 'series' | 'competenciaFinal'> & { dataFinal: string },
+): Promise<ResultadoCorrecaoRegime> {
+  const supabase = await createClient();
+  const competenciaBase = competenciaDe(entrada.dataBase);
+  const competenciaPedida = competenciaDe(entrada.dataFinal);
+
+  // Uma consulta por série: juntas, 5 séries desde 2009 passam das 1.000
+  // linhas que o PostgREST devolve por padrão, e o corte seria silencioso.
+  const nomes = ['selic', 'ipca', 'ipca_15', 'tr', 'poupanca'] as const;
+  const respostas = await Promise.all(
+    nomes.map((serie) =>
+      supabase
+        .from('indices_economicos')
+        .select('competencia, variacao_pct')
+        .eq('serie', serie)
+        .gte('competencia', competenciaBase)
+        .lte('competencia', competenciaPedida)
+        .order('competencia')
+        .returns<{ competencia: string; variacao_pct: number }[]>(),
+    ),
+  );
+
+  const mapas: Record<string, Map<string, number>> = {};
+  for (const [i, { data, error }] of respostas.entries()) {
+    if (error) {
+      console.error('[precificacao] falha ao ler série', nomes[i], error);
+      return { ok: false, erro: 'Não foi possível ler os índices. Tente de novo.' };
+    }
+    mapas[nomes[i]!] = new Map((data ?? []).map((p) => [p.competencia, Number(p.variacao_pct)]));
+  }
+  const ultimaDe = (s: string) => {
+    const chaves = [...(mapas[s]?.keys() ?? [])];
+    return chaves.length ? chaves[chaves.length - 1]! : null;
+  };
+
+  const ultimas = (['selic', 'ipca'] as const).map(ultimaDe);
+  if (ultimas.some((u) => u === null)) {
+    return {
+      ok: false,
+      erro: 'Faltam os índices Selic ou IPCA do período. Sincronize os índices antes de precificar.',
+      serieDefasada: true,
+    };
+  }
+  const ultima = (ultimas as string[]).reduce((a, b) => (a < b ? a : b));
+  const atraso = ultima < competenciaPedida ? mesesEntre(ultima, competenciaPedida) : 0;
+  if (atraso > LIMITE_ATRASO_MESES) {
+    return {
+      ok: false,
+      erro: `Os índices estão parados em ${formatarCompetencia(ultima)} e já deveriam alcançar ${formatarCompetencia(competenciaPedida)}. Corrigir assim produziria um valor menor que o real. Sincronize os índices antes de precificar.`,
+      serieDefasada: true,
+    };
+  }
+
+  const vazio = new Map<string, number>();
+  const r = corrigirPorRegime({
+    ...entrada,
+    competenciaFinal: ultima,
+    series: {
+      selic: mapas.selic ?? vazio,
+      ipca: mapas.ipca ?? vazio,
+      ipcaE: mapas.ipca_15 ?? vazio,
+      tr: mapas.tr ?? vazio,
+      poupanca: mapas.poupanca ?? vazio,
+    },
+  });
+  if (!r.ok) return { ok: false, erro: r.erro };
+  return { ok: true, resultado: r, competenciaFinal: ultima, truncadoNaUltima: atraso > 0 };
 }
 
 /** '2026-09-01' → '09/2026' */

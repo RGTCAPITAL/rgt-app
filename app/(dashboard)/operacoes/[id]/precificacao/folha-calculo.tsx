@@ -335,21 +335,31 @@ export function FolhaCalculo({
           <div className="rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-500">
             <div className="mb-1.5 font-medium text-neutral-700">Como esta conta foi feita</div>
             <ul className="space-y-1">
-              <li>
-                Correção pelo índice que o ofício determina
-                {operacao.indice && (
-                  <strong className="text-neutral-700">
-                    {' '}
-                    ({ROTULO_INDICE[operacao.indice] ?? operacao.indice})
-                  </strong>
-                )}
-                {metodoFator === 'numero_indice'
-                  ? ', pela razão entre números-índice'
-                  : metodoFator === 'encadeamento'
-                    ? ', encadeando as variações mensais'
-                    : ''}
-                .
-              </li>
+              {metodoFator === 'regimes' ? (
+                <li>
+                  Correção mês a mês pela regra de cada período: IPCA-E e juros da poupança até
+                  nov/2021, Selic de dez/2021 até o corte da EC 136 (ago/2025 para estados e
+                  municípios, set/2025 para a União) e IPCA + 2% a.a. depois, sem os juros no
+                  período de graça (Res. CNJ 303/2019 e Prov. CNJ 207/2025). Cada período tem sua
+                  linha acima.
+                </li>
+              ) : (
+                <li>
+                  Correção pelo índice que o ofício determina
+                  {operacao.indice && (
+                    <strong className="text-neutral-700">
+                      {' '}
+                      ({ROTULO_INDICE[operacao.indice] ?? operacao.indice})
+                    </strong>
+                  )}
+                  {metodoFator === 'numero_indice'
+                    ? ', pela razão entre números-índice'
+                    : metodoFator === 'encadeamento'
+                      ? ', encadeando as variações mensais'
+                      : ''}
+                  .
+                </li>
+              )}
               {competenciaFinal && (
                 <li>
                   Conta atualizada até{' '}

@@ -314,3 +314,35 @@ describe('cascata — regra do IR vinda da interface da Lajedo', () => {
     expect(ir / r.brutoAtualizado!).toBeLessThan(0.12);
   });
 });
+
+describe('montarCascata com correção por regime', () => {
+  it('uma linha por período, bruto = total do motor e IR sobre o principal que o motor atualizou', () => {
+    const r = montarCascata(
+      entradaBase({
+        fatorCorrecao: null,
+        correcaoPorRegime: {
+          total: 1200000,
+          principalAtualizado: 600000,
+          trechos: [
+            { regime: 'selic', de: '2024-03-01', ate: '2025-07-01', meses: 17, valor: 150000 },
+            {
+              regime: 'ipca_graca',
+              de: '2025-08-01',
+              ate: '2026-09-01',
+              meses: 14,
+              valor: 112632.62,
+            },
+          ],
+          aviso: null,
+        },
+      }),
+    );
+    const ids = r.linhas.filter((l) => l.grupo === 'atualizacao').map((l) => l.id);
+    expect(ids).toEqual(['correcao-0', 'correcao-1', 'bruto-atualizado']);
+    expect(r.brutoAtualizado).toBe(1200000);
+    expect(r.linhas.find((l) => l.id === 'correcao-1')!.detalhe).toMatch(
+      /08\/2025 a 09\/2026 · 14 meses/,
+    );
+    expect(r.linhas.find((l) => l.id === 'ir')!.detalhe).toMatch(/RRA/);
+  });
+});

@@ -2,9 +2,8 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { obterFatorCorrecao } from '@/lib/precificacao/correcao';
-import { montarCascata } from '@/lib/precificacao/cascata';
-import type { EntradaCascata } from '@/lib/precificacao/tipos';
+import { calcularOperacao } from '@/lib/precificacao/calcular-operacao';
+import type { Esfera } from '@/lib/precificacao/regimes';
 import {
   avaliarProposta,
   COLUNAS_FATOR_LOA,
@@ -36,6 +35,7 @@ type OperacaoPrecificacao = {
   cedente_nome: string;
   tipo: string;
   natureza: string | null;
+  esfera: Esfera | null;
   especie: string | null;
   tribunal: string;
   loa: number | null;
@@ -44,6 +44,7 @@ type OperacaoPrecificacao = {
   valor_selic: number | null;
   valor_total: number | null;
   data_base: string | null;
+  data_expedicao_oficio: string | null;
   indice_correcao: Serie | null;
   atualizar_valores_ate: string | null;
   pss_ativo: boolean | null;
@@ -75,9 +76,9 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
   const { data: op } = await supabase
     .from('operacoes')
     .select(
-      `id, numero_processo, cedente_nome, tipo, natureza, especie, tribunal, loa,
+      `id, numero_processo, cedente_nome, tipo, natureza, esfera, especie, tribunal, loa,
        valor_principal, valor_juros, valor_selic, valor_total,
-       data_base, indice_correcao, atualizar_valores_ate,
+       data_base, data_expedicao_oficio, indice_correcao, atualizar_valores_ate,
        pss_ativo, pss_pct, pss_valor, rra_ativo, rra_meses,
        retencao_honorarios_pct, percentual_aquisicao, etapa_atual,
        preco_proposto, preco_aceito, preco_proposto_em, preco_justificativa, fator_loa_id,
@@ -98,67 +99,8 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
   const podeEditar = ['admin', 'gestao'].includes(role);
 
   const hoje = hojeEmSaoPaulo();
-  const dataFinal = op.atualizar_valores_ate ?? hoje;
-
-  // Sem data-base ou sem índice não há o que corrigir. A tela mostra o
-  // motivo em vez de exibir um valor que seria chute.
-  const faltaBase: string[] = [];
-  if (!op.data_base) faltaBase.push('data-base do cálculo');
-  if (!op.indice_correcao) faltaBase.push('índice de correção do ofício');
-  if (op.valor_principal === null) faltaBase.push('valor principal');
-
-  let fator: number | null = null;
-  let erroFator: string | null = null;
-  let metodoFator: string | null = null;
-  let competenciaFinal: string | null = null;
-  let truncado = false;
-
-  if (faltaBase.length === 0) {
-    const r = await obterFatorCorrecao(op.indice_correcao!, op.data_base!, dataFinal);
-    if (r.ok) {
-      fator = r.fator;
-      metodoFator = r.metodo;
-      competenciaFinal = r.competenciaFinal;
-      truncado = r.truncadoNaUltima;
-    } else {
-      erroFator = r.erro;
-    }
-  }
-
-  const entrada: EntradaCascata = {
-    composicao: {
-      principal: op.valor_principal ?? 0,
-      juros: op.valor_juros ?? 0,
-      correcao: op.valor_selic ?? 0,
-      dataBase: op.data_base ?? hoje,
-      indice: op.indice_correcao ?? 'ipca',
-    },
-    deducoes: {
-      // O valor do ofício vence o percentual digitado: documento é mais
-      // confiável que memória de quem cadastrou.
-      pssValor:
-        op.pss_valor ??
-        (op.pss_pct !== null && op.valor_principal !== null
-          ? Math.round(((op.valor_principal * op.pss_pct) / 100) * 100) / 100
-          : null),
-      pssIncide: op.pss_ativo ?? false,
-      honorariosContratuaisValor: null,
-      honorariosContratuaisPct: op.retencao_honorarios_pct,
-      cessaoAnterior: null,
-      penhora: null,
-      compensacaoTributaria: null,
-    },
-    tributacao: {
-      irIncide: op.rra_ativo ?? false,
-      rraMeses: op.rra_meses,
-    },
-    // A conta vai até onde a série alcança. Usar a data pedida aqui faria
-    // as linhas dizerem 10/2026 enquanto o fator é de 09/2026.
-    dataFinal: competenciaFinal ?? dataFinal,
-    fatorCorrecao: fator,
-  };
-
-  const cascata = faltaBase.length === 0 ? montarCascata(entrada) : null;
+  const { cascata, faltaBase, erroFator, dataFinal, competenciaFinal, truncado, porRegime } =
+    await calcularOperacao(op);
 
   // O percentual da LOA é do Renato, não do sistema (RGT-96). Aqui ele só é
   // aplicado: a sugestão sai do fator vigente hoje, e a situação diz se a
@@ -225,7 +167,7 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
         dataFinal={dataFinal}
         faltaBase={faltaBase}
         erroFator={erroFator}
-        metodoFator={metodoFator}
+        metodoFator={porRegime ? 'regimes' : null}
         competenciaFinal={competenciaFinal}
         truncado={truncado}
         podeEditar={podeEditar}
