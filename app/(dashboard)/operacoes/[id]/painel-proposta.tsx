@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { FileText } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import type { PrecoSugerido, SituacaoProposta } from '@/lib/precificacao/desagio';
 import { CampoPreco } from './precificacao/campo-preco';
+import { GerarProposta } from './gerar-proposta';
 
 /**
  * A proposta ao credor, no topo da operação, enquanto ela está em
@@ -25,6 +25,7 @@ export function PainelProposta({
   verTeto,
   loa,
   desagio,
+  proposta,
 }: {
   operacaoId: string;
   etapa: 'precificacao' | 'aceite';
@@ -43,6 +44,7 @@ export function PainelProposta({
   verTeto: boolean;
   loa: number | null;
   desagio: { situacao: SituacaoProposta; sugestao: PrecoSugerido | null };
+  proposta: { texto: string | null; telefone: string | null; motivoBloqueio: string | null };
 }) {
   const mesAno = competencia ? `${competencia.slice(5, 7)}/${competencia.slice(0, 4)}` : null;
 
@@ -96,14 +98,11 @@ export function PainelProposta({
           desagio={desagio}
         />
 
-        <div className="flex items-center gap-2 rounded-md border border-dashed border-neutral-300 p-3 text-xs text-neutral-500">
-          <FileText className="size-4 shrink-0" />
-          <span>
-            <strong className="text-neutral-700">Gerar proposta</strong> (resumo com os dados do
-            processo, valores e preço, pronto pra mandar no WhatsApp) é o próximo passo e vai
-            aparecer aqui.
-          </span>
-        </div>
+        <GerarProposta
+          texto={proposta.texto}
+          telefone={proposta.telefone}
+          motivoBloqueio={proposta.motivoBloqueio}
+        />
       </CardContent>
     </Card>
   );

@@ -16,6 +16,7 @@ import {
   type LinhaFatorLoa,
 } from '@/lib/precificacao/desagio';
 import { hojeEmSaoPaulo } from '@/lib/datas';
+import { montarTextoProposta } from '@/lib/precificacao/proposta';
 import { ToastNovaOperacao } from './toast-auto-hide';
 import { ProgressoTimeline } from './progresso-timeline';
 import { labelEtapa } from '@/lib/workflow';
@@ -253,6 +254,7 @@ export default async function OperacaoDetalhePage({
   const etapaProposta =
     op.etapa_atual === 'precificacao' || op.etapa_atual === 'aceite' ? op.etapa_atual : null;
   let desagio: Parameters<typeof PainelProposta>[0]['desagio'] | null = null;
+  let telefoneLead: string | null = null;
   if (etapaProposta) {
     const { data: linhasFator } = op.loa
       ? await supabase
@@ -271,6 +273,13 @@ export default async function OperacaoDetalhePage({
       esfera: (op.esfera || null) as EsferaFator | null,
     });
     const fatorAtual = 'atual' in situacao ? situacao.atual : null;
+    const { data: leadVinculado } = await supabase
+      .from('leads')
+      .select('telefone')
+      .eq('operacao_id', op.id)
+      .limit(1)
+      .maybeSingle<{ telefone: string | null }>();
+    telefoneLead = leadVinculado?.telefone ?? null;
     desagio = {
       situacao,
       sugestao: fatorAtual
@@ -284,6 +293,28 @@ export default async function OperacaoDetalhePage({
         : null,
     };
   }
+
+  // Texto do "Gerar proposta": só quando há preço e a conta fechou.
+  const v = valorAtualizado;
+  const pronto = op.preco_proposto !== null && v.total !== null && v.liquido !== null && !v.erro;
+  const texto = pronto
+    ? montarTextoProposta({
+        cedenteNome: op.cedente_nome,
+        cedenteCpf: op.cedente_cpf,
+        numeroProcesso: op.numero_processo,
+        enteDevedor: op.ente_devedor?.nome ?? null,
+        loa: op.loa,
+        competencia: v.competencia,
+        brutoAtualizado: v.total!,
+        honorarios: v.honorarios ?? 0,
+        pss: v.pss ?? 0,
+        ir: v.ir ?? 0,
+        liquido: v.liquido!,
+        preco: op.preco_proposto!,
+        percentualAquisicao: op.percentual_aquisicao ?? 100,
+        hojeIso: hojeEmSaoPaulo(),
+      })
+    : null;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -355,6 +386,16 @@ export default async function OperacaoDetalhePage({
             verTeto={['admin', 'gestao'].includes(role)}
             loa={op.loa}
             desagio={desagio}
+            proposta={{
+              texto,
+              telefone: telefoneLead,
+              motivoBloqueio:
+                op.preco_proposto === null
+                  ? 'Defina o preço acima pra gerar a proposta.'
+                  : pronto
+                    ? null
+                    : 'A conta da operação não fechou; veja a memória de cálculo.',
+            }}
           />
         </div>
       )}
