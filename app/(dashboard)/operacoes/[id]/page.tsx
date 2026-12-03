@@ -5,6 +5,9 @@ import { DetalheTabs, type ValorAtualizado } from './detalhe-tabs';
 import { calcularOperacao } from '@/lib/precificacao/calcular-operacao';
 import type { Esfera } from '@/lib/precificacao/regimes';
 import type { Serie } from '@/lib/indices/series';
+import Link from 'next/link';
+import { FolderOpen } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
 import { AcoesEtapa } from './acoes-etapa';
 import { PainelProposta } from './painel-proposta';
 import {
@@ -350,6 +353,15 @@ export default async function OperacaoDetalhePage({
               {fmtBRL(valorAtualizado.liquido ?? op.valor_total)}
             </div>
           </div>
+          <Link
+            href={`/operacoes/${op.id}/documentos`}
+            className={buttonVariants({
+              className: 'h-10 bg-sky-600 px-4 text-sm font-semibold text-white hover:bg-sky-700',
+            })}
+          >
+            <FolderOpen className="size-4" />
+            Ver documentos
+          </Link>
           <AcoesEtapa
             operacaoId={op.id}
             etapaAtual={op.etapa_atual}

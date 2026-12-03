@@ -21,6 +21,26 @@ export const TIPOS_DOCUMENTO = [
   { value: 'certidao_fiscal_tj', label: 'Fiscal TJ', grupo: 'certidoes' },
 
   { value: 'laudo_medico', label: 'Laudo médico (>75 anos)', grupo: 'especial' },
+  // Tela "Ver documentos" e fluxo depois do aceite (migrations 054 e 055).
+  { value: 'cumprimento_sentenca', label: 'Cumprimento de sentença', grupo: 'processo' },
+  { value: 'decisao_judicial', label: 'Decisão judicial', grupo: 'processo' },
+  { value: 'diversos_processo', label: 'Diversos (processo)', grupo: 'processo' },
+  { value: 'comprovante_bancario', label: 'Comprovante bancário', grupo: 'identidade' },
+  { value: 'documento_conjuge', label: 'Identificação do cônjuge', grupo: 'estado_civil' },
+  { value: 'pacto_antenupcial', label: 'Pacto antenupcial', grupo: 'estado_civil' },
+  { value: 'contrato_honorarios', label: 'Contrato de honorários', grupo: 'identidade' },
+  { value: 'nota_fiscal_comissao', label: 'Nota fiscal da comissão', grupo: 'identidade' },
+  { value: 'diversos_cedente', label: 'Diversos (pessoais)', grupo: 'identidade' },
+  { value: 'certidao_criminal_federal', label: 'Criminal federal', grupo: 'certidoes' },
+  { value: 'certidao_trabalhista', label: 'CND trabalhista', grupo: 'certidoes' },
+  { value: 'cnd_tributos_estaduais', label: 'CND tributos estaduais', grupo: 'certidoes' },
+  { value: 'cnd_tributos_federais', label: 'CND tributos federais', grupo: 'certidoes' },
+  { value: 'serasa', label: 'Serasa', grupo: 'certidoes' },
+  { value: 'diversos_certidoes', label: 'Diversos (certidões)', grupo: 'certidoes' },
+  { value: 'parecer_juridico', label: 'Parecer jurídico', grupo: 'especial' },
+  { value: 'parecer_investimento', label: 'Parecer de investimento', grupo: 'especial' },
+  { value: 'escritura_cessao', label: 'Escritura de cessão', grupo: 'especial' },
+  { value: 'comprovante_pagamento', label: 'Comprovante de pagamento', grupo: 'especial' },
   { value: 'outro', label: 'Outro', grupo: 'especial' },
 ] as const;
 

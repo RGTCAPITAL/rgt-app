@@ -3,7 +3,7 @@
 import { labelEtapa } from '@/lib/workflow';
 import { fmtDataBR } from '@/lib/formatters';
 import { TabComentarios, type Comentario } from './tab-comentarios';
-import { TabDocumentos, type Documento } from './tab-documentos';
+import type { Documento } from './tab-documentos';
 import { TabTarefas, type Tarefa, type UsuarioOpt } from './tab-tarefas';
 import type { ContextoCedente } from '@/lib/documentos-checklist';
 import type { RedFlag } from '@/lib/judit/types';
@@ -98,7 +98,6 @@ type Props = {
 
 const TABS = [
   { key: 'detalhes', label: 'Detalhes' },
-  { key: 'documentos', label: 'Documentos' },
   { key: 'tarefas', label: 'Tarefas' },
   { key: 'comentarios', label: 'Comentários' },
   { key: 'historico', label: 'Histórico' },
@@ -133,17 +132,13 @@ function diffDuracao(inicio: string, fim: string | null): string {
 
 export function DetalheTabs({
   operacaoId,
-  tipoAtivo,
-  ctxCedente,
   operacao,
   historico,
   comentarios,
-  documentos,
   tarefas,
   usuariosOpt,
   usuarioAtualId,
   isAdmin,
-  juditProps,
   valorAtualizado,
 }: Props) {
   return (
@@ -164,17 +159,6 @@ export function DetalheTabs({
 
         <TabsContent value="detalhes" className="p-4 sm:p-6">
           <TabDetalhes op={operacao} operacaoId={operacaoId} atualizado={valorAtualizado} />
-        </TabsContent>
-        <TabsContent value="documentos" className="p-4 sm:p-6">
-          <TabDocumentos
-            operacaoId={operacaoId}
-            tipoAtivo={tipoAtivo}
-            ctxCedente={ctxCedente}
-            usuarioAtualId={usuarioAtualId}
-            isAdmin={isAdmin}
-            documentos={documentos}
-            juditProps={juditProps}
-          />
         </TabsContent>
         <TabsContent value="tarefas" className="p-4 sm:p-6">
           <TabTarefas

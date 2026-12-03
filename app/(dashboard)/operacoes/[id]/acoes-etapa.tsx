@@ -211,7 +211,7 @@ export function AcoesEtapa({
 
   return (
     <>
-      <Button onClick={abrir}>
+      <Button onClick={abrir} className="h-10 px-4 text-sm">
         Mudar etapa
         <ArrowRight className="size-4" />
       </Button>
