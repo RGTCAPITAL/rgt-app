@@ -21,6 +21,7 @@ import { Spinner } from '@/components/ui/spinner';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
 import { uploadDocumento } from './documentos-actions';
+import { AgendaCartorio, type CartorioMarcado } from './agenda-cartorio';
 import {
   decidirCompra,
   decidirJuridico,
@@ -65,6 +66,8 @@ type Props = {
   documentos: { cedenteCompleto: boolean; certidoesCompletas: boolean };
   /** Só na análise de investimento: o resumo pronto da operação. */
   resumo?: { blocos: BlocoResumo[]; texto: string } | null;
+  /** Etapa Cartório: o que já foi marcado. */
+  cartorio?: CartorioMarcado | null;
 };
 
 const TITULO: Record<string, string> = {
@@ -427,6 +430,9 @@ export function PainelEtapa(p: Props) {
     const tipo = pagar ? 'comprovante_pagamento' : 'escritura_cessao';
     corpo = (
       <div className="space-y-3">
+        {tem('agendar_cartorio') && (
+          <AgendaCartorio operacaoId={p.operacaoId} atual={p.cartorio ?? null} />
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Item
             ok={!a?.trava}

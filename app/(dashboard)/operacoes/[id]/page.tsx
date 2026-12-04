@@ -77,6 +77,9 @@ type Operacao = {
   ente_devedor: { nome: string } | null;
   dd_judit_atualizado_em: string | null;
   dd_judit_red_flags: string[] | null;
+  cartorio_em: string | null;
+  cartorio_nome: string | null;
+  cartorio_endereco: string | null;
 };
 
 type EtapaHist = {
@@ -137,6 +140,7 @@ export default async function OperacaoDetalhePage({
        observacoes, preco_aceito, preco_proposto, preco_justificativa, preco_proposto_em, fator_loa_id,
        definidor:usuarios!operacoes_preco_proposto_por_fkey(nome),
        etapa_atual, created_at, updated_at,
+       cartorio_em, cartorio_nome, cartorio_endereco,
        dd_judit_atualizado_em, dd_judit_red_flags,
        dono:usuarios!operacoes_dono_id_fkey(nome),
        broker:usuarios!operacoes_broker_id_fkey(nome),
@@ -528,6 +532,11 @@ export default async function OperacaoDetalhePage({
             pareceres={pareceresView}
             pedidoAberto={pedidoAberto}
             resumo={resumoInvestimento}
+            cartorio={{
+              em: op.cartorio_em,
+              nome: op.cartorio_nome,
+              endereco: op.cartorio_endereco,
+            }}
             documentos={{
               cedenteCompleto: fluxo.ctx.cedenteCompleto,
               certidoesCompletas: fluxo.ctx.certidoesCompletas,

@@ -26,6 +26,7 @@ export type Acao =
   | 'aprovar_compra'
   | 'reprovar_compra'
   | 'enviar_pagamento'
+  | 'agendar_cartorio'
   | 'finalizar';
 
 export type ContextoFluxo = {
@@ -120,6 +121,7 @@ export function acoesDisponiveis(c: ContextoFluxo): AcaoDisponivel[] {
 
     case 'cartorio':
       if (TOCAM_OPERACAO.includes(c.perfil)) {
+        add('agendar_cartorio');
         add('enviar_pagamento', c.temEscritura ? null : 'Anexe a escritura de cessão assinada.');
       }
       break;
@@ -160,6 +162,7 @@ export const TAREFA = {
   avisarCredor: 'Avisar o credor',
   analise: 'Análise de investimento',
   cartorio: 'Marcar o cartório',
+  cartorioMarcado: 'Cartório marcado',
   pagamento: 'Pagar o cedente',
 } as const;
 

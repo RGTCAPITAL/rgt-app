@@ -27,6 +27,8 @@ type Passagem = {
   /** Com quem fica; null = volta pro dono (estagiário). Omitido = não muda. */
   responsavel?: string | null;
   juridicoId?: string;
+  /** Outros campos da operação gravados junto com a passagem. */
+  campos?: Record<string, unknown>;
   parecer?: {
     tipo: 'juridico' | 'fiscal' | 'investimento';
     decisao: 'aprovado' | 'reprovado';
@@ -75,6 +77,7 @@ async function passar(supabase: Supa, op: OpFluxo, userId: string, p: Passagem):
   if (p.etapa) update.etapa_atual = p.etapa;
   if (p.responsavel !== undefined) update.responsavel_atual_id = p.responsavel;
   if (p.juridicoId) update.juridico_id = p.juridicoId;
+  if (p.campos) Object.assign(update, p.campos);
   if (Object.keys(update).length) {
     const { error } = await supabase.from('operacoes').update(update).eq('id', op.id);
     if (error) {
@@ -367,6 +370,64 @@ export async function decidirCompra(
 
 // ---------------------------------------------------------------------------
 // 5. Cartório → Pagamento → Finalizada
+
+export type DadosCartorio = {
+  /** Data e hora no fuso de Brasília, "aaaa-mm-ddThh:mm" (campo datetime-local). */
+  quando: string;
+  cartorio: string;
+  endereco: string;
+};
+
+/**
+ * Marca (ou remarca) o cartório: data e hora, qual cartório e onde (pedido do
+ * Renato em 03/12/2026: "cartório: marcar"). Cria a tarefa com a data pro
+ * dono da operação; a tarefa de remarcação anterior é concluída.
+ */
+export async function agendarCartorio(operacaoId: string, d: DadosCartorio): Promise<Result> {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(d.quando)) {
+    return { ok: false, error: 'Escolha a data e a hora.' };
+  }
+  const cartorio = limpo(d.cartorio);
+  if (!cartorio) return { ok: false, error: 'Diga qual cartório.' };
+  const quando = new Date(`${d.quando}:00-03:00`);
+  if (Number.isNaN(quando.getTime())) return { ok: false, error: 'Data inválida.' };
+
+  const pre = await preparar(operacaoId, 'agendar_cartorio');
+  if (!pre.ok) return pre;
+  const { supabase, op, userId } = pre;
+
+  const [dia, hora] = d.quando.split('T');
+  const diaBR = dia.split('-').reverse().join('/');
+  const endereco = limpo(d.endereco);
+
+  // A tarefa vence no dia do cartório (prazo é só data).
+  const resultado = await passar(supabase, op, userId, {
+    campos: {
+      cartorio_em: quando.toISOString(),
+      cartorio_nome: cartorio,
+      cartorio_endereco: endereco || null,
+    },
+    concluir: [TAREFA.cartorio, TAREFA.cartorioMarcado],
+    tarefas: [
+      {
+        titulo: `${TAREFA.cartorioMarcado}: ${op.cedente_nome} · ${diaBR} às ${hora}`,
+        descricao: `${cartorio}${endereco ? ` — ${endereco}` : ''}. Levar o cedente e anexar a escritura de cessão assinada.`,
+        para: op.dono_id,
+      },
+    ],
+  });
+  if (!resultado.ok) return resultado;
+
+  // Prazo da tarefa = dia do cartório.
+  await supabase
+    .from('tarefas')
+    .update({ prazo: dia })
+    .eq('operacao_id', op.id)
+    .like('titulo', `${TAREFA.cartorioMarcado}:%`)
+    .in('status', ['pendente', 'em_andamento']);
+
+  return resultado;
+}
 
 export async function enviarParaPagamento(operacaoId: string): Promise<Result> {
   const pre = await preparar(operacaoId, 'enviar_pagamento');

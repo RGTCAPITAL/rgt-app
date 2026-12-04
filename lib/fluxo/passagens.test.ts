@@ -98,8 +98,14 @@ describe('análise, cartório e pagamento', () => {
   });
 
   it('cartório pede a escritura; pagamento pede o comprovante e é da gestão', () => {
-    expect(acoes({ etapa: 'cartorio' })).toEqual(['enviar_pagamento (travado)']);
-    expect(acoes({ etapa: 'cartorio', temEscritura: true })).toEqual(['enviar_pagamento']);
+    expect(acoes({ etapa: 'cartorio' })).toEqual([
+      'agendar_cartorio',
+      'enviar_pagamento (travado)',
+    ]);
+    expect(acoes({ etapa: 'cartorio', temEscritura: true })).toEqual([
+      'agendar_cartorio',
+      'enviar_pagamento',
+    ]);
     expect(acoes({ etapa: 'pagamento' })).toEqual([]);
     expect(acoes({ etapa: 'pagamento', perfil: 'gestao', temComprovantePagamento: true })).toEqual([
       'finalizar',
