@@ -3,11 +3,21 @@
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
 import { consultarPagina } from '@/lib/djen/client';
-import { consolidarProcesso } from '@/lib/djen/consolidar';
+import { consolidarProcesso, peritosCitados } from '@/lib/djen/consolidar';
 import { classificarDevedor } from '@/lib/djen/devedor-publico';
 import { MAX_COMBINACOES, SIGLAS_VALIDAS } from '@/lib/djen/tribunais';
 import type { Publicacao } from '@/lib/djen/types';
 import { emQuePe, type SituacaoProcesso } from '@/lib/prospeccao/em-que-pe';
+import { triarProcesso, type ProcessoColetado } from '@/lib/djen/coleta-diaria';
+import { hojeEmSaoPaulo } from '@/lib/datas';
+import { revalidatePath } from 'next/cache';
+
+const MOTIVO_FORA: Record<string, string> = {
+  vendido_ou_pago: 'já vendido, com fundo ou pago',
+  devedor_nao_comprado: 'devedor que a RGT não compra',
+  sem_sinal_de_fazenda: 'não parece contra a Fazenda',
+  nao_maduro: 'sem sinal de precatório ou RPV',
+};
 
 /**
  * "Buscar no Diário" (aba do Banco de processos; pedido do Renato em
@@ -48,6 +58,10 @@ export type ProcessoAchado = {
   situacao: SituacaoProcesso;
   jaNoBanco: boolean;
   link: string | null;
+  /** O que vai pro banco se a pessoa trouxer; null = o filtro do robô deixaria de fora. */
+  dados: ProcessoColetado | null;
+  /** Por que fica de fora (mesmo filtro do robô noturno). */
+  fora: string | null;
 };
 
 export type ResultadoBuscaDiario = {
@@ -156,6 +170,7 @@ export async function buscarNoDiario(
     }
   }
 
+  const peritos = peritosCitados([...porProcesso.values()].flat());
   const processos: ProcessoAchado[] = [];
   for (const [cnj, pubs] of porProcesso) {
     if (termos) {
@@ -165,9 +180,11 @@ export async function buscarNoDiario(
       if (!termos.some((t) => texto.includes(t))) continue;
     }
     const c = consolidarProcesso(pubs);
-    const recente = [...pubs].sort((a, b) =>
+    const ordenadas = [...pubs].sort((a, b) =>
       b.dataDisponibilizacao.localeCompare(a.dataDisponibilizacao),
-    )[0];
+    );
+    const recente = ordenadas[0];
+    const t = triarProcesso(ordenadas, peritos);
     processos.push({
       cnj: recente.processo.cnjMascarado,
       tribunal: recente.siglaTribunal,
@@ -180,9 +197,94 @@ export async function buscarNoDiario(
       situacao: emQuePe({ red_flags: c.redFlags, judit_status: 'ok' }),
       jaNoBanco: jaNoBanco.has(cnj),
       link: recente.link,
+      dados: t.entra ? t.processo : null,
+      fora: t.entra ? null : (MOTIVO_FORA[t.motivo] ?? 'fora do filtro'),
     });
   }
   processos.sort((a, b) => b.data.localeCompare(a.data));
 
   return { ok: true, data: { publicacoes, combinacoesCortadas, processos, erros } };
+}
+
+/**
+ * "Trazer pro banco": grava os processos que a pessoa marcou na prévia da
+ * busca no Diário. Só entra o que passou no filtro do robô (a prévia manda os
+ * dados já triados) e que ainda não está no banco, em lote nenhum.
+ * Lote `diario:<hoje>`: aparece como origem "Diário" na lista.
+ */
+export async function trazerParaBanco(
+  itens: ProcessoColetado[],
+): Promise<
+  { ok: true; data: { novos: number; jaNoBanco: number } } | { ok: false; error: string }
+> {
+  const gate = await exigirPerfil(['admin', 'gestao']);
+  if (!gate.ok) return gate;
+  if (!Array.isArray(itens) || itens.length === 0) {
+    return { ok: false, error: 'Marque ao menos um processo.' };
+  }
+  if (itens.length > 2000) return { ok: false, error: 'No máximo 2.000 processos por vez.' };
+
+  const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null);
+  const validos = itens.filter(
+    (p) =>
+      typeof p?.numero_processo === 'string' &&
+      /^\d{20}$/.test(p.numero_processo) &&
+      SIGLAS_VALIDAS.has(p.tribunal) &&
+      Array.isArray(p.red_flags) &&
+      p.red_flags.every((f) => typeof f === 'string' && f.length <= 5),
+  );
+  if (validos.length === 0) return { ok: false, error: 'Nenhum processo válido pra trazer.' };
+
+  const supabase = await createClient();
+  const cnjs = [...new Set(validos.map((p) => p.numero_processo))];
+  const existentes = new Set<string>();
+  for (let i = 0; i < cnjs.length; i += 500) {
+    const { data, error } = await supabase
+      .from('prospeccao_precatorios')
+      .select('numero_processo')
+      .in('numero_processo', cnjs.slice(i, i + 500));
+    if (error) return { ok: false, error: 'Não consegui conferir o banco.' };
+    for (const d of data ?? []) existentes.add(d.numero_processo);
+  }
+
+  const agora = new Date().toISOString();
+  const vistos = new Set<string>();
+  const novos = validos
+    .filter(
+      (p) =>
+        !existentes.has(p.numero_processo) &&
+        !vistos.has(p.numero_processo) &&
+        vistos.add(p.numero_processo),
+    )
+    .map((p) => ({
+      numero_processo: p.numero_processo,
+      tribunal: p.tribunal,
+      esfera: texto(p.esfera),
+      ente_devedor_nome: texto(p.ente_devedor_nome),
+      cedente_nome_provavel: texto(p.cedente_nome_provavel),
+      advogado_nome: texto(p.advogado_nome),
+      advogado_oab: texto(p.advogado_oab),
+      red_flags: p.red_flags,
+      fonte_lote: `diario:${hojeEmSaoPaulo()}`,
+      status: 'enriquecido',
+      judit_status: 'ok',
+      judit_enriquecido_em: agora,
+      criado_por: gate.userId,
+    }));
+
+  for (let i = 0; i < novos.length; i += 500) {
+    const { error } = await supabase
+      .from('prospeccao_precatorios')
+      .upsert(novos.slice(i, i + 500), {
+        onConflict: 'numero_processo,fonte_lote',
+        ignoreDuplicates: true,
+      });
+    if (error) {
+      console.error('[busca-diario] falha ao gravar', error);
+      return { ok: false, error: 'Não consegui gravar os processos.' };
+    }
+  }
+
+  revalidatePath('/admin/prospeccao');
+  return { ok: true, data: { novos: novos.length, jaNoBanco: validos.length - novos.length } };
 }

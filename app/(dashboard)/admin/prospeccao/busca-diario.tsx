@@ -13,7 +13,9 @@ import {
   type GrupoTribunal,
 } from '@/lib/djen/tribunais';
 import type { TomSituacao } from '@/lib/prospeccao/em-que-pe';
-import { buscarNoDiario, type ResultadoBuscaDiario } from './busca-diario-action';
+import { buscarNoDiario, trazerParaBanco, type ResultadoBuscaDiario } from './busca-diario-action';
+import { useRouter } from 'next/navigation';
+import { Download } from 'lucide-react';
 
 /**
  * Aba "Buscar no Diário" do Banco de processos: tribunal, palavras-chave,
@@ -49,6 +51,9 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
   const [fim, setFim] = useState(diasAtras(0));
   const [devedor, setDevedor] = useState('');
   const [resultado, setResultado] = useState<ResultadoBuscaDiario | null>(null);
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [trazendo, startTrazer] = useTransition();
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
 
   const combinacoes = selTrib.size * palavras.length;
@@ -86,6 +91,10 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
         return;
       }
       setResultado(r.data);
+      // Já vem marcado tudo o que é novo e passa no filtro do robô.
+      setMarcados(
+        new Set(r.data.processos.filter((p) => p.dados && !p.jaNoBanco).map((p) => p.cnj)),
+      );
       for (const e of r.data.erros) toast.error(e);
     });
   }
@@ -94,6 +103,47 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
     () => resultado?.processos.filter((p) => !p.jaNoBanco).length ?? 0,
     [resultado],
   );
+  const traziveis = useMemo(
+    () => resultado?.processos.filter((p) => p.dados && !p.jaNoBanco) ?? [],
+    [resultado],
+  );
+
+  function alternar(cnj: string) {
+    setMarcados((m) => {
+      const n = new Set(m);
+      if (n.has(cnj)) n.delete(cnj);
+      else n.add(cnj);
+      return n;
+    });
+  }
+
+  function trazer() {
+    const itens = traziveis.filter((p) => marcados.has(p.cnj)).map((p) => p.dados!);
+    startTrazer(async () => {
+      const r = await trazerParaBanco(itens);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success(
+        `${r.data.novos} ${r.data.novos === 1 ? 'processo entrou' : 'processos entraram'} no banco` +
+          (r.data.jaNoBanco ? ` · ${r.data.jaNoBanco} já estavam lá` : ''),
+      );
+      const trazidos = new Set(itens.map((i) => i.numero_processo));
+      setResultado((res) =>
+        res
+          ? {
+              ...res,
+              processos: res.processos.map((p) =>
+                p.dados && trazidos.has(p.dados.numero_processo) ? { ...p, jaNoBanco: true } : p,
+              ),
+            }
+          : res,
+      );
+      setMarcados(new Set());
+      router.refresh();
+    });
+  }
 
   return (
     <Card className="gap-0 overflow-hidden p-0">
@@ -316,6 +366,35 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                 {resultado.processos.length - novos} já no banco
               </span>
             </div>
+            {traziveis.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-sky-50 px-4 py-3">
+                <span className="text-sm text-sky-900">
+                  <strong>{traziveis.filter((p) => marcados.has(p.cnj)).length}</strong> de{' '}
+                  {traziveis.length} novos marcados
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMarcados(
+                        marcados.size === traziveis.length
+                          ? new Set()
+                          : new Set(traziveis.map((p) => p.cnj)),
+                      )
+                    }
+                    className="ml-3 text-xs font-medium text-sky-700 hover:underline"
+                  >
+                    {marcados.size === traziveis.length ? 'Desmarcar todos' : 'Marcar todos'}
+                  </button>
+                </span>
+                <Button
+                  onClick={trazer}
+                  disabled={trazendo || marcados.size === 0}
+                  className="bg-sky-600 font-semibold text-white hover:bg-sky-700"
+                >
+                  {trazendo ? <Spinner /> : <Download className="size-4" />}
+                  Trazer pro banco
+                </Button>
+              </div>
+            )}
             {resultado.combinacoesCortadas > 0 && (
               <p className="rounded-md bg-amber-50 p-2.5 text-xs text-amber-800">
                 A prévia mostra até 100 publicações por busca. Em {resultado.combinacoesCortadas}{' '}
@@ -330,6 +409,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-neutral-50 text-xs text-neutral-500">
                     <tr>
+                      <th className="w-8 px-3 py-2" />
                       <th className="px-3 py-2 text-left font-medium">Processo</th>
                       <th className="px-3 py-2 text-left font-medium">Credor</th>
                       <th className="px-3 py-2 text-left font-medium">Devedor</th>
@@ -338,12 +418,24 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
                     {resultado.processos.map((p) => (
-                      <tr key={p.cnj} className={p.jaNoBanco ? 'opacity-50' : ''}>
+                      <tr key={p.cnj} className={p.jaNoBanco || !p.dados ? 'opacity-50' : ''}>
+                        <td className="px-3 py-2 align-top">
+                          {p.dados && !p.jaNoBanco && (
+                            <input
+                              type="checkbox"
+                              checked={marcados.has(p.cnj)}
+                              onChange={() => alternar(p.cnj)}
+                              aria-label={`Trazer ${p.cnj}`}
+                              className="mt-0.5 size-4"
+                            />
+                          )}
+                        </td>
                         <td className="px-3 py-2 align-top">
                           <div className="font-mono text-xs whitespace-nowrap">{p.cnj}</div>
                           <div className="text-[11px] text-neutral-500">
                             {p.tribunal} · {fmtData(p.data)}
                             {p.jaNoBanco && ' · já no banco'}
+                            {!p.jaNoBanco && p.fora && ` · fica de fora: ${p.fora}`}
                           </div>
                           {p.link && (
                             <a
