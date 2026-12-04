@@ -40,6 +40,7 @@ import {
 import { enriquecerLoteDjen } from './djen-batch-action';
 import { VirarLeadDialog } from './virar-lead-dialog';
 import { DescartarDialog } from './descartar-dialog';
+import { ObservacaoCelula } from './observacao-celula';
 
 type Row = {
   id: string;
@@ -60,6 +61,7 @@ type Row = {
   responsavel_id: string | null;
   qtd_rps: number;
   created_at: string;
+  observacao: string | null;
 };
 
 type Props = {
@@ -121,7 +123,8 @@ function fmtBRL(v: number | null): string {
   return Number(v).toLocaleString('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-    maximumFractionDigits: 0,
+    // Com centavos: o Renato pediu a vírgula nos valores (03/12/2026).
+    minimumFractionDigits: 2,
   });
 }
 
@@ -160,7 +163,7 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
 
   // Colunas fixas: processo, credor, advogado, valor, devedor, em que pé está,
   // situação. A linha-título do bloco precisa cobrir a tabela inteira.
-  const totalColunas = 7 + (canEnriquecer ? 1 : 0) + (canWrite ? 1 : 0);
+  const totalColunas = 8 + (canEnriquecer ? 1 : 0) + (canWrite ? 1 : 0);
 
   const pendentesSelecionados = useMemo(
     () =>
@@ -445,6 +448,7 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
                   <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Devedor</TableHead>
                   <TableHead>Em que pé está</TableHead>
+                  <TableHead>Observação</TableHead>
                   <TableHead>Situação</TableHead>
                   {canWrite && <TableHead className="text-right">Ações</TableHead>}
                 </TableRow>
@@ -568,6 +572,9 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
                         </TableCell>
                         <TableCell className="max-w-64 min-w-48 whitespace-normal">
                           <SituacaoCelula flags={flags} djenStatus={r.judit_status} />
+                        </TableCell>
+                        <TableCell className="align-top whitespace-normal">
+                          <ObservacaoCelula id={r.id} texto={r.observacao} podeEditar={canWrite} />
                         </TableCell>
                         <TableCell>
                           {s && (

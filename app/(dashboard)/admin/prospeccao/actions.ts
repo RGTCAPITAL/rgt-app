@@ -188,3 +188,34 @@ export async function virarLead(
   revalidatePath('/crm');
   return { ok: true, leadId: leadId as unknown as string };
 }
+
+/**
+ * Observação livre da gestão sobre um processo do banco (pedido do Renato em
+ * 03/12/2026: "cria outra coluna e bota campo de observação"). Texto vazio
+ * apaga a observação.
+ */
+export async function salvarObservacao(
+  id: string,
+  texto: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gate = await exigirPerfil(['admin', 'gestao', 'broker']);
+  if (!gate.ok) return { ok: false, error: gate.error };
+  const t = texto.trim();
+  if (t.length > 1000) return { ok: false, error: 'Observação longa demais (máx. 1.000 letras).' };
+
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from('prospeccao_precatorios')
+    .update({
+      observacao: t || null,
+      observacao_por: t ? gate.userId : null,
+      observacao_em: t ? new Date().toISOString() : null,
+    })
+    .eq('id', id);
+  if (error) {
+    console.error('[banco] falha ao salvar observação', error);
+    return { ok: false, error: 'Não consegui salvar a observação.' };
+  }
+  revalidatePath('/admin/prospeccao');
+  return { ok: true };
+}

@@ -33,7 +33,7 @@ Devolva **só os que você encontrou**. Use exatamente estes nomes; omita o rest
 | \`numero_processo\` | número do processo no padrão CNJ | 20 dígitos |
 | \`tipo\` | natureza do requisitório | \`precatorio\`, \`rpv\`, \`pre_precatorio\`, \`pre_rpv\` ou \`direito_creditorio\` |
 | \`natureza\` | natureza do crédito | \`alimentar\`, \`comum\` ou \`tributaria\` — verba salarial, previdenciária, honorários e indenização trabalhista são alimentar |
-| \`especie\` | de quem é o crédito | \`credito_total\` (principal + honorários juntos), \`apenas_principal\` (só o beneficiário) ou \`honorarios\` (só o advogado) |
+| \`especie\` | o que a RGT compra | \`honorarios\` quando o beneficiário do ofício é o advogado ou a sociedade de advogados; nos demais casos \`apenas_principal\` (a parte do beneficiário — os honorários contratuais destacados ficam retidos com o advogado). Não use \`credito_total\`: só quem negocia sabe se o advogado também vende |
 | \`ente_devedor\` | quem paga | nome como escrito no documento |
 | \`tribunal_sigla\` | tribunal do processo | sigla: TRT19, TJAL, TRF5, STJ… |
 | \`data_base\` | data a que os valores se referem | yyyy-mm-dd |

@@ -78,20 +78,30 @@ export function KpiTile({
   };
 
   const inner = (
-    <div className="flex items-start justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="min-w-0">
+    <div className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+      <div className="flex items-center justify-between gap-3">
         <div className="text-sm font-medium text-neutral-600">{label}</div>
-        <div className={cn('mt-2 text-3xl font-bold', valueClasses[color])}>{value}</div>
-        {sub && <div className="mt-1 text-xs text-neutral-500">{sub}</div>}
+        <div
+          className={cn(
+            'flex size-9 shrink-0 items-center justify-center rounded-full',
+            iconClasses[color],
+          )}
+        >
+          <Icon className="size-4" />
+        </div>
       </div>
+      {/* O valor tem a largura toda do cartão: em reais com centavos
+          ("R$ 4.175.615,85") ele não cabia ao lado do ícone. */}
       <div
         className={cn(
-          'flex size-11 shrink-0 items-center justify-center rounded-full',
-          iconClasses[color],
+          'mt-1 font-bold whitespace-nowrap tabular-nums',
+          value.length > 14 ? 'text-2xl' : 'text-3xl',
+          valueClasses[color],
         )}
       >
-        <Icon className="size-5" />
+        {value}
       </div>
+      {sub && <div className="mt-1 text-xs text-neutral-500">{sub}</div>}
     </div>
   );
 

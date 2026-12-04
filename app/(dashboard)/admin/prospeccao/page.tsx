@@ -68,7 +68,7 @@ export default async function ProspeccaoPage({
   let query = supabase
     .from('prospeccao_precatorios')
     .select(
-      'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at',
+      'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao',
     )
     .order('valor_face', { ascending: false, nullsFirst: false })
     // Os do Diário chegam sem valor: entre eles, os que chegaram por último primeiro.

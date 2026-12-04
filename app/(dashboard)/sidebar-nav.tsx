@@ -16,6 +16,7 @@ import {
   Percent,
   Bot,
   Workflow,
+  Plus,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@/lib/auth/roles';
@@ -63,8 +64,22 @@ export function SidebarNav({ perfil }: { perfil: string | null }) {
   const pathname = usePathname();
   const admin = NAV_ADMIN.filter((item) => item.perfis.some((p) => p === perfil));
 
+  // "Nova operação" separada e em cima (Renato, 03/12/2026): é a porta de
+  // entrada de quem cadastra, inclusive do parceiro externo no futuro.
+  // Mesmos perfis que a RLS deixa criar operação.
+  const podeCriar = perfil === 'admin' || perfil === 'gestao' || perfil === 'broker';
+
   return (
     <nav className="flex flex-col gap-1">
+      {podeCriar && (
+        <Link
+          href="/operacoes/nova"
+          className="mb-3 flex items-center justify-center gap-2 rounded-md bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700"
+        >
+          <Plus className="size-4" />
+          Nova operação
+        </Link>
+      )}
       {NAV_BASE.map((item) => (
         <NavLink key={item.href} item={item} active={itemAtivo(pathname, item.href)} />
       ))}

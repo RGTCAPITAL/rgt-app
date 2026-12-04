@@ -41,7 +41,8 @@ function fmtBRL(v: number): string {
   return Number(v).toLocaleString('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-    maximumFractionDigits: 0,
+    // Com centavos: o Renato pediu a vírgula nos valores (03/12/2026).
+    minimumFractionDigits: 2,
   });
 }
 function fmtRel(iso: string): string {

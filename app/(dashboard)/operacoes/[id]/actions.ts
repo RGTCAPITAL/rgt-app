@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { transicoesPermitidas, type Etapa } from '@/lib/workflow';
+import { indiceEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
 
 type ChangeEtapaResult = { ok: true } | { ok: false; error: string };
 
@@ -57,9 +57,21 @@ export async function mudarEtapa(
 
   const obsTrim = observacao.trim();
 
+  // Voltar pra Precificação ou Aceite desfaz a resposta do credor: a
+  // proposta vai ser refeita ou reenviada, então "aceito" não vale mais (o
+  // Renato viu o valor aceito continuar lá na reunião de 03/12/2026). O preço
+  // proposto fica, pra servir de ponto de partida.
+  const voltando =
+    indiceEtapa(novaEtapa) >= 0 && indiceEtapa(novaEtapa) < indiceEtapa(op.etapa_atual);
+  const update: Record<string, unknown> = { etapa_atual: novaEtapa };
+  if (voltando && (novaEtapa === 'precificacao' || novaEtapa === 'aceite')) {
+    update.preco_aceito = null;
+    update.responsavel_atual_id = null;
+  }
+
   const { error: updateError } = await supabase
     .from('operacoes')
-    .update({ etapa_atual: novaEtapa })
+    .update(update)
     .eq('id', operacaoId);
 
   if (updateError) return { ok: false, error: updateError.message };

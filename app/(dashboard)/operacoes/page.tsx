@@ -205,7 +205,7 @@ export default async function OperacoesPage({
     v.toLocaleString('pt-BR', {
       style: 'currency',
       currency: 'BRL',
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 2,
     });
 
   return (
