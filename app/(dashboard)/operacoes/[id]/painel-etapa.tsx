@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
+import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
 import { uploadDocumento } from './documentos-actions';
 import {
   decidirCompra,
@@ -62,6 +63,8 @@ type Props = {
   /** O último pedido do jurídico ao estagiário (quando a bola voltou). */
   pedidoAberto: string | null;
   documentos: { cedenteCompleto: boolean; certidoesCompletas: boolean };
+  /** Só na análise de investimento: o resumo pronto da operação. */
+  resumo?: { blocos: BlocoResumo[]; texto: string } | null;
 };
 
 const TITULO: Record<string, string> = {
@@ -383,6 +386,15 @@ export function PainelEtapa(p: Props) {
   } else if (tem('aprovar_compra')) {
     corpo = (
       <div className="space-y-3">
+        {p.resumo && !texto.trim() && (
+          <button
+            type="button"
+            onClick={() => setTexto(p.resumo!.texto)}
+            className="text-sm font-medium text-sky-700 hover:underline"
+          >
+            Começar o parecer pelo resumo acima
+          </button>
+        )}
         {caixaTexto('Parecer de investimento: por que comprar (ou não).')}
         {campoPdf('Anexar o parecer de investimento (PDF, opcional)')}
         <div className="flex flex-wrap gap-2">
@@ -476,6 +488,8 @@ export function PainelEtapa(p: Props) {
           </h2>
         </div>
 
+        {p.resumo && <ResumoInvestimento blocos={p.resumo.blocos} />}
+
         {corpo}
 
         {p.pareceres.length > 0 && (
@@ -533,6 +547,42 @@ function Item({ ok, texto }: { ok: boolean; texto: string }) {
       <span className={`text-xs ${ok ? 'text-green-700' : 'text-amber-700'}`}>
         {ok ? 'completo' : 'faltando'}
       </span>
+    </div>
+  );
+}
+
+const SITUACAO: Record<Situacao, { cls: string; rotulo: string }> = {
+  ok: { cls: 'border-green-200 bg-green-50/60', rotulo: 'text-green-700' },
+  atencao: { cls: 'border-amber-200 bg-amber-50/60', rotulo: 'text-amber-700' },
+  falta: { cls: 'border-red-200 bg-red-50/60', rotulo: 'text-red-700' },
+};
+const ROTULO_SITUACAO: Record<Situacao, string> = {
+  ok: 'em ordem',
+  atencao: 'atenção',
+  falta: 'falta',
+};
+
+/** Os quatro blocos do resumo pra análise de investimento. */
+function ResumoInvestimento({ blocos }: { blocos: BlocoResumo[] }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {blocos.map((b) => (
+        <div key={b.titulo} className={`rounded-lg border p-3 ${SITUACAO[b.situacao].cls}`}>
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-neutral-900">{b.titulo}</span>
+            <span className={`text-xs font-medium ${SITUACAO[b.situacao].rotulo}`}>
+              {ROTULO_SITUACAO[b.situacao]}
+            </span>
+          </div>
+          <ul className="space-y-1 text-sm text-neutral-700">
+            {b.linhas.map((l, i) => (
+              <li key={i} className="whitespace-pre-wrap">
+                {l}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
   );
 }

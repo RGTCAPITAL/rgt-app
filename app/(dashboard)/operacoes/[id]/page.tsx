@@ -13,6 +13,7 @@ import { PainelProposta } from './painel-proposta';
 import { PainelEtapa, type ParecerView } from './painel-etapa';
 import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
 import { acoesDisponiveis, comQuem, TAREFA } from '@/lib/fluxo/passagens';
+import { montarResumoInvestimento } from '@/lib/fluxo/resumo-investimento';
 import {
   avaliarProposta,
   COLUNAS_FATOR_LOA,
@@ -306,6 +307,36 @@ export default async function OperacaoDetalhePage({
         t.titulo.startsWith(TAREFA.pedidoDoJuridico) &&
         ['pendente', 'em_andamento'].includes(t.status),
     )?.descricao ?? null;
+  // Resumo pronto pra análise de investimento (orçamento, jurídico, fiscal,
+  // valores) — o "parecer final juntando tudo" que o Renato pediu em 03/12.
+  const resumoInvestimento =
+    op.etapa_atual === 'analise_investimento' && fluxo.ok
+      ? montarResumoInvestimento({
+          cedente: op.cedente_nome,
+          numeroProcesso: op.numero_processo,
+          tipo: op.tipo,
+          enteDevedor: op.ente_devedor?.nome ?? null,
+          esfera: op.esfera || null,
+          loa: op.loa,
+          dataExpedicaoOficio: op.data_expedicao_oficio,
+          valorOficio: Number(op.valor_total),
+          valorAtualizado: valorAtualizado.total,
+          liquido: valorAtualizado.liquido,
+          competencia: valorAtualizado.competencia,
+          preco: op.preco_proposto,
+          precoAceito: op.preco_aceito,
+          pareceres: pareceresView.map((x) => ({
+            tipo: x.tipo,
+            decisao: x.decisao,
+            texto: x.texto,
+            autor: x.autor,
+            data: x.created_at,
+          })),
+          cedenteCompleto: fluxo.ctx.cedenteCompleto,
+          certidoesCompletas: fluxo.ctx.certidoesCompletas,
+        })
+      : null;
+
   const mostrarPainelEtapa =
     fluxo.ok &&
     op.etapa_atual !== 'precificacao' &&
@@ -496,6 +527,7 @@ export default async function OperacaoDetalhePage({
             juridicoAtualId={fluxo.ctx.juridicoId}
             pareceres={pareceresView}
             pedidoAberto={pedidoAberto}
+            resumo={resumoInvestimento}
             documentos={{
               cedenteCompleto: fluxo.ctx.cedenteCompleto,
               certidoesCompletas: fluxo.ctx.certidoesCompletas,
