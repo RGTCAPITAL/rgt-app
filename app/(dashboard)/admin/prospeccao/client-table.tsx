@@ -562,7 +562,10 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="text-xs">
+                        {/* Quebra linha: em nowrap, o devedor mais comprido da lista
+                            ("EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS") esticava
+                            a coluna e abria um vão até "Em que pé está". */}
+                        <TableCell className="max-w-44 min-w-28 text-xs whitespace-normal">
                           <div>{r.ente_devedor_nome ?? '—'}</div>
                           {r.vencimento_ano && (
                             <div className="text-[10px] text-neutral-500">
