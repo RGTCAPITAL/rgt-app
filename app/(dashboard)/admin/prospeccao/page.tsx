@@ -10,7 +10,6 @@ import { cn } from '@/lib/utils';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { FAIXAS_VALOR } from '@/lib/prospeccao/em-que-pe';
 import { resolverVisao, STATUS_NA_FILA } from '@/lib/prospeccao/fila';
-import { CODIGOS_ALERTA_GRAVE } from '@/lib/djen/red-flags';
 import { ProspeccaoTable } from './client-table';
 import { ReconsolidarDialog } from './reconsolidar-dialog';
 import { ImportForm } from './importar/import-form';
@@ -72,6 +71,8 @@ export default async function ProspeccaoPage({
       'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at',
     )
     .order('valor_face', { ascending: false, nullsFirst: false })
+    // Os do Diário chegam sem valor: entre eles, os que chegaram por último primeiro.
+    .order('created_at', { ascending: false })
     .limit(PAGE_SIZE);
 
   if (visao === 'fila') query = query.in('status', STATUS_NA_FILA);
@@ -105,27 +106,21 @@ export default async function ProspeccaoPage({
 
   // Números do banco (pedido do Mateo em 03/12/2026: o banco agora é pra
   // guardar processo e separar quem dá pra procurar, não um funil de importação).
-  const desde7 = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-  const contar = () =>
-    supabase.from('prospeccao_precatorios').select('id', { count: 'exact', head: true });
-  const [
-    { count: total },
-    { count: novos7 },
-    { count: enriquecidos },
-    { count: prontos },
-    { data: somaLinhas },
-  ] = await Promise.all([
-    contar(),
-    contar().gte('created_at', desde7),
-    contar().eq('judit_status', 'ok'),
-    // Prontos pra contato: na fila, com credor identificado e sem alerta grave
-    // (cessão, fundo, pagamento, penhora) — o que a gestão pode distribuir.
-    contar()
-      .in('status', STATUS_NA_FILA)
-      .not('cedente_nome_provavel', 'is', null)
-      .not('red_flags', 'ov', `{${[...CODIGOS_ALERTA_GRAVE].join(',')}}`),
-    supabase.from('prospeccao_precatorios').select('valor_face').limit(10000),
-  ]);
+  // Calculado no banco (migration 058): o Supabase devolve no máximo 1.000
+  // linhas por consulta, então somar/listar no app cortava os números.
+  type Resumo = {
+    total: number;
+    novos_7d: number;
+    com_valor: number;
+    soma_valor: number;
+    com_oficio: number;
+    prontos: number;
+    tribunais: { nome: string; qtd: number }[];
+    devedores: { nome: string; qtd: number }[];
+  };
+  const { data: resumoBruto } = await supabase.rpc('resumo_banco_processos');
+  const resumo = (resumoBruto ?? null) as Resumo | null;
+  const total = resumo?.total ?? 0;
   // O que o robô trouxe na última noite que ele rodou (diario_coletas).
   const { data: ultimaColeta } = await supabase
     .from('diario_coletas')
@@ -153,19 +148,10 @@ export default async function ProspeccaoPage({
       }
     : null;
 
-  const somaTotal = (somaLinhas ?? []).reduce((acc, r) => acc + Number(r.valor_face ?? 0), 0);
+  const somaTotal = Number(resumo?.soma_valor ?? 0);
 
-  // Lotes disponíveis (pra filtro)
-  const { data: opcoesData } = await supabase
-    .from('prospeccao_precatorios')
-    .select('fonte_lote, tribunal, ente_devedor_nome')
-    .limit(5000);
-  const unicos = (k: 'tribunal' | 'ente_devedor_nome') =>
-    Array.from(
-      new Set((opcoesData ?? []).map((l) => l[k]).filter((v): v is string => Boolean(v))),
-    ).sort();
-  const tribunais = unicos('tribunal');
-  const devedores = unicos('ente_devedor_nome');
+  const tribunais = (resumo?.tribunais ?? []).map((t) => t.nome);
+  const devedores = (resumo?.devedores ?? []).map((d) => d.nome);
 
   const canImport = role === 'admin' || role === 'gestao';
   const aba = sp.aba === 'planilha' && canImport ? 'planilha' : 'diario';
@@ -186,25 +172,27 @@ export default async function ProspeccaoPage({
       label: 'Processos no banco',
       valor: total ?? 0,
       detalhe: somaTotal
-        ? `${somaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })} em valor`
-        : 'sem valor informado',
+        ? `${somaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })} em ${(resumo?.com_valor ?? 0).toLocaleString('pt-BR')} com valor`
+        : 'nenhum com valor informado',
       cor: 'text-neutral-900',
     },
     {
       label: 'Novos na semana',
-      valor: novos7 ?? 0,
+      valor: resumo?.novos_7d ?? 0,
       detalhe: 'entraram nos últimos 7 dias',
       cor: 'text-sky-700',
     },
     {
-      label: 'Enriquecidos',
-      valor: enriquecidos ?? 0,
-      detalhe: pct(enriquecidos),
+      // "Enriquecidos" deu 100% depois do robô (tudo chega com os dados do
+      // Diário). O que separa processo maduro é o ofício/RPV citado.
+      label: 'Com ofício ou RPV',
+      valor: resumo?.com_oficio ?? 0,
+      detalhe: pct(resumo?.com_oficio ?? 0),
       cor: 'text-neutral-900',
     },
     {
       label: 'Prontos pra contato',
-      valor: prontos ?? 0,
+      valor: resumo?.prontos ?? 0,
       detalhe: 'credor achado, sem alerta grave',
       cor: 'text-green-700',
     },
