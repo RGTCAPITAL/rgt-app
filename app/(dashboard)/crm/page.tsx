@@ -8,6 +8,9 @@ import type { UsoModelo } from '@/lib/crm/mensagem';
 import { buttonVariants } from '@/components/ui/button';
 import { SectionHero } from '@/components/ui/section-hero';
 import { cn } from '@/lib/utils';
+import { lerTudo } from '@/lib/regras/executar';
+import { contar, credores, montarPastas, type LinhaPasta } from '@/lib/crm/pastas';
+import { MinhaPasta, PastasFuncionarios } from './pastas';
 
 // `lead` abre aquele card: é pra onde o sino (tarefa nova) e os "Últimos
 // atingidos" de /admin/regras mandam.
@@ -23,10 +26,13 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
 
   const { data: meuPerfil } = await supabase
     .from('usuarios')
-    .select('perfil:perfis(slug)')
+    .select('nome, perfil:perfis(slug)')
     .eq('id', user.id)
-    .single<{ perfil: { slug: string } | null }>();
-  const isAdmin = meuPerfil?.perfil?.slug === 'admin';
+    .single<{ nome: string | null; perfil: { slug: string } | null }>();
+  const slug = meuPerfil?.perfil?.slug;
+  const isAdmin = slug === 'admin';
+  // Renato e gestão veem as pastas de todos; os demais, só a própria.
+  const vePastas = slug === 'admin' || slug === 'gestao';
 
   let query = supabase
     .from('leads')
@@ -45,7 +51,8 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     .order('created_at', { ascending: false });
 
   if (params.origem) query = query.eq('origem', params.origem);
-  if (params.dono) query = query.eq('dono_id', params.dono);
+  if (params.dono === 'sem-dono') query = query.is('dono_id', null);
+  else if (params.dono) query = query.eq('dono_id', params.dono);
 
   const { data: leads, error } =
     await query.returns<(LeadCard & { dono: { id: string; nome: string | null } | null })[]>();
@@ -76,21 +83,48 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     .order('nome')
     .returns<{ id: string; nome: string | null }[]>();
 
-  const donosNoResultado = Array.from(
-    new Map(
-      (leads ?? []).filter((l) => l.dono?.id).map((l) => [l.dono!.id, l.dono!.nome ?? '—']),
-    ).entries(),
+  // Números das pastas: dono e etapa de todos os credores visíveis, sem o
+  // filtro de origem nem de dono (o cartão "Todos" é o total de verdade).
+  // Página por página: o Supabase corta em 1000 sem avisar.
+  const linhasPastas = await lerTudo<LinhaPasta>('pastas', (de, ate) =>
+    supabase.from('leads').select('dono_id, status').order('id').range(de, ate),
   );
 
-  const temFiltro = Boolean(params.origem || params.dono);
+  let pastas: ReturnType<typeof montarPastas> = [];
+  if (vePastas) {
+    // Quem trabalha credor (comercial/broker, gestão, jurídico) aparece mesmo
+    // sem nenhum ainda; admin só aparece se tiver credor (contas de teste
+    // ficam de fora).
+    const { data: equipe } = await supabase
+      .from('usuarios')
+      .select('id, nome, perfil:perfis(slug)')
+      .eq('ativo', true)
+      .returns<{ id: string; nome: string | null; perfil: { slug: string } | null }[]>();
+    const comCredor = new Set(linhasPastas.map((l) => l.dono_id));
+    pastas = montarPastas(
+      linhasPastas,
+      (equipe ?? []).filter((u) => u.perfil?.slug !== 'admin' || comCredor.has(u.id)),
+    );
+  }
+  const pastaSelecionada = params.dono ?? 'todos';
+  const nomePasta = pastas.find((p) => p.chave === pastaSelecionada)?.nome;
+
+  const total = leads?.length ?? 0;
+  const subtitulo = vePastas
+    ? pastaSelecionada === 'todos'
+      ? `${credores(total)} no funil · Clique numa pasta pra ver o de cada funcionário`
+      : `Pasta de ${nomePasta ?? 'funcionário'} · ${credores(total)}`
+    : `Sua pasta · ${credores(total)} · Arraste entre colunas pra mudar a etapa`;
 
   return (
     <div>
-      <SectionHero
-        title="CRM"
-        subtitle={`${leads?.length ?? 0} lead${(leads?.length ?? 0) === 1 ? '' : 's'} no pipeline · Arraste entre colunas pra mudar status`}
-        color="blue"
-      />
+      <SectionHero title="CRM" subtitle={subtitulo} color="blue" />
+
+      {vePastas ? (
+        <PastasFuncionarios pastas={pastas} selecionada={pastaSelecionada} origem={params.origem} />
+      ) : (
+        <MinhaPasta nome={meuPerfil?.nome ?? null} contagem={contar(linhasPastas)} />
+      )}
 
       <form
         className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
@@ -111,27 +145,18 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-medium text-neutral-700">Dono</span>
-          <select
-            name="dono"
-            defaultValue={params.dono ?? ''}
-            className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-neutral-900"
-          >
-            <option value="">Todos</option>
-            {donosNoResultado.map(([id, nome]) => (
-              <option key={id} value={id}>
-                {nome}
-              </option>
-            ))}
-          </select>
-        </label>
+        {/* O dono agora se escolhe pelos cartões de pasta; o filtro de origem
+            mantém a pasta aberta. */}
+        {params.dono && <input type="hidden" name="dono" value={params.dono} />}
         <div className="flex gap-2">
           <button type="submit" className={cn(buttonVariants({ variant: 'default' }))}>
             Filtrar
           </button>
-          {temFiltro && (
-            <Link href="/crm" className={cn(buttonVariants({ variant: 'outline' }))}>
+          {params.origem && (
+            <Link
+              href={params.dono ? `/crm?dono=${params.dono}` : '/crm'}
+              className={cn(buttonVariants({ variant: 'outline' }))}
+            >
               Limpar
             </Link>
           )}

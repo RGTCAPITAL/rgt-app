@@ -64,7 +64,7 @@ export async function agendarRetornoLead(
     .maybeSingle<{ id: string; nome: string; dono_id: string | null }>();
 
   if (!lead) {
-    return { ok: false, error: 'Lead não encontrado ou fora do seu acesso.' };
+    return { ok: false, error: 'Credor não encontrado ou fora do seu acesso.' };
   }
 
   // O retorno é de quem trabalha o lead. Sem dono, fica com quem agendou —

@@ -226,7 +226,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
   return (
     <div>
       <SectionHero
-        title="Importar leads em massa"
+        title="Importar credores em massa"
         subtitle="Excel ou CSV. O importador reconhece os nomes de coluna mais comuns — não precisa renomear nada."
         color="blue"
       />
@@ -375,12 +375,12 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                         disabled={pending}
                       />
                       <span className="text-[11px] text-neutral-500">
-                        Pra você achar depois de qual planilha veio cada lead
+                        Pra você achar depois de qual planilha veio cada credor
                       </span>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="dono">Quem vai trabalhar esses leads</Label>
+                      <Label htmlFor="dono">Quem vai trabalhar esses credores</Label>
                       <select
                         id="dono"
                         value={donoId}

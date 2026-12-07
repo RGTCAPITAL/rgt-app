@@ -70,7 +70,7 @@ async function acharOuCriarConversa(sb: SupabaseClient, m: MensagemRecebida): Pr
       await notificar(sb, criada, {
         titulo: `Novo contato pelo WhatsApp: ${m.nomePerfil ?? `+${m.telefone}`}`,
         descricao:
-          'Escreveu direto no número da RGT. O robô está atendendo; o lead está no CRM sem dono.',
+          'Escreveu direto no número da RGT. O robô está atendendo; o credor está no CRM sem dono.',
         urgente: false,
       });
     }

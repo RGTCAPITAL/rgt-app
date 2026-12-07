@@ -91,7 +91,11 @@ const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof 
     color: 'bg-purple-100 text-purple-700',
     icon: UserPlus,
   },
-  lead_criado: { label: 'Virou lead', color: 'bg-emerald-100 text-emerald-700', icon: CheckCircle },
+  lead_criado: {
+    label: 'Foi pro CRM',
+    color: 'bg-emerald-100 text-emerald-700',
+    icon: CheckCircle,
+  },
   descartado: { label: 'Descartado', color: 'bg-red-100 text-red-700', icon: XCircle },
 };
 
@@ -360,7 +364,7 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
               {/* A fila já tira quem virou lead ou foi descartado; escolher um
                   desses status nela só devolveria a tabela vazia. */}
               <option value="lead_criado" disabled={naFila}>
-                Virou lead
+                Foi pro CRM
               </option>
               <option value="descartado" disabled={naFila}>
                 Descartado
@@ -608,7 +612,7 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
                                   }
                                 >
                                   <UserPlus className="size-3" />
-                                  Virar lead
+                                  Mandar pro CRM
                                 </Button>
                                 <Button
                                   size="sm"

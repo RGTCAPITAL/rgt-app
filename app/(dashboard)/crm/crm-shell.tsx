@@ -45,7 +45,7 @@ export function CrmShell({
           className={cn(buttonVariants({ variant: 'default' }))}
         >
           <Plus className="size-4" />
-          Novo lead
+          Novo credor
         </button>
       </div>
 

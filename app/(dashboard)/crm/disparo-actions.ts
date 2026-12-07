@@ -47,7 +47,7 @@ export async function dadosParaDisparo(
     .select('nome, telefone, numero_processo')
     .eq('id', leadId)
     .maybeSingle<{ nome: string; telefone: string | null; numero_processo: string | null }>();
-  if (!lead) return { ok: false, error: 'Lead não encontrado.' };
+  if (!lead) return { ok: false, error: 'Credor não encontrado.' };
 
   const { data: prosp } = await supabase
     .from('prospeccao_precatorios')
@@ -96,9 +96,9 @@ export async function dispararModelo(
     .select('id, status, numero_processo')
     .eq('id', leadId)
     .maybeSingle<{ id: string; status: string; numero_processo: string | null }>();
-  if (!lead) return { ok: false, error: 'Lead não encontrado.' };
+  if (!lead) return { ok: false, error: 'Credor não encontrado.' };
   if (!lead.numero_processo) {
-    return { ok: false, error: 'O lead precisa do número do processo: ele vai na mensagem.' };
+    return { ok: false, error: 'O credor precisa do número do processo: ele vai na mensagem.' };
   }
 
   const telefone = telefoneParaEnvio(parsed.data.telefone);

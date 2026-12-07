@@ -141,7 +141,7 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
     <Dialog open={aberto} onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{editando ? 'Editar lead' : 'Novo lead'}</DialogTitle>
+          <DialogTitle>{editando ? 'Editar credor' : 'Novo credor'}</DialogTitle>
         </DialogHeader>
 
         {editando?.consentimento_em && (
@@ -274,7 +274,7 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
           </Button>
           <Button onClick={salvar} disabled={pending || !nome.trim() || !origem}>
             {pending && <Spinner />}
-            {pending ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar lead'}
+            {pending ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar credor'}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -336,10 +336,10 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
               <AlertDialogHeader>
                 <AlertDialogTitle>Converter em operação?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Você será levado ao formulário de nova operação com nome e CPF do lead
+                  Você será levado ao formulário de nova operação com nome e CPF do credor
                   <strong className="text-neutral-900"> {lead.nome} </strong>
-                  pré-preenchidos. Se salvar, o lead vira <strong>ganho</strong> e fica vinculado à
-                  operação.
+                  pré-preenchidos. Se salvar, o credor vira <strong>ganho</strong> e fica vinculado
+                  à operação.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

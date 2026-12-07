@@ -262,7 +262,7 @@ describe('acompanhamento do DJEN com a regra "processo andou"', () => {
 
     expect(r).toMatchObject({ linhaDeBase: 1, tarefas: 1, avisos: 0 });
     expect(rpcs(log)[0]).toMatchObject({
-      p_titulo: 'Reavaliar lead perdido: o Diário cita ofício requisitório',
+      p_titulo: 'Reavaliar credor perdido: o Diário cita ofício requisitório',
       p_chave_ciclo: 'reavaliar_perdido:lead-9:2026-10-21T01:00:00.000Z:2026-11-05',
     });
     expect(log.some((l) => l.tabela === 'notificacoes')).toBe(false);

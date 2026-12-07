@@ -84,7 +84,7 @@ export function DialogCriarLead({
         return;
       }
       setCriado(true);
-      toast.success('Lead criado no CRM');
+      toast.success('Credor criado no CRM');
     });
   }
 
@@ -94,10 +94,10 @@ export function DialogCriarLead({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="size-4" />
-            Criar lead com este processo
+            Criar credor com este processo
           </DialogTitle>
           <DialogDescription>
-            O lead entra no CRM na coluna Novo. Confira o nome e acrescente o telefone — o diário
+            O credor entra no CRM na coluna Novo. Confira o nome e acrescente o telefone — o diário
             oficial não traz.
           </DialogDescription>
         </DialogHeader>
@@ -195,7 +195,7 @@ export function DialogCriarLead({
               </Button>
               <Button onClick={salvar} disabled={pending || nome.trim().length < 2}>
                 {pending ? <Spinner /> : <UserPlus className="size-3.5" />}
-                Criar lead
+                Criar credor
               </Button>
             </DialogFooter>
           </div>

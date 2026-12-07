@@ -255,7 +255,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
       {!embutido && (
         <SectionHero
           title="Importar planilha no banco de processos"
-          subtitle="Suba a lista oficial de precatórios do TRT/TJ. Vira fila pré-lead pro time comercial."
+          subtitle="Suba a lista oficial de precatórios do TRT/TJ. Vira fila pro time comercial."
           color="blue"
         />
       )}
@@ -451,8 +451,8 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
               <ul className="space-y-1 text-xs text-neutral-600">
                 <li>• Cada linha vira status &quot;importado&quot;</li>
                 <li>• Rodar Judit em batch → status &quot;enriquecido&quot; com nome do credor</li>
-                <li>• Broker pega da fila, busca contato, vira lead</li>
-                <li>• Lead vira operação pelo fluxo normal do CRM</li>
+                <li>• Broker pega da fila, busca contato, vira credor no CRM</li>
+                <li>• O credor vira operação pelo fluxo normal do CRM</li>
               </ul>
             </CardContent>
           </Card>

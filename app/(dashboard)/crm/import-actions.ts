@@ -158,7 +158,7 @@ export async function conferirPlanilha(rows: LinhaImport[]): Promise<Result<Conf
     return {
       ok: false,
       error:
-        'O CRM passou de 5.000 leads e a conferência de duplicata precisa ser ajustada. Me avise antes de importar.',
+        'O CRM passou de 5.000 credores e a conferência de duplicata precisa ser ajustada. Me avise antes de importar.',
     };
   }
 
@@ -453,7 +453,8 @@ export async function importarPlanilha(
   if (criados === 0) {
     return {
       ok: false,
-      error: 'O banco recusou todos os registros. Nenhum lead foi criado — nada ficou pela metade.',
+      error:
+        'O banco recusou todos os registros. Nenhum credor foi criado — nada ficou pela metade.',
     };
   }
 

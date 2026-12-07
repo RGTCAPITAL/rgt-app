@@ -68,7 +68,7 @@ export default async function NovaOperacaoPage({
           <h1 className="text-3xl font-bold tracking-tight">Nova operação</h1>
           <p className="mt-1 text-sm text-neutral-600">
             {leadInicial
-              ? `Vindo do lead "${leadInicial.nome}" — dados pré-preenchidos.`
+              ? `Vindo do credor "${leadInicial.nome}" no CRM — dados pré-preenchidos.`
               : 'Cadastre um precatório, RPV ou direito creditório em 3 passos.'}
           </p>
         </div>

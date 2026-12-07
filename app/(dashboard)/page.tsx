@@ -295,7 +295,7 @@ export default async function DashboardPage() {
           color="amber"
         />
         <KpiTile
-          label="Leads em aberto"
+          label="Credores em aberto"
           value={String(totalLeadsAbertos)}
           sub="pipeline CRM"
           icon={Users}

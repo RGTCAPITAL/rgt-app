@@ -19,7 +19,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { convidarUsuario } from './actions';
 
 const PERFIS = [
-  { value: 'broker', label: 'Broker', ajuda: 'Vê só os próprios leads e operações' },
+  { value: 'broker', label: 'Broker', ajuda: 'Vê só os próprios credores e operações' },
   { value: 'juridico', label: 'Jurídico', ajuda: 'Due diligence, documentos e consulta Judit' },
   { value: 'gestao', label: 'Gestão', ajuda: 'Vê tudo, importa planilhas, gerencia pipeline' },
   { value: 'admin', label: 'Admin', ajuda: 'Controle total, incluindo usuários' },

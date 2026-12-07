@@ -108,7 +108,7 @@ export function DialogDisparo({
     : !dados.whatsappConectado
       ? 'O número da RGT ainda não está conectado ao WhatsApp.'
       : !dados.numeroProcesso
-        ? 'O lead precisa do número do processo: ele vai na mensagem.'
+        ? 'O credor precisa do número do processo: ele vai na mensagem.'
         : null;
 
   return (

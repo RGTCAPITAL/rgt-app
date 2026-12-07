@@ -53,7 +53,7 @@ export function VirarLeadDialog({ row, onClose, onSuccess }: Props) {
         toast.error(res.error);
         return;
       }
-      toast.success('Lead criado! Aparece agora no CRM.');
+      toast.success('Credor criado! Aparece agora no CRM.');
       onSuccess();
     });
   }
@@ -64,12 +64,12 @@ export function VirarLeadDialog({ row, onClose, onSuccess }: Props) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserPlus className="size-5 text-emerald-600" />
-            Virar em lead
+            Mandar pro CRM
           </DialogTitle>
           <DialogDescription>
             Processo{' '}
             <code className="rounded bg-neutral-100 px-1 text-xs">{row.numero_processo}</code> vira
-            row em <strong>leads</strong> com status &quot;Em contato&quot; e você como dono.
+            credor no <strong>CRM</strong> com status &quot;Em contato&quot; e você como dono.
           </DialogDescription>
         </DialogHeader>
 
@@ -143,7 +143,7 @@ export function VirarLeadDialog({ row, onClose, onSuccess }: Props) {
             ) : (
               <>
                 <UserPlus className="size-4" />
-                Criar lead
+                Criar credor
               </>
             )}
           </Button>

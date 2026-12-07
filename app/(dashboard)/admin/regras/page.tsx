@@ -32,7 +32,7 @@ const ORDEM: ChaveRegra[] = ['follow_up', 'lead_parado', 'processo_andou'];
 
 const ROTULO_REGRA: Record<ChaveRegra, string> = {
   follow_up: 'Follow-up',
-  lead_parado: 'Lead parado',
+  lead_parado: 'Credor parado',
   processo_andou: 'Processo andou',
 };
 
@@ -134,18 +134,18 @@ export default async function RegrasPage() {
         <div className="mb-2 font-medium text-neutral-900">Como isto é usado</div>
         <ul className="list-disc space-y-1 pl-4">
           <li>
-            As regras começam desligadas. Follow-up e Lead parado rodam de segunda a sexta, de manhã
-            (entre 9h e 10h). Processo andou roda junto com a leitura diária do Diário, todo dia; a
-            tarefa que nasce no fim de semana vence na segunda. Ligar ou mudar um número vale a
-            partir da rodada seguinte.
+            As regras começam desligadas. Follow-up e Credor parado rodam de segunda a sexta, de
+            manhã (entre 9h e 10h). Processo andou roda junto com a leitura diária do Diário, todo
+            dia; a tarefa que nasce no fim de semana vence na segunda. Ligar ou mudar um número vale
+            a partir da rodada seguinte.
           </li>
-          <li>A tarefa aparece em Tarefas, no card do lead e no sino de quem recebe.</li>
+          <li>A tarefa aparece em Tarefas, no card do credor e no sino de quem recebe.</li>
           <li>
-            Lead sem dono, ou com dono inativo, gera tarefa para a gestão. Os leads e operações de
-            exemplo ficam de fora.
+            Credor sem dono, ou com dono inativo, gera tarefa para a gestão. Os credores e operações
+            de exemplo ficam de fora.
           </li>
           <li>
-            Para os leads que já existiam quando as regras foram instaladas, a contagem de dias
+            Para os credores que já existiam quando as regras foram instaladas, a contagem de dias
             começa na instalação, e não no dia em que entraram na etapa.
           </li>
         </ul>

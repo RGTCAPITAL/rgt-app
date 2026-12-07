@@ -259,7 +259,7 @@ export function UsuariosLista({ usuarios, meuId }: { usuarios: UsuarioRow[]; meu
                 <>
                   <strong className="text-neutral-900">{alvoAtivo.nome ?? alvoAtivo.email}</strong>{' '}
                   {alvoAtivo.ativo
-                    ? 'perde o acesso ao sistema imediatamente. As operações e leads dele continuam no lugar.'
+                    ? 'perde o acesso ao sistema imediatamente. As operações e credores dele continuam no lugar.'
                     : 'volta a conseguir entrar no sistema com o perfil atual.'}
                 </>
               )}

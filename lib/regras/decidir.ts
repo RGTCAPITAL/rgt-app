@@ -18,8 +18,8 @@ import type { Publicacao } from '@/lib/djen/types';
 export type ChaveRegra = 'follow_up' | 'lead_parado' | 'processo_andou';
 
 export const NOME_REGRA: Record<ChaveRegra, string> = {
-  follow_up: 'Follow-up de lead sem resposta',
-  lead_parado: 'Lead parado na etapa',
+  follow_up: 'Follow-up de credor sem resposta',
+  lead_parado: 'Credor parado na etapa',
   processo_andou: 'Processo andou',
 };
 
@@ -368,7 +368,7 @@ function decidirFollowUp(
     'Se a pessoa respondeu por ligação ou pelo seu WhatsApp: mova o card para Qualificado, se ela tem interesse, ou agende um retorno pelo calendário do card. Qualquer um dos dois encerra os follow-ups deste lead. Se você tentou e não conseguiu falar, só conclua esta tarefa.',
     ...(ultima
       ? [
-          'Esta é a última tentativa automática: depois dela o sistema não cria mais follow-up para este lead. Se continuar sem resposta e não houver mais chance, marque como perdido.',
+          'Esta é a última tentativa automática: depois dela o sistema não cria mais follow-up para este credor. Se continuar sem resposta e não houver mais chance, marque como perdido.',
         ]
       : []),
   ].join('\n');
@@ -595,12 +595,12 @@ export function decidirTarefaDoProcesso(
       ...base,
       chaveCiclo: chaveReavaliar(alvo.id, alvo.perdidoDesde, data),
       motivo: `Perdido sem ofício; o Diário de ${fmtDataIso(data)} cita ofício requisitório`,
-      titulo: 'Reavaliar lead perdido: o Diário cita ofício requisitório',
+      titulo: 'Reavaliar credor perdido: o Diário cita ofício requisitório',
       descricao: [
         `${alvo.nome} foi marcado como perdido porque ainda não tinha ofício requisitório.`,
         `O Diário de ${fmtDataIso(data)} cita ofício requisitório no processo ${maskCNJ(alvo.cnj)}. Citar não quer dizer que foi expedido: pode ser só "expeça-se". Confira no PJe.`,
         ...links,
-        'O lead continua em Perdido. Se o ofício saiu e vale a pena, arraste o card de volta para uma etapa ativa e retome o contato. Se ainda não saiu, só conclua esta tarefa: o sistema avisa de novo quando o Diário citar o ofício outra vez. Se saiu mas não vale a pena, arraste o card para outra etapa e marque como perdido de novo, sem a opção do ofício: os avisos param.',
+        'O credor continua em Perdido. Se o ofício saiu e vale a pena, arraste o card de volta para uma etapa ativa e retome o contato. Se ainda não saiu, só conclua esta tarefa: o sistema avisa de novo quando o Diário citar o ofício outra vez. Se saiu mas não vale a pena, arraste o card para outra etapa e marque como perdido de novo, sem a opção do ofício: os avisos param.',
       ].join('\n'),
     };
   }
@@ -619,7 +619,7 @@ export function decidirTarefaDoProcesso(
     (a, p) => (p.dataDisponibilizacao > a ? p.dataDisponibilizacao : a),
     '',
   );
-  const onde = alvo.tipo === 'lead' ? 'no lead' : 'na operação';
+  const onde = alvo.tipo === 'lead' ? 'no credor' : 'na operação';
   return {
     ...base,
     chaveCiclo: chaveProcesso(alvo.tipo, alvo.id, maiorId),

@@ -111,7 +111,7 @@ export async function atualizarLead(
     .select('id')
     .maybeSingle();
   if (error) return { ok: false, error: error.message };
-  if (!data) return { ok: false, error: 'Lead não encontrado ou sem permissão.' };
+  if (!data) return { ok: false, error: 'Credor não encontrado ou sem permissão.' };
 
   // Broker não troca dono (a RLS de leads exige dono = ele antes e depois), então
   // quem chega aqui com dono novo é admin ou gestão, que podem mudar qualquer
@@ -185,7 +185,7 @@ export async function mudarStatusLead(
     .maybeSingle();
 
   if (error) return { ok: false, error: error.message };
-  if (!updated) return { ok: false, error: 'Lead não encontrado ou sem permissão.' };
+  if (!updated) return { ok: false, error: 'Credor não encontrado ou sem permissão.' };
 
   revalidatePath('/crm');
   return { ok: true };

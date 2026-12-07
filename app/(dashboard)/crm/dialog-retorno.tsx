@@ -94,7 +94,7 @@ export function DialogRetorno({
           <div className="space-y-4">
             <p className="text-sm text-neutral-600">
               Para <strong className="text-neutral-900">{lead.nome}</strong>. Vai aparecer na lista
-              de tarefas de quem trabalha esse lead.
+              de tarefas de quem trabalha esse credor.
             </p>
 
             <div className="flex flex-col gap-1.5">

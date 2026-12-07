@@ -1,0 +1,144 @@
+import Link from 'next/link';
+import { Inbox, Sparkles, Users } from 'lucide-react';
+import { credores, type ContagemPasta, type Pasta } from '@/lib/crm/pastas';
+import { cn } from '@/lib/utils';
+
+/**
+ * Visão do Renato e da gestão: "Todos" + um cartão por funcionário. Clicar
+ * mostra a pasta daquela pessoa (o mesmo filtro ?dono= que o CRM já tinha).
+ */
+export function PastasFuncionarios({
+  pastas,
+  selecionada,
+  origem,
+}: {
+  pastas: Pasta[];
+  selecionada: string;
+  origem?: string;
+}) {
+  function href(chave: string) {
+    const q = new URLSearchParams();
+    if (chave !== 'todos') q.set('dono', chave);
+    if (origem) q.set('origem', origem);
+    const s = q.toString();
+    return s ? `/crm?${s}` : '/crm';
+  }
+
+  return (
+    <nav aria-label="Pastas por funcionário" className="mb-4">
+      <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
+        <Users className="size-3.5" />
+        Pastas
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-2">
+        {pastas.map((p) => {
+          const ativa = p.chave === selecionada;
+          const especial = p.chave === 'todos' || p.chave === 'sem-dono';
+          return (
+            <Link
+              key={p.chave}
+              href={href(p.chave)}
+              aria-current={ativa ? 'page' : undefined}
+              className={cn(
+                'flex w-44 shrink-0 flex-col gap-2 rounded-xl border bg-white p-3 shadow-sm transition-all hover:shadow-md',
+                ativa
+                  ? 'border-sky-600 ring-2 ring-sky-600/20'
+                  : 'border-neutral-200 hover:border-neutral-300',
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0" title={p.nome}>
+                  <span
+                    className={cn(
+                      'block truncate text-sm font-semibold',
+                      ativa ? 'text-sky-800' : 'text-neutral-900',
+                      especial && !ativa && 'text-neutral-600',
+                    )}
+                  >
+                    {p.chave === 'sem-dono' && <Inbox className="mr-1 inline size-3.5" />}
+                    {separarCargo(p.nome).nome}
+                  </span>
+                  <span className="block truncate text-[11px] text-neutral-500">
+                    {separarCargo(p.nome).cargo ??
+                      (p.chave === 'todos'
+                        ? 'toda a equipe'
+                        : p.chave === 'sem-dono'
+                          ? 'pra distribuir'
+                          : '\u00a0')}
+                  </span>
+                </span>
+                <span className="text-lg font-bold text-neutral-900 tabular-nums">{p.ativos}</span>
+              </div>
+              <Numeros c={p} />
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+/** "Beatriz (Diretora Operacional)" → nome "Beatriz", cargo "Diretora Operacional". */
+function separarCargo(nome: string): { nome: string; cargo: string | null } {
+  const m = nome.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+  return m ? { nome: m[1], cargo: m[2] } : { nome, cargo: null };
+}
+
+function Numeros({ c }: { c: ContagemPasta }) {
+  return (
+    <div className="flex flex-wrap gap-1 text-[11px] leading-none font-medium">
+      <span
+        className={cn(
+          'rounded-full px-1.5 py-1',
+          c.novos > 0 ? 'bg-sky-100 text-sky-800' : 'bg-neutral-100 text-neutral-500',
+        )}
+      >
+        {c.novos} {c.novos === 1 ? 'novo' : 'novos'}
+      </span>
+      <span className="rounded-full bg-neutral-100 px-1.5 py-1 text-neutral-600">
+        {c.emConversa} em conversa
+      </span>
+      {c.ganhos > 0 && (
+        <span className="rounded-full bg-green-100 px-1.5 py-1 text-green-800">
+          {c.ganhos} {c.ganhos === 1 ? 'ganho' : 'ganhos'}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * O que o estagiário vê ao entrar: "hoje eu tenho 16 pessoas" (Renato).
+ * Por enquanto "novos" = etapa Novo; quando a distribuição existir, passa a
+ * ser o que a gestão mandou pra hoje.
+ */
+export function MinhaPasta({ nome, contagem }: { nome: string | null; contagem: ContagemPasta }) {
+  const primeiro = nome?.trim().split(/\s+/)[0];
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-sky-200 bg-sky-50 p-5">
+      <div className="flex items-start gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sky-600 text-white">
+          <Sparkles className="size-5" />
+        </div>
+        <div>
+          <div className="text-sm text-sky-900">{primeiro ? `Olá, ${primeiro}!` : 'Olá!'}</div>
+          {contagem.novos > 0 ? (
+            <div className="text-xl font-semibold text-sky-950">
+              Hoje você tem {credores(contagem.novos)} {contagem.novos === 1 ? 'novo' : 'novos'}
+            </div>
+          ) : (
+            <div className="text-xl font-semibold text-sky-950">Nenhum credor novo agora</div>
+          )}
+          <div className="mt-0.5 text-sm text-sky-900/80">
+            {contagem.novos > 0
+              ? 'Eles estão na coluna "Novo", logo abaixo.'
+              : contagem.emConversa > 0
+                ? `Continue os ${contagem.emConversa} que estão em conversa.`
+                : 'Quando a gestão mandar credores pra você, eles aparecem aqui.'}
+          </div>
+        </div>
+      </div>
+      <Numeros c={contagem} />
+    </div>
+  );
+}

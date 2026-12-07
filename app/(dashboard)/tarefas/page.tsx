@@ -198,7 +198,7 @@ export default async function TarefasPage({
                         {t.operacao
                           ? `${t.operacao.numero_processo} · ${t.operacao.cedente_nome}`
                           : t.lead
-                            ? `${regra ? 'Lead' : 'Retorno de lead'} · ${t.lead.nome}`
+                            ? `${regra ? 'Credor' : 'Retorno de credor'} · ${t.lead.nome}`
                             : '—'}
                       </p>
                       {/* A instrução da tarefa automática mora aqui: o título

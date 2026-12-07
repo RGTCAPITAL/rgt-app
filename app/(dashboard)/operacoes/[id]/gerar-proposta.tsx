@@ -82,7 +82,7 @@ export function GerarProposta({
             <span className="self-center text-[11px] text-neutral-500">
               {telefone
                 ? `Vai abrir a conversa com ${telefone}.`
-                : 'Sem telefone no lead: você escolhe o contato.'}
+                : 'Sem telefone no cadastro do credor: você escolhe o contato.'}
             </span>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={copiar}>

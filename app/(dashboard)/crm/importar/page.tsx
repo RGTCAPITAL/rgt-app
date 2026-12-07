@@ -20,7 +20,7 @@ export default async function ImportarLeadsPage() {
     return (
       <div className="mx-auto max-w-2xl">
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
-          Apenas admin ou gestão pode importar leads em massa.
+          Apenas admin ou gestão pode importar credores em massa.
         </div>
       </div>
     );

@@ -123,7 +123,7 @@ function LinhaProcesso({
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" onClick={() => onCriarLead({ ...p, cnjExibido: mascararCnj(p.cnj) })}>
             <UserPlus className="size-3.5" />
-            Criar lead
+            Criar credor
           </Button>
           <Button
             size="sm"

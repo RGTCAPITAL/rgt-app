@@ -249,7 +249,7 @@ export default async function ConversasPage({
                     )}
                     {verTodas && !c.lead && (
                       <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-800">
-                        Sem lead
+                        Sem credor no CRM
                       </span>
                     )}
                     {verTodas && c.lead && !c.lead.dono_id && (

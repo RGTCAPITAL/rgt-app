@@ -345,8 +345,8 @@ export function Kanban({
     // o atalho. Antes o drop era aceito, ia até o servidor e voltava com erro:
     // agora explicamos na hora e apontamos o caminho certo.
     if (novoStatus === 'ganho') {
-      toast.error('Pra marcar como Ganho, use "Virar operação" no card do lead.', {
-        description: 'O lead só vira ganho quando a operação é criada de fato.',
+      toast.error('Pra marcar como Ganho, use "Virar operação" no card do credor.', {
+        description: 'O credor só vira ganho quando a operação é criada de fato.',
       });
       return;
     }
@@ -488,7 +488,7 @@ export function Kanban({
                   <div className="mt-3 rounded-lg border border-dashed border-neutral-200 px-3 py-6 text-center">
                     <p className="text-xs text-neutral-400">
                       {col.value === 'novo'
-                        ? 'Nenhum lead novo. Crie um em "Novo lead" ou importe um CSV.'
+                        ? 'Nenhum credor novo. Crie um em "Novo credor" ou importe um CSV.'
                         : 'Arraste um card até aqui.'}
                     </p>
                   </div>

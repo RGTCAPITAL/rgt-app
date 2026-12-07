@@ -37,7 +37,7 @@ export default async function MensagensPage() {
     <div className="mx-auto max-w-3xl">
       <SectionHero
         title="Mensagens de contato"
-        subtitle="O texto que abre pronto quando alguém clica no WhatsApp de um lead. Quem envia continua sendo a pessoa, do próprio aparelho."
+        subtitle="O texto que abre pronto quando alguém clica no WhatsApp de um credor. Quem envia continua sendo a pessoa, do próprio aparelho."
         color="blue"
       />
       <ListaModelos modelos={modelos ?? []} />

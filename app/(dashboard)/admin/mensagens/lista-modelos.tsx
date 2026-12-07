@@ -79,13 +79,13 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
       <div className="rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-600">
         <div className="mb-2 font-medium text-neutral-900">Como o sistema escolhe o texto</div>
         <p>
-          Ao clicar no WhatsApp de um lead, o sistema usa o primeiro modelo ativo cujos dados aquele
-          lead tem. Um lead sem valor cadastrado recebe a versão que não cita valor — assim a
-          mensagem nunca sai com buraco.
+          Ao clicar no WhatsApp de um credor, o sistema usa o primeiro modelo ativo cujos dados
+          aquele credor tem. Um credor sem valor cadastrado recebe a versão que não cita valor —
+          assim a mensagem nunca sai com buraco.
         </p>
         <p className="mt-2">
-          Lead que já saiu de Novo recebe o texto marcado “para lead já contatado”: é a retomada que
-          o follow-up automático manda usar. Sem nenhum desses ativo, ele recebe o de primeiro
+          Credor que já saiu de Novo recebe o texto marcado “para credor já contatado”: é a retomada
+          que o follow-up automático manda usar. Sem nenhum desses ativo, ele recebe o de primeiro
           contato.
         </p>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
@@ -127,17 +127,17 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
                       <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px] text-neutral-500">
                         {m.requer_valor && (
                           <span className="rounded bg-neutral-100 px-1.5 py-0.5">
-                            só para lead com valor
+                            só para credor com valor
                           </span>
                         )}
                         {m.requer_ente && (
                           <span className="rounded bg-neutral-100 px-1.5 py-0.5">
-                            só para lead com devedor
+                            só para credor com devedor
                           </span>
                         )}
                         {m.uso === 'retomada' && (
                           <span className="rounded bg-neutral-100 px-1.5 py-0.5">
-                            para lead já contatado
+                            para credor já contatado
                           </span>
                         )}
                         {!m.ativo && (

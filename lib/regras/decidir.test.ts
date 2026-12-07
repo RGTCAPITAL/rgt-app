@@ -530,7 +530,7 @@ describe('regra (c): processo andou', () => {
     expect(t.descricao).toContain(
       'Publicação de 09/11/2026: https://comunica.pje.jus.br/consulta/501',
     );
-    expect(t.descricao).toContain('anote no lead');
+    expect(t.descricao).toContain('anote no credor');
     expect(t.motivo).toBe('Publicação nova no Diário (09/11/2026)');
     expect(t).toMatchObject({ leadId: 'lead-1', operacaoId: null, prazo: HOJE });
   });
@@ -620,7 +620,7 @@ describe('regra (c): processo andou', () => {
         resumo,
         HOJE,
       )!;
-      expect(t.titulo).toBe('Reavaliar lead perdido: o Diário cita ofício requisitório');
+      expect(t.titulo).toBe('Reavaliar credor perdido: o Diário cita ofício requisitório');
       expect(t.chaveCiclo).toBe('reavaliar_perdido:lead-1:2026-10-21T01:00:00.000Z:2026-11-05');
       expect(t.descricao).toContain('marque como perdido de novo, sem a opção do ofício');
       expect(t.descricao).toContain(
@@ -632,7 +632,7 @@ describe('regra (c): processo andou', () => {
       expect(t.descricao).not.toMatch(/ofício expedido|saiu o ofício/);
       expect(t.descricao).toContain('0001107-33.2017.5.19.0001');
       expect(t.descricao).toContain('Publicação de 05/11/2026: https://');
-      expect(t.descricao).toContain('O lead continua em Perdido');
+      expect(t.descricao).toContain('O credor continua em Perdido');
       expect(t.motivo).toBe('Perdido sem ofício; o Diário de 05/11/2026 cita ofício requisitório');
     });
 
