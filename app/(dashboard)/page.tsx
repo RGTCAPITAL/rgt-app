@@ -33,6 +33,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
 import { SectionHero } from '@/components/ui/section-hero';
+import { Barra, Secao } from '@/components/ui/secao';
 import { cn } from '@/lib/utils';
 
 type UsuarioComPerfil = {
@@ -318,7 +319,7 @@ export default async function DashboardPage() {
 
       <Secao
         titulo="Equipe hoje"
-        descricao="Credores de cada um e o que fez hoje. Clique pra abrir a pasta."
+        descricao="Credores de cada um e o que fez hoje. Clique pra ver o resumo da pessoa."
         link={{ href: '/crm', texto: 'Abrir CRM' }}
       >
         {semDono > 0 && (
@@ -347,7 +348,7 @@ export default async function DashboardPage() {
                 key={p.chave}
                 pasta={p}
                 resumoHoje={resumoHoje[p.chave]}
-                href={`/crm?dono=${p.chave}`}
+                href={`/equipe/${p.chave}`}
               />
             ))}
           </div>
@@ -496,51 +497,6 @@ function FaixaDoFluxo({
         </div>
       ))}
     </nav>
-  );
-}
-
-function Secao({
-  titulo,
-  descricao,
-  link,
-  className,
-  children,
-}: {
-  titulo: string;
-  descricao?: string;
-  link?: { href: string; texto: string };
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className={cn('mt-8', className)}>
-      <div className="mb-3 flex items-end justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-neutral-900">{titulo}</h2>
-          {descricao && <p className="text-xs text-neutral-500">{descricao}</p>}
-        </div>
-        {link && (
-          <Link
-            href={link.href}
-            className="flex shrink-0 items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
-          >
-            {link.texto}
-            <ArrowRight className="size-3.5" />
-          </Link>
-        )}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function Barra({ largura, cor }: { largura: number; cor: string }) {
-  return (
-    <div className="mt-1.5 h-1.5 rounded-full bg-neutral-100">
-      {largura > 0 && (
-        <div className={cn('h-full rounded-full', cor)} style={{ width: `${largura}%` }} />
-      )}
-    </div>
   );
 }
 

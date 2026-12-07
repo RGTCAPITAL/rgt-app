@@ -23,6 +23,7 @@ const LABELS: Record<string, string> = {
   desagio: 'Percentual',
   regras: 'Regras',
   precificacao: 'Precificação',
+  equipe: 'Equipe',
 };
 
 type Crumb = { href: string; label: string; last: boolean };
