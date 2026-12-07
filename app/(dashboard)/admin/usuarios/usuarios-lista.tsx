@@ -14,7 +14,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { atualizarPerfil, toggleAtivo } from './actions';
+import { fraseCredoresLiberados, impedimentos, type ResumoExclusao } from '@/lib/auth/conta';
+import { atualizarPerfil, excluirUsuario, resumoExclusao, toggleAtivo } from './actions';
 import { ConvidarDialog } from './convidar-dialog';
 
 export type UsuarioRow = {
@@ -65,6 +66,41 @@ export function UsuariosLista({ usuarios, meuId }: { usuarios: UsuarioRow[]; meu
     novoPerfil: string;
   } | null>(null);
   const [alvoAtivo, setAlvoAtivo] = useState<UsuarioRow | null>(null);
+  // Excluir: a janela abre e pergunta ao banco o que a conta tem antes de
+  // oferecer o botão. `resumo` null = ainda conferindo.
+  const [alvoExcluir, setAlvoExcluir] = useState<UsuarioRow | null>(null);
+  const [resumo, setResumo] = useState<ResumoExclusao | null>(null);
+  const [erroResumo, setErroResumo] = useState<string | null>(null);
+
+  function abrirExcluir(u: UsuarioRow) {
+    setAlvoExcluir(u);
+    setResumo(null);
+    setErroResumo(null);
+    startTransition(async () => {
+      const res = await resumoExclusao(u.id);
+      if (res.ok) setResumo(res.resumo);
+      else setErroResumo(res.error);
+    });
+  }
+
+  function confirmarExcluir() {
+    if (!alvoExcluir) return;
+    const u = alvoExcluir;
+    setErro(null);
+    setPendingId(u.id);
+    setAlvoExcluir(null);
+    startTransition(async () => {
+      const res = await excluirUsuario(u.id);
+      if (!res.ok) {
+        setErro(res.error);
+        toast.error(res.error);
+      } else {
+        const credores = fraseCredoresLiberados(res.credores);
+        toast.success(`${u.nome ?? u.email} foi excluído.${credores ? ` ${credores}` : ''}`);
+      }
+      setPendingId(null);
+    });
+  }
 
   function confirmarTrocaPerfil() {
     if (!trocaPerfil) return;
@@ -192,6 +228,18 @@ export function UsuariosLista({ usuarios, meuId }: { usuarios: UsuarioRow[]; meu
                         >
                           {u.ativo ? 'Desativar' : 'Ativar'}
                         </button>
+                        {/* Só depois de desativar: dois passos pra ninguém
+                            apagar uma conta sem querer. */}
+                        {!u.ativo && !eu && (
+                          <button
+                            type="button"
+                            onClick={() => abrirExcluir(u)}
+                            disabled={carregando}
+                            className="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-40"
+                          >
+                            Excluir
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -205,7 +253,7 @@ export function UsuariosLista({ usuarios, meuId }: { usuarios: UsuarioRow[]; meu
       <p className="mt-4 text-xs text-neutral-500">
         Mudanças aplicam imediatamente. O único admin ativo não pode se rebaixar nem se desativar
         (proteção contra lock-out). Não existe cadastro aberto: todo usuário entra por convite
-        daqui.
+        daqui. Conta desativada não entra mais e pode ser excluída, se nunca chegou a trabalhar.
       </p>
 
       {convidando && <ConvidarDialog onClose={() => setConvidando(false)} />}
@@ -261,7 +309,7 @@ export function UsuariosLista({ usuarios, meuId }: { usuarios: UsuarioRow[]; meu
                 <>
                   <strong className="text-neutral-900">{alvoAtivo.nome ?? alvoAtivo.email}</strong>{' '}
                   {alvoAtivo.ativo
-                    ? 'perde o acesso ao sistema imediatamente. As operações e credores dele continuam no lugar.'
+                    ? 'perde o acesso ao sistema imediatamente. As operações e credores continuam no lugar. Depois, se a conta nunca trabalhou, dá pra excluir de vez.'
                     : 'volta a conseguir entrar no sistema com o perfil atual.'}
                 </>
               )}
@@ -276,6 +324,75 @@ export function UsuariosLista({ usuarios, meuId }: { usuarios: UsuarioRow[]; meu
               {alvoAtivo?.ativo ? 'Desativar' : 'Reativar'}
             </AlertDialogAction>
           </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={alvoExcluir !== null}
+        onOpenChange={(aberto) => !aberto && setAlvoExcluir(null)}
+      >
+        <AlertDialogContent>
+          {(() => {
+            const nome = alvoExcluir?.nome ?? alvoExcluir?.email ?? '';
+            const motivos = resumo ? impedimentos(resumo) : [];
+            if (erroResumo || !resumo)
+              return (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Excluir {nome}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {erroResumo ?? 'Conferindo o que essa conta tem…'}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Fechar</AlertDialogCancel>
+                  </AlertDialogFooter>
+                </>
+              );
+            if (motivos.length)
+              return (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Não dá pra excluir {nome}</AlertDialogTitle>
+                    <AlertDialogDescription render={<div />}>
+                      <p>Essa conta já tem trabalho registrado:</p>
+                      <ul className="my-2 list-disc pl-5">
+                        {motivos.map((m) => (
+                          <li key={m}>{m}</li>
+                        ))}
+                      </ul>
+                      <p>
+                        Esses registros são a prova de quem fez o quê e não podem ficar sem autor. A
+                        conta continua desativada, sem acesso nenhum.
+                      </p>
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Fechar</AlertDialogCancel>
+                  </AlertDialogFooter>
+                </>
+              );
+            const credores = fraseCredoresLiberados(resumo.credores);
+            return (
+              <>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Excluir {nome} de vez?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Apaga o login e o cadastro. {credores ? `${credores} ` : ''}O e-mail fica livre
+                    pra um convite novo. Não tem volta.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={confirmarExcluir}
+                    className="bg-red-600 text-white hover:bg-red-700"
+                  >
+                    Excluir
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </>
+            );
+          })()}
         </AlertDialogContent>
       </AlertDialog>
     </div>

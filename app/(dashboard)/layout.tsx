@@ -22,9 +22,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const [{ data: meuPerfil }, { data: notifs }] = await Promise.all([
     supabase
       .from('usuarios')
-      .select('perfil:perfis(slug)')
+      .select('ativo, perfil:perfis(slug)')
       .eq('id', user.id)
-      .single<{ perfil: { slug: string } | null }>(),
+      .single<{ ativo: boolean; perfil: { slug: string } | null }>(),
     supabase
       .from('notificacoes')
       .select('id, tipo, titulo, descricao, link, lida_em, created_at')
@@ -33,6 +33,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .limit(10)
       .returns<Notif[]>(),
   ]);
+  // Desativada com a sessão ainda aberta (o admin desativou agora): o banco já
+  // não mostra nada (migration 063), e aqui a pessoa sai com o aviso em vez de
+  // ficar num app vazio. Só com `ativo === false` lido de fato: falha de rede
+  // não desloga ninguém.
+  if (meuPerfil?.ativo === false) redirect('/auth/conta-desativada');
+
   // O menu decide item a item pelo perfil: gestão vê Regras, Robô etc., que as
   // páginas aceitam, mas não Usuários, que é só de admin.
   const perfil = meuPerfil?.perfil?.slug ?? null;

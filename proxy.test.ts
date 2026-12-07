@@ -88,6 +88,15 @@ describe('REDIRECT_SE_LOGADO', () => {
     expect(REDIRECT_SE_LOGADO).toContain('/verifique-email');
   });
 
+  it('NAO contém /criar-senha — o admin logado que abrir um convite tem que ver o formulário', () => {
+    // A página não gasta o link ao abrir; a sessão nasce no botão.
+    expect(REDIRECT_SE_LOGADO).not.toContain('/criar-senha');
+  });
+
+  it('/criar-senha é pública — quem chega do convite ainda não tem sessão', () => {
+    expect(ehRotaPublica('/criar-senha')).toBe(true);
+  });
+
   it('/redefinir-senha segue pública — sem sessão ainda tem que abrir pra mostrar o erro', () => {
     // Público não é o mesmo que sem sessão: a página checa getUser() e mostra
     // "link inválido ou expirado" em vez do formulário.

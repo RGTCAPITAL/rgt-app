@@ -1,0 +1,59 @@
+<!--
+  Modelo do e-mail de convite. Fica no painel do Supabase, não no código:
+  Authentication → Emails → Templates → "Invite user".
+  Assunto: Seu acesso à Plataforma RGT
+
+  O link TEM que ser {{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite.
+  O {{ .ConfirmationURL }} padrão devolve a sessão depois de um "#", que o
+  servidor não enxerga, e o convite caía em "Link inválido ou expirado"
+  (07/12/2026). O redirectTo vem de convidarUsuario (admin/usuarios/actions.ts)
+  e já termina em "?next=...", por isso o "&".
+-->
+<!doctype html>
+<html lang="pt-BR">
+  <body style="margin:0;padding:0;background:#f5f5f5;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #e5e5e5;border-radius:12px;">
+            <tr>
+              <td style="padding:32px 32px 8px 32px;">
+                <img src="https://app.rgtcapital.com.br/logo-dark.png" width="160" height="44" alt="RGT Capital" style="display:block;border:0;" />
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 0 32px;font-family:Arial,Helvetica,sans-serif;color:#171717;">
+                <h1 style="margin:0 0 12px 0;font-size:20px;line-height:28px;font-weight:bold;">
+                  {{ if .Data.nome }}Olá, {{ .Data.nome }}!{{ else }}Olá!{{ end }}
+                </h1>
+                <p style="margin:0 0 24px 0;font-size:15px;line-height:22px;color:#404040;">
+                  Você recebeu acesso à Plataforma RGT Capital. Clique no botão abaixo para criar sua senha e entrar.
+                </p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0 32px;">
+                <table role="presentation" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="border-radius:8px;background:#262626;">
+                      <a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite" style="display:inline-block;padding:12px 28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;border-radius:8px;">Criar minha senha</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px 32px 32px 32px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#737373;">
+                <p style="margin:0 0 12px 0;">O link vale por 24 horas. Se você não esperava este convite, pode ignorar este e-mail.</p>
+                <p style="margin:0;">Se o botão não abrir, copie e cole este endereço no navegador:<br />
+                  <a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite" style="color:#525252;word-break:break-all;">{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:16px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#a3a3a3;">RGT Capital</p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

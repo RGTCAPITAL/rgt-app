@@ -3,7 +3,14 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 // Sem /cadastro: não há auto-registro. Usuário entra por convite de admin
 // (/admin/usuarios), que já define o perfil.
-const AUTH_ROUTES = ['/login', '/esqueci-senha', '/redefinir-senha', '/verifique-email'];
+const AUTH_ROUTES = [
+  '/login',
+  '/esqueci-senha',
+  '/redefinir-senha',
+  '/verifique-email',
+  // Quem chega do convite ainda não tem sessão: ela nasce no botão da página.
+  '/criar-senha',
+];
 
 /**
  * Rotas de auth que mandam o usuário JÁ LOGADO pro dashboard.

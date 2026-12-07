@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+import { paginaDoConvite } from '@/lib/auth/conta';
 
 /**
  * Callback route pra Supabase Auth.
@@ -30,6 +31,16 @@ export async function GET(request: NextRequest) {
   const token_hash = searchParams.get('token_hash');
   const type = searchParams.get('type') as EmailOtpType | null;
   const next = destinoSeguro(searchParams.get('next'));
+
+  // Convite: só repassa, sem validar. O link vale uma vez, e validar aqui
+  // deixava o convite queimado por um segundo clique ou por um antivírus de
+  // e-mail que abre o link antes da pessoa. Quem valida é o botão "Criar senha
+  // e entrar" (/criar-senha). O link chega assim porque o modelo "Invite user"
+  // do Supabase monta {{ .RedirectTo }}&token_hash=...&type=invite
+  // (supabase/templates/convite.html).
+  if (token_hash && type === 'invite') {
+    return NextResponse.redirect(`${origin}${paginaDoConvite(token_hash)}`);
+  }
 
   const supabase = await createClient();
 

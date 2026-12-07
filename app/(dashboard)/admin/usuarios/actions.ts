@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
+import type { ResumoExclusao } from '@/lib/auth/conta';
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -63,9 +64,12 @@ export async function convidarUsuario(
 
   // service role: convidar exige privilégio de admin da Auth API
   const admin = createServiceClient();
+  // O `?next=` fica mesmo sem uso: o modelo do e-mail emenda com `&token_hash=`
+  // (supabase/templates/convite.html), então o endereço precisa já ter um `?`.
+  // O callback reconhece type=invite e manda pra /criar-senha.
   const { error } = await admin.auth.admin.inviteUserByEmail(emailLimpo, {
     data: { nome: nomeLimpo, perfil },
-    redirectTo: `${origin}/auth/callback?next=/redefinir-senha`,
+    redirectTo: `${origin}/auth/callback?next=/criar-senha`,
   });
 
   if (error) {
@@ -168,4 +172,38 @@ export async function toggleAtivo(userId: string, novoAtivo: boolean): Promise<R
 
   revalidatePath('/admin/usuarios');
   return { ok: true };
+}
+
+/** O que a conta tem, pra janela de "Excluir" mostrar antes (migration 063). */
+export async function resumoExclusao(
+  userId: string,
+): Promise<{ ok: true; resumo: ResumoExclusao } | { ok: false; error: string }> {
+  const { supabase, user, isAdmin } = await requireAdmin();
+  if (!user) return { ok: false, error: 'Sessão expirada.' };
+  if (!isAdmin) return { ok: false, error: 'Só admin pode excluir conta.' };
+
+  const { data, error } = await supabase.rpc('resumo_exclusao_usuario', { p_usuario: userId });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, resumo: data as ResumoExclusao };
+}
+
+/**
+ * Exclui a conta de vez: login e cadastro. Quem decide é o banco
+ * (excluir_usuario): só admin, só conta já desativada, nunca a própria, e
+ * recusa conta com registro de trabalho. Credores da pasta voltam pra
+ * "Sem dono". As mensagens de recusa já vêm em português de lá.
+ */
+export async function excluirUsuario(
+  userId: string,
+): Promise<{ ok: true; credores: number } | { ok: false; error: string }> {
+  const { supabase, user, isAdmin } = await requireAdmin();
+  if (!user) return { ok: false, error: 'Sessão expirada.' };
+  if (!isAdmin) return { ok: false, error: 'Só admin pode excluir conta.' };
+
+  const { data, error } = await supabase.rpc('excluir_usuario', { p_usuario: userId });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/admin/usuarios');
+  revalidatePath('/crm');
+  return { ok: true, credores: Number(data ?? 0) };
 }
