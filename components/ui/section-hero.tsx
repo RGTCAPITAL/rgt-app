@@ -1,146 +1,115 @@
+import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CARTAO_VIVO, ICONE, TEXTO, TOPO, type Tom } from './tons';
 
 /**
- * Section Hero banner — cabeçalho grande colorido no topo da página.
- * Inspiração: cabeçalhos coloridos da plataforma Lajedo (verde/azul vivos).
+ * Faixa colorida no topo da página, uma cor por área (como na Lajedo):
+ * Dashboard azul, Operações verde, CRM índigo, Banco céu, Tarefas violeta,
+ * administração ardósia. As cores moram em `tons.ts`.
  */
 export function SectionHero({
   title,
   subtitle,
-  color = 'emerald',
+  tom,
   action,
 }: {
   title: string;
   subtitle?: string;
-  color?: 'emerald' | 'blue' | 'amber' | 'violet' | 'neutral';
+  tom: Tom;
   action?: React.ReactNode;
 }) {
-  const bgClasses: Record<string, string> = {
-    emerald: 'bg-gradient-to-br from-emerald-600 to-emerald-700',
-    blue: 'bg-gradient-to-br from-blue-600 to-blue-700',
-    amber: 'bg-gradient-to-br from-amber-500 to-amber-600',
-    violet: 'bg-gradient-to-br from-violet-600 to-violet-700',
-    neutral: 'bg-gradient-to-br from-neutral-800 to-neutral-900',
-  };
-
   return (
     <div
       className={cn(
-        'mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl px-6 py-6 text-white shadow-lg',
-        bgClasses[color],
+        'mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-6 py-6 text-white sm:px-8 sm:py-7',
+        TOPO[tom],
       )}
     >
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-white/85">{subtitle}</p>}
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-white/85 sm:text-base">{subtitle}</p>}
       </div>
       {action && <div>{action}</div>}
     </div>
   );
 }
 
+/** Botão branco dentro da faixa do topo, com o texto na cor da área. */
+export function classeBotaoTopo(tom: Tom): string {
+  return cn(
+    'inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold shadow-sm transition hover:bg-white/90 active:scale-[0.97]',
+    TEXTO[tom],
+  );
+}
+
 /**
- * KPI card com ícone circular colorido (padrão Lajedo).
- * Cada KPI ganha uma cor semântica no ícone E no valor.
+ * Número de resumo: rótulo, valor e uma linha embaixo, com o ícone num
+ * quadradinho colorido à direita (padrão da Lajedo). O valor sai como veio:
+ * nada de arredondar ("R$ 4.175.615,85", não "R$ 4,2 mi").
  */
 export function KpiTile({
   label,
   value,
   sub,
+  subAlerta,
   icon: Icon,
-  color = 'neutral',
+  tom = 'ardosia',
   href,
 }: {
   label: string;
   value: string;
   sub?: string;
-  icon: LucideIcon;
-  color?: 'emerald' | 'blue' | 'amber' | 'violet' | 'rose' | 'neutral';
+  /** Linha de baixo em âmbar: tem coisa esperando alguém. */
+  subAlerta?: boolean;
+  icon: LucideIcon | React.ComponentType<{ className?: string }>;
+  tom?: Tom;
   href?: string;
 }) {
-  const iconClasses: Record<string, string> = {
-    emerald: 'bg-emerald-50 text-emerald-600',
-    blue: 'bg-blue-50 text-blue-600',
-    // Amarelo é reservado para aviso de atenção (globals.css); quadro decorativo fica neutro.
-    amber: 'bg-neutral-100 text-neutral-600',
-    violet: 'bg-violet-50 text-violet-600',
-    rose: 'bg-rose-50 text-rose-600',
-    neutral: 'bg-neutral-100 text-neutral-600',
-  };
-  const valueClasses: Record<string, string> = {
-    emerald: 'text-emerald-700',
-    blue: 'text-blue-700',
-    amber: 'text-neutral-700',
-    violet: 'text-violet-700',
-    rose: 'text-rose-700',
-    neutral: 'text-neutral-900',
-  };
-
   const inner = (
-    <div className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
-      <div className="flex items-center justify-between gap-3">
-        <div className="text-sm font-medium text-neutral-600">{label}</div>
+    <div
+      className={cn(
+        'flex h-full items-start justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm',
+        href && CARTAO_VIVO,
+      )}
+    >
+      <div className="min-w-0">
+        <div className="text-sm text-neutral-600">{label}</div>
+        {/* Em reais com centavos ("R$ 4.175.615,85") o valor é longo: a fonte
+            desce um tamanho em vez de quebrar a linha. */}
         <div
           className={cn(
-            'flex size-9 shrink-0 items-center justify-center rounded-full',
-            iconClasses[color],
+            'mt-1 font-bold whitespace-nowrap text-neutral-900 tabular-nums',
+            value.length > 14 ? 'text-xl sm:text-2xl' : 'text-3xl',
           )}
         >
-          <Icon className="size-4" />
+          {value}
         </div>
-      </div>
-      {/* O valor tem a largura toda do cartão: em reais com centavos
-          ("R$ 4.175.615,85") ele não cabia ao lado do ícone. */}
-      <div
-        className={cn(
-          'mt-1 font-bold whitespace-nowrap tabular-nums',
-          value.length > 14 ? 'text-2xl' : 'text-3xl',
-          valueClasses[color],
+        {sub && (
+          <div
+            className={cn(
+              'mt-1 text-xs tabular-nums',
+              subAlerta ? 'font-medium text-amber-700' : 'text-neutral-500',
+            )}
+          >
+            {sub}
+          </div>
         )}
-      >
-        {value}
       </div>
-      {sub && <div className="mt-1 text-xs text-neutral-500">{sub}</div>}
+      <div
+        className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', ICONE[tom])}
+      >
+        <Icon className="size-5" />
+      </div>
     </div>
   );
 
   if (href) {
     return (
-      <a href={href} className="block">
+      <Link href={href} className="block h-full">
         {inner}
-      </a>
+      </Link>
     );
   }
   return inner;
-}
-
-/**
- * Funil horizontal — barra colorida full-width mostrando um estágio,
- * com número grande em branco. Padrão do Lajedo.
- */
-export function FunilBarra({
-  label,
-  count,
-  color = 'emerald',
-}: {
-  label: string;
-  count: number;
-  color?: 'emerald' | 'amber' | 'blue' | 'violet' | 'rose';
-}) {
-  const bg: Record<string, string> = {
-    emerald: 'bg-emerald-600',
-    amber: 'bg-amber-500',
-    blue: 'bg-blue-600',
-    violet: 'bg-violet-600',
-    rose: 'bg-rose-600',
-  };
-  return (
-    <div className={cn('flex items-center justify-between rounded-lg px-5 py-4 text-white', bg[color])}>
-      <div>
-        <div className="text-xs font-medium tracking-wide uppercase opacity-90">{label}</div>
-        <div className="mt-1 text-2xl font-bold">{count}</div>
-      </div>
-    </div>
-  );
 }

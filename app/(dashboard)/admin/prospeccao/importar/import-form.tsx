@@ -256,7 +256,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
         <SectionHero
           title="Importar planilha no banco de processos"
           subtitle="Suba a lista oficial de precatórios do TRT/TJ. Vira fila pro time comercial."
-          color="blue"
+          tom="ceu"
         />
       )}
 

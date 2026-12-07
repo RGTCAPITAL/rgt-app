@@ -227,8 +227,8 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
     <div>
       <SectionHero
         title="Importar credores em massa"
-        subtitle="Excel ou CSV. O importador reconhece os nomes de coluna mais comuns — não precisa renomear nada."
-        color="blue"
+        subtitle="Excel ou CSV, sem precisar renomear as colunas."
+        tom="indigo"
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">

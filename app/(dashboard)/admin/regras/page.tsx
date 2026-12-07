@@ -128,7 +128,7 @@ export default async function RegrasPage() {
       <SectionHero
         title="Regras automáticas"
         subtitle="Cada regra cria uma tarefa para uma pessoa da equipe. Nenhuma manda mensagem pro cliente."
-        color="neutral"
+        tom="ardosia"
       />
 
       <div className="mb-6 rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-600">

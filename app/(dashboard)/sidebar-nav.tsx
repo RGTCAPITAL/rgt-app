@@ -79,7 +79,7 @@ export function SidebarNav({ perfil }: { perfil: string | null }) {
       {podeCriar && (
         <Link
           href="/operacoes/nova"
-          className="mb-3 flex items-center justify-center gap-2 rounded-md bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-700"
+          className="mb-3 flex items-center justify-center gap-2 rounded-lg bg-sky-600 px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.97]"
         >
           <Plus className="size-4" />
           Nova operação
@@ -106,10 +106,11 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     <Link
       href={item.href}
       className={cn(
-        'relative flex items-center gap-2 rounded-md px-3 py-2.5 text-sm transition-colors',
+        'relative flex items-center gap-2 rounded-lg border-r-2 px-3 py-2.5 text-sm transition-colors duration-200 active:scale-[0.98]',
+        // Item ativo em azul, com a barrinha na lateral (como na Lajedo).
         active
-          ? 'bg-emerald-50 font-semibold text-emerald-700'
-          : 'text-neutral-700 hover:bg-neutral-100',
+          ? 'border-[#1d4ed8] bg-[#eff6ff] font-semibold text-[#1d4ed8]'
+          : 'border-transparent text-neutral-700 hover:bg-neutral-100',
       )}
     >
       <Icon className="size-4" />

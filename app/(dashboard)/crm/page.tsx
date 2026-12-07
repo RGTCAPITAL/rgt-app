@@ -105,7 +105,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
 
   return (
     <div>
-      <SectionHero title="CRM" subtitle={subtitulo} color="blue" />
+      <SectionHero title="CRM" subtitle={subtitulo} tom="indigo" />
 
       {vePastas ? (
         <PastasFuncionarios

@@ -109,9 +109,9 @@ export default async function TarefasPage({
   return (
     <div>
       <SectionHero
-        title="Central de Tarefas"
-        subtitle="Ações estruturadas de todas as operações que você vê. Clique numa tarefa pra abrir a operação e gerenciar."
-        color="amber"
+        title="Central de tarefas"
+        subtitle="O que cada operação está esperando de alguém."
+        tom="violeta"
       />
 
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -120,7 +120,7 @@ export default async function TarefasPage({
           value={String(abertas.length)}
           sub="pendentes + em andamento"
           icon={CheckSquare}
-          color="blue"
+          tom="azul"
           href="/tarefas"
         />
         <KpiTile
@@ -128,7 +128,7 @@ export default async function TarefasPage({
           value={String(emAndamento.length)}
           sub="sendo trabalhadas"
           icon={Clock}
-          color="amber"
+          tom="ambar"
           href="/tarefas?status=em_andamento"
         />
         <KpiTile
@@ -136,14 +136,14 @@ export default async function TarefasPage({
           value={String(atrasadas.length)}
           sub="prazo passou"
           icon={AlertTriangle}
-          color="rose"
+          tom="vermelho"
         />
         <KpiTile
           label="Concluídas"
           value={String(concluidas.length)}
           sub="últimas concluídas"
           icon={CheckCircle}
-          color="emerald"
+          tom="verde"
           href="/tarefas?status=concluida"
         />
       </div>

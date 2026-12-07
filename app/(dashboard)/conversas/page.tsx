@@ -165,7 +165,7 @@ export default async function ConversasPage({
               ? `${esperando} conversa${esperando === 1 ? '' : 's'} esperando você`
               : 'Nenhuma conversa esperando você'
           }
-          color="emerald"
+          tom="indigo"
         />
 
         {demo ? (

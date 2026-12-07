@@ -28,7 +28,7 @@ import {
   type Pendencia,
 } from '@/lib/equipe/resumo';
 import { Card } from '@/components/ui/card';
-import { SectionHero } from '@/components/ui/section-hero';
+import { KpiTile, SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 import { Secao } from '@/components/ui/secao';
 import { cn } from '@/lib/utils';
 
@@ -247,13 +247,10 @@ export default async function ResumoFuncionarioPage({
       <SectionHero
         title={nome}
         subtitle={subtitulo}
-        color="emerald"
+        tom="azul"
         action={
           mostraCredores ? (
-            <Link
-              href={`/crm?dono=${id}`}
-              className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition-colors hover:bg-white"
-            >
+            <Link href={`/crm?dono=${id}`} className={classeBotaoTopo('azul')}>
               Abrir pasta no CRM
               <ArrowRight className="size-4" />
             </Link>
@@ -272,35 +269,39 @@ export default async function ResumoFuncionarioPage({
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {mostraCredores && (
             <>
-              <Numero
-                titulo="Credores na pasta"
-                valor={num(numeros.credores)}
+              <KpiTile
+                label="Credores na pasta"
+                value={num(numeros.credores)}
                 sub={`${fmtBRL(numeros.valorProcessos)} em processos`}
                 icon={Users}
                 href={`/crm?dono=${id}`}
+                tom="indigo"
               />
-              <Numero
-                titulo="Em conversa"
-                valor={num(numeros.emConversa)}
+              <KpiTile
+                label="Em conversa"
+                value={num(numeros.emConversa)}
                 sub={`${fmtBRL(numeros.valorPropostas)} em propostas`}
                 icon={MessageSquare}
+                tom="indigo"
               />
             </>
           )}
           {mostraOps && (
-            <Numero
-              titulo="Operações abertas"
-              valor={num(numeros.opsAbertas)}
+            <KpiTile
+              label="Operações abertas"
+              value={num(numeros.opsAbertas)}
               sub={fmtBRL(numeros.valorOps)}
               icon={Briefcase}
+              tom="verde"
             />
           )}
           {mostraCredores && (
-            <Numero
-              titulo="Ganhos / perdidos"
-              valor={`${num(numeros.ganhos)} / ${num(numeros.perdidos)}`}
+            <KpiTile
+              label="Ganhos / perdidos"
+              value={`${num(numeros.ganhos)} / ${num(numeros.perdidos)}`}
               sub="credores, desde o início"
               icon={CheckCircle2}
+              tom="azul"
             />
           )}
         </div>
@@ -464,43 +465,6 @@ export default async function ResumoFuncionarioPage({
 }
 
 // ───────── UI ─────────
-
-function Numero({
-  titulo,
-  valor,
-  sub,
-  icon: Icon,
-  href,
-}: {
-  titulo: string;
-  valor: string;
-  sub: string;
-  icon: React.ComponentType<{ className?: string }>;
-  href?: string;
-}) {
-  const corpo = (
-    <>
-      <div className="flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-neutral-500 uppercase">
-        {titulo}
-        <Icon className="size-4 shrink-0 text-neutral-400" />
-      </div>
-      <div className="text-2xl font-semibold text-neutral-900 tabular-nums">{valor}</div>
-      <div className="text-xs text-neutral-500 tabular-nums">{sub}</div>
-    </>
-  );
-  const classe =
-    'flex h-full flex-col gap-1 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm';
-  return href ? (
-    <Link
-      href={href}
-      className={cn(classe, 'transition-all hover:border-neutral-300 hover:shadow-md')}
-    >
-      {corpo}
-    </Link>
-  ) : (
-    <div className={classe}>{corpo}</div>
-  );
-}
 
 const COR_NIVEL: Record<Pendencia['nivel'], string> = {
   atrasado: 'bg-red-500',

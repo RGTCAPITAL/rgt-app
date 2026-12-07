@@ -66,8 +66,8 @@ export default async function IndicesPage() {
     <div>
       <SectionHero
         title="Índices econômicos"
-        subtitle="Séries oficiais do BCB e do IBGE usadas na correção monetária. Persistimos o valor e a data da coleta — uma proposta feita hoje tem que poder ser reproduzida daqui a um ano."
-        color="violet"
+        subtitle="Séries do BCB e do IBGE usadas na correção dos valores."
+        tom="ardosia"
       />
 
       {/* hojeIso vem do servidor de propósito: `new Date()` num componente

@@ -30,9 +30,9 @@ import {
 import { TIPOS_ATIVO } from './operacoes/nova/schemas';
 import { CartaoPasta } from './crm/pastas';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { buttonVariants } from '@/components/ui/button';
-import { SectionHero } from '@/components/ui/section-hero';
+import { Card, CardContent } from '@/components/ui/card';
+import { KpiTile, SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
+import type { Tom } from '@/components/ui/tons';
 import { Barra, Secao } from '@/components/ui/secao';
 import { cn } from '@/lib/utils';
 
@@ -132,18 +132,20 @@ export default async function DashboardPage() {
     return (
       <div>
         <Header primeiroNome={primeiroNome} perfilLabel={usuario?.perfis?.nome ?? 'Jurídico'} />
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Kpi
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <KpiTile
             label="Em DD Jurídica"
-            valor={String(totalDD ?? 0)}
+            value={String(totalDD ?? 0)}
             sub="aguardando seu parecer"
             icon={Briefcase}
+            tom="violeta"
           />
-          <Kpi
+          <KpiTile
             label="Valor total em análise"
-            valor={fmtBRL((ddJuridica ?? []).reduce((a, o) => a + Number(o.valor_total || 0), 0))}
+            value={fmtBRL((ddJuridica ?? []).reduce((a, o) => a + Number(o.valor_total || 0), 0))}
             sub={`${ddJuridica?.length ?? 0} operações listadas abaixo`}
             icon={CircleDollarSign}
+            tom="verde"
           />
         </div>
         <SectionOps
@@ -180,24 +182,27 @@ export default async function DashboardPage() {
           perfilLabel={perfil === 'comercial' ? 'Comercial' : 'Broker'}
           cta
         />
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Kpi
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <KpiTile
             label="Em andamento"
-            valor={String(emAndamento.length)}
+            value={String(emAndamento.length)}
             sub="operações suas ativas"
             icon={Briefcase}
+            tom="azul"
           />
-          <Kpi
+          <KpiTile
             label="Pipeline"
-            valor={fmtBRL(valorTotalPipeline)}
+            value={fmtBRL(valorTotalPipeline)}
             sub="valor total em andamento"
             icon={TrendingUp}
+            tom="verde"
           />
-          <Kpi
+          <KpiTile
             label="Finalizadas (recentes)"
-            valor={String(finalizadas)}
+            value={String(finalizadas)}
             sub="nas últimas 10"
             icon={CircleDollarSign}
+            tom="violeta"
           />
         </div>
         <SectionOps
@@ -271,12 +276,9 @@ export default async function DashboardPage() {
       <SectionHero
         title={primeiroNome ? `Olá, ${primeiroNome}` : 'Bem-vindo'}
         subtitle="O que está rolando hoje, do Banco de processos ao pagamento."
-        color="emerald"
+        tom="azul"
         action={
-          <Link
-            href="/operacoes/nova"
-            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition-colors hover:bg-white"
-          >
+          <Link href="/operacoes/nova" className={classeBotaoTopo('azul')}>
             <Plus className="size-4" />
             Nova operação
           </Link>
@@ -291,6 +293,7 @@ export default async function DashboardPage() {
             sub: `${num(bancoSemana.count ?? 0)} novos na semana`,
             href: '/admin/prospeccao',
             icon: Database,
+            tom: 'ceu',
           },
           {
             titulo: 'Credores',
@@ -299,6 +302,7 @@ export default async function DashboardPage() {
             alerta: semDono > 0,
             href: '/crm',
             icon: Users,
+            tom: 'indigo',
           },
           {
             titulo: 'Operações abertas',
@@ -306,6 +310,7 @@ export default async function DashboardPage() {
             sub: fmtBRL(aberto.valor),
             href: '/operacoes',
             icon: Briefcase,
+            tom: 'verde',
           },
           {
             titulo: 'Prontas pra pagar',
@@ -313,6 +318,7 @@ export default async function DashboardPage() {
             sub: fmtBRL(pagar.valor),
             href: '/operacoes?etapa=pagamento',
             icon: Wallet,
+            tom: 'verde',
           },
         ]}
       />
@@ -459,6 +465,7 @@ function FaixaDoFluxo({
     sub: string;
     href: string;
     icon: LucideIcon;
+    tom: Tom;
     /** Sub em âmbar: tem coisa esperando alguém. */
     alerta?: boolean;
   }[];
@@ -470,24 +477,15 @@ function FaixaDoFluxo({
     >
       {blocos.map((b, i) => (
         <div key={b.titulo} className="relative">
-          <Link
+          <KpiTile
+            label={b.titulo}
+            value={b.valor}
+            sub={b.sub}
+            subAlerta={b.alerta}
+            icon={b.icon}
+            tom={b.tom}
             href={b.href}
-            className="flex h-full flex-col gap-1 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm transition-all hover:border-neutral-300 hover:shadow-md"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-neutral-500 uppercase">
-              {b.titulo}
-              <b.icon className="size-4 text-neutral-400" />
-            </div>
-            <div className="text-3xl font-semibold text-neutral-900 tabular-nums">{b.valor}</div>
-            <div
-              className={cn(
-                'text-sm tabular-nums',
-                b.alerta ? 'font-medium text-amber-700' : 'text-neutral-500',
-              )}
-            >
-              {b.sub}
-            </div>
-          </Link>
+          />
           {i < blocos.length - 1 && (
             <ChevronRight
               aria-hidden
@@ -510,60 +508,19 @@ function Header({
   cta?: boolean;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <h1 className="text-4xl font-semibold tracking-tight text-neutral-900">
-          {primeiroNome ? `Olá, ${primeiroNome}` : 'Bem-vindo'}
-        </h1>
-        <p className="mt-1 text-sm text-neutral-600">
-          Painel <strong>{perfilLabel}</strong>. Panorama do que precisa da sua atenção agora.
-        </p>
-      </div>
-      {cta && (
-        <Link href="/operacoes/nova" className={cn(buttonVariants({ size: 'lg' }))}>
-          <Plus className="size-4" />
-          Nova operação
-        </Link>
-      )}
-    </div>
-  );
-}
-
-function Kpi({
-  label,
-  valor,
-  sub,
-  icon: Icon,
-  linkPara,
-}: {
-  label: string;
-  valor: string;
-  sub?: string;
-  icon: LucideIcon;
-  linkPara?: string;
-}) {
-  const inner = (
-    <Card size="sm" className="transition-shadow hover:shadow-md">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-            {label}
-          </CardTitle>
-          <Icon className="size-4 text-neutral-400" />
-        </div>
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-semibold text-neutral-900">{valor}</div>
-        {sub && <div className="mt-0.5 text-xs text-neutral-500">{sub}</div>}
-      </CardContent>
-    </Card>
-  );
-  return linkPara ? (
-    <Link href={linkPara} className="block">
-      {inner}
-    </Link>
-  ) : (
-    inner
+    <SectionHero
+      title={primeiroNome ? `Olá, ${primeiroNome}` : 'Bem-vindo'}
+      subtitle={`Painel ${perfilLabel}`}
+      tom="azul"
+      action={
+        cta ? (
+          <Link href="/operacoes/nova" className={classeBotaoTopo('azul')}>
+            <Plus className="size-4" />
+            Nova operação
+          </Link>
+        ) : undefined
+      }
+    />
   );
 }
 

@@ -25,7 +25,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { buttonVariants } from '@/components/ui/button';
-import { SectionHero, KpiTile } from '@/components/ui/section-hero';
+import { SectionHero, KpiTile, classeBotaoTopo } from '@/components/ui/section-hero';
+import { TEXTO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 import { veSoOSeu } from '@/lib/auth/perfis';
 
@@ -214,13 +215,10 @@ export default async function OperacoesPage({
     <div>
       <SectionHero
         title="Operações"
-        subtitle="Acompanhe suas operações de precatórios em um fluxo unificado."
-        color="emerald"
+        subtitle="Todas as operações, do cadastro ao pagamento."
+        tom="verde"
         action={
-          <Link
-            href="/operacoes/nova"
-            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-sm font-semibold text-emerald-700 shadow-sm transition-colors hover:bg-white"
-          >
+          <Link href="/operacoes/nova" className={classeBotaoTopo('verde')}>
             <Plus className="size-4" />
             Nova operação
           </Link>
@@ -229,38 +227,38 @@ export default async function OperacoesPage({
 
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-5">
         <KpiTile
-          label="Total de Operações"
+          label="Total de operações"
           value={String(totalCount ?? 0)}
           icon={Briefcase}
-          color="blue"
+          tom="azul"
         />
-        <KpiTile label="Pendentes" value={String(pendentesCount ?? 0)} icon={Clock} color="amber" />
+        <KpiTile label="Pendentes" value={String(pendentesCount ?? 0)} icon={Clock} tom="ambar" />
         <KpiTile
-          label="Em Andamento"
+          label="Em andamento"
           value={String(emAndamentoCount ?? 0)}
           icon={TrendingUp}
-          color="violet"
+          tom="violeta"
         />
         <KpiTile
           label="Concluídas"
           value={String(concluidasCount ?? 0)}
           icon={CheckCircle}
-          color="emerald"
+          tom="verde"
         />
         <KpiTile
           label="Recusadas"
           value={String(canceladasCount ?? 0)}
           icon={XCircle}
-          color="rose"
+          tom="vermelho"
         />
       </div>
 
       <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-sm font-semibold text-neutral-900">Resumo Financeiro</h2>
+        <h2 className="mb-4 text-sm font-semibold text-neutral-900">Resumo financeiro</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <div className="text-xs font-medium text-neutral-600">Volume Total em Pipeline</div>
-            <div className="mt-2 text-3xl font-bold text-emerald-700">
+            <div className="text-xs font-medium text-neutral-600">Volume total em pipeline</div>
+            <div className={`mt-2 text-3xl font-bold tabular-nums ${TEXTO.verde}`}>
               {fmtBRLShort(volumePipeline)}
             </div>
             <div className="mt-1 text-xs text-neutral-500">
@@ -269,16 +267,20 @@ export default async function OperacoesPage({
             </div>
           </div>
           <div>
-            <div className="text-xs font-medium text-neutral-600">Volume Aceito</div>
-            <div className="mt-2 text-3xl font-bold text-blue-700">{fmtBRLShort(volumeAceito)}</div>
+            <div className="text-xs font-medium text-neutral-600">Volume aceito</div>
+            <div className={`mt-2 text-3xl font-bold tabular-nums ${TEXTO.azul}`}>
+              {fmtBRLShort(volumeAceito)}
+            </div>
             <div className="mt-1 text-xs text-neutral-500">
               {(aceitasData ?? []).length} propostas aceitas
             </div>
           </div>
           <div>
-            <div className="text-xs font-medium text-neutral-600">Taxa de Sucesso</div>
+            <div className="text-xs font-medium text-neutral-600">Taxa de sucesso</div>
             <div className="mt-2 flex items-baseline gap-1">
-              <span className="text-3xl font-bold text-violet-700">{taxaSucesso.toFixed(1)}%</span>
+              <span className={`text-3xl font-bold tabular-nums ${TEXTO.violeta}`}>
+                {taxaSucesso.toFixed(1)}%
+              </span>
               <span className="text-sm text-neutral-500">conclusão</span>
             </div>
             <div className="mt-1 text-xs text-neutral-500">

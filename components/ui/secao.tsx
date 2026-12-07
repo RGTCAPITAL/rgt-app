@@ -20,7 +20,7 @@ export function Secao({
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn('mt-8', className)}>
+    <section className={cn('revelar mt-8', className)}>
       <div className="mb-3 flex items-end justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-neutral-900">{titulo}</h2>

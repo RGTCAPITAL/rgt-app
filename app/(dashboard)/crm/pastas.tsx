@@ -8,6 +8,7 @@ import {
   type Pasta,
   type ResumoDia,
 } from '@/lib/crm/pastas';
+import { CARTAO_VIVO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 
 /**
@@ -79,10 +80,9 @@ export function CartaoPasta({
       href={href}
       aria-current={ativa ? 'page' : undefined}
       className={cn(
-        'flex flex-col gap-2 rounded-xl border bg-white p-3 shadow-sm transition-all hover:shadow-md',
-        ativa
-          ? 'border-sky-600 ring-2 ring-sky-600/20'
-          : 'border-neutral-200 hover:border-neutral-300',
+        'flex flex-col gap-2 rounded-xl border bg-white p-3 shadow-sm',
+        CARTAO_VIVO,
+        ativa ? 'border-sky-600 ring-2 ring-sky-600/20 hover:border-sky-600' : 'border-neutral-200',
         className,
       )}
     >

@@ -183,8 +183,8 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
     <div className="mx-auto max-w-4xl">
       <SectionHero
         title="Buscar processo por nome"
-        subtitle="Varre o diário do CNJ e mostra primeiro os processos cujo devedor é ente público — os únicos que podem virar precatório."
-        color="blue"
+        subtitle="Busca no Diário do CNJ, com os devedores públicos primeiro."
+        tom="ceu"
       />
 
       <Card className="mt-6">

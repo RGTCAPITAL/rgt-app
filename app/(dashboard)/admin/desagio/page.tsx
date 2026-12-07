@@ -62,8 +62,8 @@ export default async function DesagioPage() {
     <div className="mx-auto max-w-4xl">
       <SectionHero
         title="Percentual de aquisição"
-        subtitle="Quanto a RGT paga por ano de LOA. O sistema não calcula isso — quem define é a gestão, e cada mudança fica registrada com a data em que passou a valer."
-        color="amber"
+        subtitle="Quanto a RGT paga por ano de LOA. Quem define é a gestão."
+        tom="ardosia"
       />
       {/* hojeIso vem do servidor e no fuso de São Paulo: no cliente o fuso do
           navegador discordaria, e em UTC o dia vira às 21h — bem quando a

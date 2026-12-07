@@ -71,7 +71,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       {/* min-w-0: sem ele, item de flex não encolhe abaixo do conteúdo, e uma
           tabela larga (prospecção, operações) esticava a página inteira para
           além da tela em vez de rolar dentro do próprio overflow-x-auto. */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col bg-[#f9fafb]">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2 sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-1">
             <MenuMovel perfil={perfil} email={user.email ?? ''} />
@@ -80,7 +80,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <NotifSino notifs={notifs ?? []} />
           <AvisosAoVivo userId={user.id} />
         </header>
-        <main className="p-4 sm:p-6 lg:p-10 xl:p-12">{children}</main>
+        {/* `pagina`: cada página entra com uma animação curta (globals.css). */}
+        <main className="pagina p-4 sm:p-6 lg:p-10 xl:p-12">{children}</main>
       </div>
     </div>
   );

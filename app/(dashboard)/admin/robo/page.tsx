@@ -14,8 +14,8 @@ export default async function RoboPage() {
     <div>
       <SectionHero
         title="Simulador do robô"
-        subtitle="Você faz o papel do cliente. O robô responde de verdade, mas nada é gravado e nada vai pro WhatsApp."
-        color="violet"
+        subtitle="Você faz o papel do cliente. Nada é gravado nem vai pro WhatsApp."
+        tom="ardosia"
       />
       <PainelConexao />
       {iaConfigurada() ? (
