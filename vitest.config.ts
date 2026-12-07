@@ -17,5 +17,7 @@ export default defineConfig(({ mode }) => ({
     // Testes de integração falam com o banco: o default de 5s não dá.
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // Cria as contas dos testes de RLS antes da suíte e apaga depois.
+    globalSetup: ['./lib/__tests__/helpers/contas-teste.setup.ts'],
   },
 }));

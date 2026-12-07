@@ -26,6 +26,45 @@ import {
  * escreve limpa o que criou no afterAll.
  */
 
+/**
+ * Linha mínima que satisfaz TODAS as outras constraints de `operacoes`.
+ * Sem isso o insert falha por outro motivo e o teste passaria por acidente —
+ * foi o que aconteceu na primeira versão: o caso da duplicata continuava
+ * verde mesmo com o índice único dropado.
+ */
+function operacaoValida(numero_processo: string, sufixo: string, donoId: string) {
+  return {
+    numero_processo,
+    cedente_nome: `${MARCA_TESTE} ${sufixo}`,
+    cedente_cpf: '52998224725',
+    tipo: 'precatorio' as const,
+    natureza: 'alimentar' as const,
+    especie: 'credito_total' as const,
+    tribunal: 'TJAL - Tribunal de Justiça de Alagoas',
+    esfera: 'estadual' as const,
+    valor_total: 1000,
+    valor_principal: 600,
+    valor_juros: 300,
+    valor_selic: 100,
+    data_base: '2026-01-01',
+    dono_id: donoId,
+    etapa_atual: 'precificacao' as const,
+  };
+}
+
+/**
+ * O banco não guarda mais operação de exemplo (limpeza de 07/12/2026): quem
+ * precisa de uma cria a sua, com a MARCA_TESTE, e o afterAll apaga. O ano 2099
+ * no CNJ é pra nunca bater com processo de verdade.
+ */
+async function criarOperacaoDeTeste(numero_processo: string, sufixo: string): Promise<void> {
+  const adminId = await idDoUsuario('admin');
+  const { error } = await clienteServico()
+    .from('operacoes')
+    .insert(operacaoValida(numero_processo, sufixo, adminId));
+  if (error) throw new Error(`Não consegui criar a operação de teste: ${error.message}`);
+}
+
 if (!podeRodarIntegracao) console.warn(motivoSkip());
 
 describe.skipIf(!podeRodarIntegracao)('RLS e triggers', () => {
@@ -151,6 +190,9 @@ describe.skipIf(!podeRodarIntegracao)('RLS e triggers', () => {
 
   describe('totais_pipeline()', () => {
     it('some por perfil: broker não enxerga o total do workspace', async () => {
+      // Uma operação do admin que o broker não pode ver: sem ela os dois
+      // totais dão zero e o teste não prova nada.
+      await criarOperacaoDeTeste('9999999-99.2099.9.99.0001', 'totais');
       const admin = await clienteComo('admin');
       const broker = await clienteComo('broker');
 
@@ -175,32 +217,6 @@ describe.skipIf(!podeRodarIntegracao)('RLS e triggers', () => {
   // ─── Integridade do CNJ (migration 025) ───────────────────────────────────
 
   describe('operacoes · CNJ', () => {
-    /**
-     * Linha mínima que satisfaz TODAS as outras constraints de `operacoes`.
-     * Sem isso o insert falha por outro motivo e o teste passaria por acidente —
-     * foi o que aconteceu na primeira versão: o caso da duplicata continuava
-     * verde mesmo com o índice único dropado.
-     */
-    function operacaoValida(numero_processo: string, sufixo: string, donoId: string) {
-      return {
-        numero_processo,
-        cedente_nome: `${MARCA_TESTE} ${sufixo}`,
-        cedente_cpf: '52998224725',
-        tipo: 'precatorio' as const,
-        natureza: 'alimentar' as const,
-        especie: 'credito_total' as const,
-        tribunal: 'TJAL - Tribunal de Justiça de Alagoas',
-        esfera: 'estadual' as const,
-        valor_total: 1000,
-        valor_principal: 600,
-        valor_juros: 300,
-        valor_selic: 100,
-        data_base: '2026-01-01',
-        dono_id: donoId,
-        etapa_atual: 'precificacao' as const,
-      };
-    }
-
     it('recusa CNJ que não tem 20 dígitos', async () => {
       const admin = await clienteComo('admin');
       const adminId = await idDoUsuario('admin');
@@ -217,13 +233,10 @@ describe.skipIf(!podeRodarIntegracao)('RLS e triggers', () => {
     it('recusa o mesmo processo em máscara diferente', async () => {
       const admin = await clienteComo('admin');
       const adminId = await idDoUsuario('admin');
-      const { data: existente } = await clienteServico()
-        .from('operacoes')
-        .select('numero_processo')
-        .limit(1)
-        .single<{ numero_processo: string }>();
+      const original = '9999999-99.2099.9.99.0002';
+      await criarOperacaoDeTeste(original, 'original');
 
-      const mesmoCnjOutraMascara = existente!.numero_processo.replace(/\D/g, '');
+      const mesmoCnjOutraMascara = original.replace(/\D/g, '');
 
       const { error } = await admin
         .from('operacoes')

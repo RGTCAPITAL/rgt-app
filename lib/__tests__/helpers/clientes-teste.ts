@@ -18,11 +18,15 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 /** Tudo que os testes criarem carrega esta marca, pra limpeza e auditoria. */
 export const MARCA_TESTE = '__rls_test__';
 
+/**
+ * Contas dos testes. Não ficam no banco: `contas-teste.setup.ts` cria antes
+ * da suíte e apaga depois.
+ */
 export const PERFIS_TESTE = {
   admin: 'admin.teste@rgtcapital.local',
-  gestao: 'beatriz.teste@rgtcapital.local',
-  juridico: 'robson.teste@rgtcapital.local',
-  broker: 'paulosergio.teste@rgtcapital.local',
+  gestao: 'gestao.teste@rgtcapital.local',
+  juridico: 'juridico.teste@rgtcapital.local',
+  broker: 'broker.teste@rgtcapital.local',
 } as const;
 
 export type PerfilTeste = keyof typeof PERFIS_TESTE;
