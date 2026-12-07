@@ -60,6 +60,8 @@ export type LeadCard = {
   numero_processo: string | null;
   /** Quando autorizou o contato no formulário do site (050). */
   consentimento_em: string | null;
+  /** Dia pra que a gestão distribuiu (Banco de processos → Distribuir, 060). */
+  distribuido_para: string | null;
   retornos: RetornoCard[];
   dono: { nome: string | null } | null;
 };
@@ -564,6 +566,28 @@ export function Kanban({
                             {lead.email}
                           </div>
                         )}
+                        {/* Credor que veio do Banco de processos chega só com o
+                            nome: o selo diz que falta achar telefone (pedido do
+                            Mateo em 07/12/2026: pode distribuir sem contato). */}
+                        {(!lead.telefone && !lead.email) ||
+                        (lead.distribuido_para && lead.distribuido_para > hojeEmSaoPaulo()) ? (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {!lead.telefone && !lead.email && (
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-amber-200">
+                                Sem contato ainda
+                              </span>
+                            )}
+                            {lead.distribuido_para && lead.distribuido_para > hojeEmSaoPaulo() && (
+                              <span
+                                suppressHydrationWarning
+                                className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600"
+                              >
+                                Pra {lead.distribuido_para.slice(8, 10)}/
+                                {lead.distribuido_para.slice(5, 7)}
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
                         {/*
                         Valor no card. Kanban sem dinheiro é lista de nomes:
                         o usuário não consegue priorizar sem abrir cada um.

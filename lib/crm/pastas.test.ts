@@ -15,7 +15,19 @@ describe('contar', () => {
         L('a', 'ganho'),
         L('a', 'perdido'),
       ]),
-    ).toEqual({ novos: 2, emConversa: 3, ganhos: 1, ativos: 6 });
+    ).toEqual({ novos: 2, agendados: 0, emConversa: 3, ganhos: 1, ativos: 6 });
+  });
+
+  it('credor distribuído pra um dia que não chegou fica em agendados', () => {
+    const linhas: LinhaPasta[] = [
+      { dono_id: 'a', status: 'novo', distribuido_para: '2026-12-08' },
+      { dono_id: 'a', status: 'novo', distribuido_para: '2026-12-07' },
+      { dono_id: 'a', status: 'novo', distribuido_para: '2026-12-01' },
+      { dono_id: 'a', status: 'novo', distribuido_para: null },
+    ];
+    expect(contar(linhas, '2026-12-07')).toMatchObject({ novos: 3, agendados: 1, ativos: 4 });
+    // Sem a data de hoje, todo Novo conta como novo.
+    expect(contar(linhas)).toMatchObject({ novos: 4, agendados: 0 });
   });
 });
 

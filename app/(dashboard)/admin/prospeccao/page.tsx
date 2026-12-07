@@ -7,7 +7,9 @@ import { createClient } from '@/lib/supabase/server';
 // desde set/2024, o item vira `not_found` — o broker sabe que precisa buscar
 // por outro caminho.
 import { cn } from '@/lib/utils';
-import { hojeEmSaoPaulo } from '@/lib/datas';
+import { hojeEmSaoPaulo, proximoDiaUtil, somarDias } from '@/lib/datas';
+import { resolverOrdem } from '@/lib/prospeccao/nota';
+import { lerTudo } from '@/lib/regras/executar';
 import { FAIXAS_VALOR } from '@/lib/prospeccao/em-que-pe';
 import { resolverVisao, STATUS_NA_FILA } from '@/lib/prospeccao/fila';
 import { ProspeccaoTable } from './client-table';
@@ -29,6 +31,7 @@ type SearchParams = {
   tribunal?: string;
   faixa?: string;
   devedor?: string;
+  ordem?: string;
 };
 
 export default async function ProspeccaoPage({
@@ -64,16 +67,20 @@ export default async function ProspeccaoPage({
   // "todos". O parâmetro na URL sempre vale — ver resolverVisao.
   const visao = resolverVisao(sp.visao, role);
 
-  // Query com filtros
+  // Query com filtros. `nota` é a função nota_processo do banco (migration
+  // 060), que o Supabase trata como uma coluna a mais: dá pra pedir e ordenar.
+  const ordem = resolverOrdem(sp.ordem);
   let query = supabase
     .from('prospeccao_precatorios')
     .select(
-      'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao',
-    )
-    .order('valor_face', { ascending: false, nullsFirst: false })
-    // Os do Diário chegam sem valor: entre eles, os que chegaram por último primeiro.
-    .order('created_at', { ascending: false })
-    .limit(PAGE_SIZE);
+      'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao, tipo_requisicao, esfera, nota:nota_processo',
+    );
+  // "Melhores primeiro" (padrão): nota, e no empate o maior valor.
+  if (ordem === 'melhores') query = query.order('nota_processo', { ascending: false });
+  if (ordem !== 'recentes')
+    query = query.order('valor_face', { ascending: false, nullsFirst: false });
+  // Os do Diário chegam sem valor: entre eles, os que chegaram por último primeiro.
+  query = query.order('created_at', { ascending: false }).limit(PAGE_SIZE);
 
   if (visao === 'fila') query = query.in('status', STATUS_NA_FILA);
   if (sp.lote) query = query.eq('fonte_lote', sp.lote);
@@ -103,6 +110,59 @@ export default async function ProspeccaoPage({
   }
 
   const { data: rows } = await query;
+
+  // Distribuir (só admin e gestão): quem pode receber credores e quantos
+  // novos cada um já tem por dia, pra a janela avisar quem passa da meta.
+  const hoje = hojeEmSaoPaulo();
+  const proximo = proximoDiaUtil(somarDias(hoje, 1));
+  const dias = {
+    hoje,
+    proximo,
+    proximoRotulo: proximo === somarDias(hoje, 1) ? 'Amanhã' : 'Segunda',
+  };
+  const podeDistribuir = role === 'admin' || role === 'gestao';
+  const { data: usuarios } = podeDistribuir
+    ? await supabase
+        .from('usuarios')
+        .select('id, nome, ativo, perfil:perfis(slug)')
+        .order('nome')
+        .returns<
+          { id: string; nome: string | null; ativo: boolean; perfil: { slug: string } | null }[]
+        >()
+    : { data: null };
+  const nomes = Object.fromEntries((usuarios ?? []).map((u) => [u.id, u.nome ?? 'Sem nome']));
+  let equipe: { id: string; nome: string; novosPorDia: Record<string, number> }[] = [];
+  if (podeDistribuir) {
+    const novos = await lerTudo<{ dono_id: string | null; distribuido_para: string | null }>(
+      'novos por dono',
+      (de, ate) =>
+        supabase
+          .from('leads')
+          .select('dono_id, distribuido_para')
+          .eq('status', 'novo')
+          .order('id')
+          .range(de, ate),
+    );
+    const porDono = new Map<string, Record<string, number>>();
+    for (const l of novos) {
+      if (!l.dono_id) continue;
+      // Credor sem dia (criado antes da distribuição) ou de dia que já passou
+      // continua na etapa Novo: conta como de hoje.
+      const dia = l.distribuido_para && l.distribuido_para > hoje ? l.distribuido_para : hoje;
+      const m = porDono.get(l.dono_id) ?? {};
+      m[dia] = (m[dia] ?? 0) + 1;
+      porDono.set(l.dono_id, m);
+    }
+    // Recebe credor quem trabalha credor: gestão e comercial (broker). Diretoria
+    // e admin ficam de fora (contas de teste), e o jurídico não enxerga o CRM.
+    equipe = (usuarios ?? [])
+      .filter((u) => u.ativo && !['admin', 'juridico'].includes(u.perfil?.slug ?? ''))
+      .map((u) => ({
+        id: u.id,
+        nome: u.nome ?? 'Sem nome',
+        novosPorDia: porDono.get(u.id) ?? {},
+      }));
+  }
 
   // Números do banco (pedido do Mateo em 03/12/2026: o banco agora é pra
   // guardar processo e separar quem dá pra procurar, não um funil de importação).
@@ -268,6 +328,11 @@ export default async function ProspeccaoPage({
 
       <ProspeccaoTable
         rows={rows ?? []}
+        ordem={ordem}
+        anoAtual={Number(hoje.slice(0, 4))}
+        equipe={equipe}
+        nomes={nomes}
+        dias={dias}
         tribunais={tribunais}
         devedores={devedores}
         filtros={{

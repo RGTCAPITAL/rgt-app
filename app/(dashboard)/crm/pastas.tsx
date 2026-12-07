@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Inbox, Sparkles, Users } from 'lucide-react';
-import { credores, type ContagemPasta, type Pasta } from '@/lib/crm/pastas';
+import { credores, separarCargo, type ContagemPasta, type Pasta } from '@/lib/crm/pastas';
 import { cn } from '@/lib/utils';
 
 /**
@@ -78,12 +78,6 @@ export function PastasFuncionarios({
   );
 }
 
-/** "Beatriz (Diretora Operacional)" → nome "Beatriz", cargo "Diretora Operacional". */
-function separarCargo(nome: string): { nome: string; cargo: string | null } {
-  const m = nome.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-  return m ? { nome: m[1], cargo: m[2] } : { nome, cargo: null };
-}
-
 function Numeros({ c }: { c: ContagemPasta }) {
   return (
     <div className="flex flex-wrap gap-1 text-[11px] leading-none font-medium">
@@ -98,6 +92,14 @@ function Numeros({ c }: { c: ContagemPasta }) {
       <span className="rounded-full bg-neutral-100 px-1.5 py-1 text-neutral-600">
         {c.emConversa} em conversa
       </span>
+      {c.agendados > 0 && (
+        <span
+          className="rounded-full bg-amber-50 px-1.5 py-1 text-amber-800"
+          title="Distribuídos pra um dia que ainda não chegou"
+        >
+          {c.agendados} {c.agendados === 1 ? 'agendado' : 'agendados'}
+        </span>
+      )}
       {c.ganhos > 0 && (
         <span className="rounded-full bg-green-100 px-1.5 py-1 text-green-800">
           {c.ganhos} {c.ganhos === 1 ? 'ganho' : 'ganhos'}
@@ -135,6 +137,8 @@ export function MinhaPasta({ nome, contagem }: { nome: string | null; contagem: 
               : contagem.emConversa > 0
                 ? `Continue os ${contagem.emConversa} que estão em conversa.`
                 : 'Quando a gestão mandar credores pra você, eles aparecem aqui.'}
+            {contagem.agendados > 0 &&
+              ` Já tem mais ${contagem.agendados} ${contagem.agendados === 1 ? 'agendado' : 'agendados'} pros próximos dias.`}
           </div>
         </div>
       </div>

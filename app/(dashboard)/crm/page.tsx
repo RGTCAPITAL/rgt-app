@@ -9,6 +9,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { SectionHero } from '@/components/ui/section-hero';
 import { cn } from '@/lib/utils';
 import { lerTudo } from '@/lib/regras/executar';
+import { hojeEmSaoPaulo } from '@/lib/datas';
 import { contar, credores, montarPastas, type LinhaPasta } from '@/lib/crm/pastas';
 import { MinhaPasta, PastasFuncionarios } from './pastas';
 
@@ -39,7 +40,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     .select(
       `id, nome, telefone, email, cpf_cnpj, origem, status, created_at, motivo_perda,
        operacao_id, dono_id, notas, is_exemplo, valor_processo, valor_proposta_indicativa, ente_devedor,
-       numero_processo, consentimento_em,
+       numero_processo, consentimento_em, distribuido_para,
        dono:usuarios!leads_dono_id_fkey(id, nome),
        retornos:tarefas(id, titulo, prazo, criado_por_id)`,
     )
@@ -87,8 +88,10 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
   // filtro de origem nem de dono (o cartão "Todos" é o total de verdade).
   // Página por página: o Supabase corta em 1000 sem avisar.
   const linhasPastas = await lerTudo<LinhaPasta>('pastas', (de, ate) =>
-    supabase.from('leads').select('dono_id, status').order('id').range(de, ate),
+    supabase.from('leads').select('dono_id, status, distribuido_para').order('id').range(de, ate),
   );
+  // Credor distribuído pra amanhã não entra no "Hoje você tem N".
+  const hoje = hojeEmSaoPaulo();
 
   let pastas: ReturnType<typeof montarPastas> = [];
   if (vePastas) {
@@ -104,6 +107,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     pastas = montarPastas(
       linhasPastas,
       (equipe ?? []).filter((u) => u.perfil?.slug !== 'admin' || comCredor.has(u.id)),
+      hoje,
     );
   }
   const pastaSelecionada = params.dono ?? 'todos';
@@ -123,7 +127,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
       {vePastas ? (
         <PastasFuncionarios pastas={pastas} selecionada={pastaSelecionada} origem={params.origem} />
       ) : (
-        <MinhaPasta nome={meuPerfil?.nome ?? null} contagem={contar(linhasPastas)} />
+        <MinhaPasta nome={meuPerfil?.nome ?? null} contagem={contar(linhasPastas, hoje)} />
       )}
 
       <form

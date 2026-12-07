@@ -12,6 +12,8 @@ import {
   Clock,
   AlertTriangle,
   Filter,
+  Send,
+  ListChecks,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,7 +39,11 @@ import {
   type GrupoFila,
   type VisaoProspeccao,
 } from '@/lib/prospeccao/fila';
+import { faixaNota, notaProcesso, ORDENS, type Ordem } from '@/lib/prospeccao/nota';
+import { META_DIARIA } from '@/lib/prospeccao/distribuir';
+import { cn } from '@/lib/utils';
 import { enriquecerLoteDjen } from './djen-batch-action';
+import { DistribuirDialog, type DiasDistribuir, type PessoaEquipe } from './distribuir-dialog';
 import { VirarLeadDialog } from './virar-lead-dialog';
 import { DescartarDialog } from './descartar-dialog';
 import { ObservacaoCelula } from './observacao-celula';
@@ -62,10 +68,21 @@ type Row = {
   qtd_rps: number;
   created_at: string;
   observacao: string | null;
+  tipo_requisicao: string | null;
+  esfera: string | null;
+  /** Nota 0-100 calculada no banco (nota_processo, migration 060). */
+  nota: number | null;
 };
 
 type Props = {
   rows: Row[];
+  ordem: Ordem;
+  anoAtual: number;
+  /** Quem pode receber credores (só vem pra admin e gestão). */
+  equipe: PessoaEquipe[];
+  /** id → nome, pra mostrar "Foi pro CRM · Fulana". */
+  nomes: Record<string, string>;
+  dias: DiasDistribuir;
   tribunais: string[];
   devedores: string[];
   filtros: {
@@ -93,7 +110,7 @@ const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof 
   },
   lead_criado: {
     label: 'Foi pro CRM',
-    color: 'bg-emerald-100 text-emerald-700',
+    color: 'bg-green-100 text-green-700',
     icon: CheckCircle,
   },
   descartado: { label: 'Descartado', color: 'bg-red-100 text-red-700', icon: XCircle },
@@ -132,13 +149,26 @@ function fmtBRL(v: number | null): string {
   });
 }
 
-export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, juditOn }: Props) {
+export function ProspeccaoTable({
+  rows,
+  ordem,
+  anoAtual,
+  equipe,
+  nomes,
+  dias,
+  tribunais,
+  devedores,
+  filtros,
+  role,
+  juditOn,
+}: Props) {
   const router = useRouter();
   const sp = useSearchParams();
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [pending, startTransition] = useTransition();
   const [dialogLead, setDialogLead] = useState<Row | null>(null);
   const [dialogDescarte, setDialogDescarte] = useState<Row | null>(null);
+  const [distribuindo, setDistribuindo] = useState(false);
 
   const canImport = role === 'admin' || role === 'gestao';
   const canWrite = ['admin', 'gestao', 'broker'].includes(role);
@@ -147,6 +177,9 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
   // alimentar esse lote, e some junto — broker com checkbox e uma barra que
   // só tem "Limpar" era convite a achar que algo estava quebrado.
   const canEnriquecer = ['admin', 'gestao', 'juridico'].includes(role);
+  // Distribuir pra equipe é da gestão (pedido do Renato em 03/12/2026).
+  const podeDistribuir = role === 'admin' || role === 'gestao';
+  const canSelecionar = canEnriquecer || podeDistribuir;
 
   const naFila = filtros.visao === 'fila';
   const temFiltro = Boolean(
@@ -167,7 +200,7 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
 
   // Colunas fixas: processo, credor, advogado, valor, devedor, em que pé está,
   // situação. A linha-título do bloco precisa cobrir a tabela inteira.
-  const totalColunas = 8 + (canEnriquecer ? 1 : 0) + (canWrite ? 1 : 0);
+  const totalColunas = 9 + (canSelecionar ? 1 : 0) + (canWrite ? 1 : 0);
 
   const pendentesSelecionados = useMemo(
     () =>
@@ -182,13 +215,39 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
     setSelecionados(next);
   }
 
+  // Só o que ainda está no banco pode ser escolhido: o que foi pro CRM ou foi
+  // descartado já tem destino.
+  const escolhiveis = useMemo(
+    () => linhas.filter((r) => r.status !== 'lead_criado' && r.status !== 'descartado'),
+    [linhas],
+  );
+
   function toggleTodos() {
-    if (selecionados.size === rows.length) {
+    if (escolhiveis.length > 0 && escolhiveis.every((r) => selecionados.has(r.id))) {
       setSelecionados(new Set());
     } else {
-      setSelecionados(new Set(rows.map((r) => r.id)));
+      setSelecionados(new Set(escolhiveis.map((r) => r.id)));
     }
   }
+
+  // "Marcar os 16 primeiros": a meta do dia de uma pessoa, na ordem da tela
+  // (em "Melhores primeiro", os 16 melhores). Pula sem nome do credor e com
+  // alerta grave: esses não dão pra distribuir.
+  const primeiros = useMemo(
+    () =>
+      escolhiveis
+        .filter((r) => r.cedente_nome_provavel?.trim() && !temAlertaGrave(r.red_flags))
+        .slice(0, META_DIARIA)
+        .map((r) => r.id),
+    [escolhiveis],
+  );
+
+  // Pra distribuir: os selecionados na ordem da tela, só os com nome.
+  const paraDistribuir = useMemo(
+    () => linhas.filter((r) => selecionados.has(r.id) && r.cedente_nome_provavel?.trim()),
+    [linhas, selecionados],
+  );
+  const semNomeSelecionados = selecionados.size - paraDistribuir.length;
 
   function selecionarPendentes() {
     setSelecionados(new Set(rows.filter((r) => r.judit_status === 'pendente').map((r) => r.id)));
@@ -226,6 +285,24 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
       {/* Barra de filtros */}
       <Card className="mb-4 p-4">
         <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-neutral-600">Ordem</label>
+            <select
+              value={ordem}
+              // "melhores" é o padrão: some da URL pra o link ficar limpo.
+              onChange={(e) =>
+                updateFiltro('ordem', e.target.value === 'melhores' ? '' : e.target.value)
+              }
+              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm font-medium outline-none focus:border-neutral-900"
+            >
+              {ORDENS.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-neutral-600">Nº Processo</label>
             <div className="relative">
@@ -372,46 +449,70 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
             </select>
           </div>
 
-          <div className="ml-auto flex items-center gap-2 text-sm text-neutral-600">
-            <Filter className="size-4" />
-            {rows.length} resultado{rows.length === 1 ? '' : 's'}
+          <div className="ml-auto flex items-center gap-3 text-sm text-neutral-600">
+            <span className="flex items-center gap-2">
+              <Filter className="size-4" />
+              {rows.length} resultado{rows.length === 1 ? '' : 's'}
+            </span>
+            {podeDistribuir && primeiros.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9"
+                onClick={() => setSelecionados(new Set(primeiros))}
+                title="Os primeiros da lista com nome do credor e sem alerta grave"
+              >
+                <ListChecks className="size-3.5" />
+                Marcar os {primeiros.length} primeiros
+              </Button>
+            )}
           </div>
         </div>
       </Card>
 
-      {/* Toolbar de ação em lote */}
-      {canEnriquecer && selecionados.size > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm">
-          <span className="text-blue-900">
-            <strong>{selecionados.size}</strong> selecionado{selecionados.size === 1 ? '' : 's'}
-            {pendentesSelecionados.length > 0 && (
-              <span className="ml-1 text-blue-700">
-                ({pendentesSelecionados.length} pendente
-                {pendentesSelecionados.length === 1 ? '' : 's'})
-              </span>
+      {/* Barra fixa no rodapé enquanto houver seleção: com 200 linhas, a barra
+          no topo sumia da tela assim que a gestão rolava pra marcar mais. */}
+      {canSelecionar && selecionados.size > 0 && (
+        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm shadow-xl">
+            <span className="text-neutral-900">
+              <strong>{selecionados.size}</strong> selecionado{selecionados.size === 1 ? '' : 's'}
+              {podeDistribuir && semNomeSelecionados > 0 && (
+                <span className="ml-1 text-amber-700">({semNomeSelecionados} sem nome)</span>
+              )}
+            </span>
+            {podeDistribuir && (
+              <Button
+                size="sm"
+                onClick={() => setDistribuindo(true)}
+                disabled={paraDistribuir.length === 0}
+                className="ml-2"
+              >
+                <Send className="size-3.5" />
+                Distribuir {paraDistribuir.length}
+              </Button>
             )}
-          </span>
-          <Button
-            size="sm"
-            onClick={enriquecer}
-            disabled={pending || !juditOn || pendentesSelecionados.length === 0}
-            className="ml-auto"
-          >
-            {pending ? (
-              <>
-                <Spinner size={3} />
-                Enriquecendo…
-              </>
-            ) : (
-              <>
-                <Sparkles className="size-3.5" />
-                Enriquecer com DJEN ({pendentesSelecionados.length})
-              </>
+            {/* Enriquecer pelo Diário só faz sentido pra quem ainda está pendente
+                (hoje o robô já chega com tudo); o botão só aparece se houver. */}
+            {canEnriquecer && juditOn && pendentesSelecionados.length > 0 && (
+              <Button size="sm" variant="outline" onClick={enriquecer} disabled={pending}>
+                {pending ? (
+                  <>
+                    <Spinner size={3} />
+                    Enriquecendo…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="size-3.5" />
+                    Enriquecer com DJEN ({pendentesSelecionados.length})
+                  </>
+                )}
+              </Button>
             )}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => setSelecionados(new Set())}>
-            Limpar
-          </Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelecionados(new Set())}>
+              Limpar
+            </Button>
+          </div>
         </div>
       )}
 
@@ -436,16 +537,20 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
             <Table>
               <TableHeader>
                 <TableRow>
-                  {canEnriquecer && (
+                  {canSelecionar && (
                     <TableHead className="w-8">
                       <input
                         type="checkbox"
-                        checked={selecionados.size === rows.length && rows.length > 0}
+                        aria-label="Marcar todos"
+                        checked={
+                          escolhiveis.length > 0 && escolhiveis.every((r) => selecionados.has(r.id))
+                        }
                         onChange={toggleTodos}
                         className="size-4"
                       />
                     </TableHead>
                   )}
+                  <TableHead className="w-14">Nota</TableHead>
                   <TableHead>Nº Processo</TableHead>
                   <TableHead>Credor</TableHead>
                   <TableHead>Advogado</TableHead>
@@ -499,17 +604,27 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
                           </TableCell>
                         </TableRow>
                       )}
-                      <TableRow className={isTerminal ? 'opacity-60' : ''}>
-                        {canEnriquecer && (
+                      <TableRow
+                        className={cn(
+                          isTerminal && 'opacity-60',
+                          selecionados.has(r.id) && 'bg-sky-50/70',
+                        )}
+                      >
+                        {canSelecionar && (
                           <TableCell>
                             <input
                               type="checkbox"
+                              aria-label={`Marcar ${r.numero_processo}`}
                               checked={selecionados.has(r.id)}
                               onChange={() => toggle(r.id)}
-                              className="size-4"
+                              disabled={isTerminal}
+                              className="size-4 disabled:opacity-30"
                             />
                           </TableCell>
                         )}
+                        <TableCell>
+                          <NotaCelula row={r} anoAtual={anoAtual} />
+                        </TableCell>
                         <TableCell className="font-mono text-xs">
                           {r.numero_processo}
                           {Date.now() - new Date(r.created_at).getTime() < NOVO_MS && (
@@ -592,6 +707,13 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
                               {s.label}
                             </span>
                           )}
+                          {r.status === 'lead_criado' &&
+                            r.responsavel_id &&
+                            nomes[r.responsavel_id] && (
+                              <div className="mt-0.5 text-[11px] text-neutral-500">
+                                {nomes[r.responsavel_id]}
+                              </div>
+                            )}
                         </TableCell>
                         {canWrite && (
                           <TableCell className="text-right">
@@ -664,6 +786,20 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
           }}
         />
       )}
+      {distribuindo && (
+        <DistribuirDialog
+          ids={paraDistribuir.map((r) => r.id)}
+          foraSemNome={semNomeSelecionados}
+          equipe={equipe}
+          dias={dias}
+          onClose={() => setDistribuindo(false)}
+          onSuccess={() => {
+            setDistribuindo(false);
+            setSelecionados(new Set());
+            router.refresh();
+          }}
+        />
+      )}
       {dialogDescarte && (
         <DescartarDialog
           row={dialogDescarte}
@@ -675,6 +811,62 @@ export function ProspeccaoTable({ rows, tribunais, devedores, filtros, role, jud
         />
       )}
     </>
+  );
+}
+
+const NOTA_CLS = {
+  alta: 'bg-green-100 text-green-800',
+  media: 'bg-sky-100 text-sky-800',
+  baixa: 'bg-neutral-100 text-neutral-600',
+  bloqueada: 'bg-red-50 text-red-700',
+} as const;
+
+/**
+ * A nota (0-100) que ordena "Melhores primeiro". O número vem do banco
+ * (nota_processo); passando o mouse, os motivos em português simples
+ * (lib/prospeccao/nota.ts).
+ */
+function NotaCelula({ row, anoAtual }: { row: Row; anoAtual: number }) {
+  const n = notaProcesso(row, anoAtual);
+  const nota = row.nota ?? n.nota;
+  return (
+    <TooltipProvider delay={150}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <span
+              className={cn(
+                'inline-flex h-7 min-w-9 cursor-help items-center justify-center rounded-lg px-1.5 text-sm font-bold tabular-nums',
+                NOTA_CLS[faixaNota(nota, n.bloqueado)],
+              )}
+            />
+          }
+        >
+          {n.bloqueado ? <AlertTriangle className="size-3.5" /> : nota}
+        </TooltipTrigger>
+        <TooltipContent side="right" className="max-w-64 flex-col items-stretch">
+          <div className="mb-1 font-semibold">
+            {n.bloqueado ? 'Fica no fim da lista' : `Nota ${nota} de 100`}
+          </div>
+          {n.sinais.length === 0 ? (
+            <div className="opacity-80">Nenhum sinal bom ainda: sem nome, ofício ou devedor.</div>
+          ) : (
+            <ul className="space-y-0.5">
+              {n.sinais.map((s) => (
+                <li key={s.texto} className="flex justify-between gap-3">
+                  <span>{s.texto}</span>
+                  {s.pontos !== 0 && (
+                    <span className="font-semibold tabular-nums">
+                      {s.pontos > 0 ? `+${s.pontos}` : `−${-s.pontos}`}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 

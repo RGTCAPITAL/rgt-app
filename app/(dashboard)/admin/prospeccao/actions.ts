@@ -190,6 +190,40 @@ export async function virarLead(
 }
 
 /**
+ * Distribuir: a gestão escolhe processos no Banco e manda pra equipe (pedido do
+ * Renato em 03/12/2026). Cada processo vira um credor na etapa "Novo" do CRM,
+ * na pasta de quem vai trabalhar. `donos[i]` recebe `ids[i]`; quem divide é a
+ * janela (lib/prospeccao/distribuir.ts).
+ *
+ * Tudo ou nada, no banco (distribuir_processos, migration 060): se alguém
+ * distribuiu um dos processos ao mesmo tempo, nada é criado e a tela avisa.
+ */
+export async function distribuirProcessos(
+  ids: string[],
+  donos: string[],
+  dia: string,
+): Promise<{ ok: true; qtd: number } | { ok: false; error: string }> {
+  if (ids.length === 0) return { ok: false, error: 'Selecione ao menos um processo.' };
+  if (ids.length !== donos.length) return { ok: false, error: 'Cada processo precisa de um dono.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return { ok: false, error: 'Dia inválido.' };
+
+  const auth = await exigirPerfil(['admin', 'gestao']);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc('distribuir_processos', {
+    p_ids: ids,
+    p_donos: donos,
+    p_dia: dia,
+  });
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath('/admin/prospeccao');
+  revalidatePath('/crm');
+  return { ok: true, qtd: Number(data ?? ids.length) };
+}
+
+/**
  * Observação livre da gestão sobre um processo do banco (pedido do Renato em
  * 03/12/2026: "cria outra coluna e bota campo de observação"). Texto vazio
  * apaga a observação.
