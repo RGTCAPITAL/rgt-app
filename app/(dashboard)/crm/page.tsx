@@ -8,9 +8,9 @@ import type { UsoModelo } from '@/lib/crm/mensagem';
 import { buttonVariants } from '@/components/ui/button';
 import { SectionHero } from '@/components/ui/section-hero';
 import { cn } from '@/lib/utils';
-import { lerTudo } from '@/lib/regras/executar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
-import { contar, credores, montarPastas, type LinhaPasta, type ResumoDia } from '@/lib/crm/pastas';
+import { contar, credores, type Pasta, type ResumoDia } from '@/lib/crm/pastas';
+import { lerLinhasPastas, pastasDaEquipe } from '@/lib/crm/carregar-pastas';
 import { MinhaPasta, PastasFuncionarios } from './pastas';
 
 // `lead` abre aquele card: é pra onde o sino (tarefa nova) e os "Últimos
@@ -86,36 +86,13 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
 
   // Números das pastas: dono e etapa de todos os credores visíveis, sem o
   // filtro de origem nem de dono (o cartão "Todos" é o total de verdade).
-  // Página por página: o Supabase corta em 1000 sem avisar.
-  const linhasPastas = await lerTudo<LinhaPasta>('pastas', (de, ate) =>
-    supabase.from('leads').select('dono_id, status, distribuido_para').order('id').range(de, ate),
-  );
+  const linhasPastas = await lerLinhasPastas(supabase);
   // Credor distribuído pra amanhã não entra no "Hoje você tem N".
   const hoje = hojeEmSaoPaulo();
 
-  let pastas: ReturnType<typeof montarPastas> = [];
+  let pastas: Pasta[] = [];
   let resumoHoje: Record<string, ResumoDia> = {};
-  if (vePastas) {
-    // O que cada um fez hoje (abriu, mensagens, etapas). Se falhar, os
-    // cartões só ficam sem a linha "Hoje".
-    const { data: resumo } = await supabase.rpc('resumo_atividade_dia');
-    resumoHoje = (resumo as Record<string, ResumoDia> | null) ?? {};
-
-    // Quem trabalha credor (comercial/broker, gestão, jurídico) aparece mesmo
-    // sem nenhum ainda; admin só aparece se tiver credor (contas de teste
-    // ficam de fora).
-    const { data: equipe } = await supabase
-      .from('usuarios')
-      .select('id, nome, perfil:perfis(slug)')
-      .eq('ativo', true)
-      .returns<{ id: string; nome: string | null; perfil: { slug: string } | null }[]>();
-    const comCredor = new Set(linhasPastas.map((l) => l.dono_id));
-    pastas = montarPastas(
-      linhasPastas,
-      (equipe ?? []).filter((u) => u.perfil?.slug !== 'admin' || comCredor.has(u.id)),
-      hoje,
-    );
-  }
+  if (vePastas) ({ pastas, resumoHoje } = await pastasDaEquipe(supabase, linhasPastas, hoje));
   const pastaSelecionada = params.dono ?? 'todos';
   const nomePasta = pastas.find((p) => p.chave === pastaSelecionada)?.nome;
 

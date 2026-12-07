@@ -1,7 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
+  ArrowRight,
   Briefcase,
+  ChevronRight,
+  Database,
   TrendingUp,
   Wallet,
   Users,
@@ -13,11 +16,23 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { labelEtapa } from '@/lib/workflow';
+import { hojeEmSaoPaulo } from '@/lib/datas';
+import { lerTudo } from '@/lib/regras/executar';
+import { contar, credores } from '@/lib/crm/pastas';
+import { lerLinhasPastas, pastasDaEquipe } from '@/lib/crm/carregar-pastas';
+import {
+  credoresPorEtapa,
+  larguraBarra,
+  operacoesPorEtapa,
+  totalAberto,
+  type LinhaOperacao,
+} from '@/lib/painel/painel';
 import { TIPOS_ATIVO } from './operacoes/nova/schemas';
+import { CartaoPasta } from './crm/pastas';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { buttonVariants } from '@/components/ui/button';
-import { SectionHero, KpiTile } from '@/components/ui/section-hero';
+import { SectionHero } from '@/components/ui/section-hero';
 import { cn } from '@/lib/utils';
 
 type UsuarioComPerfil = {
@@ -194,16 +209,26 @@ export default async function DashboardPage() {
     );
   }
 
-  // ===== ADMIN / GESTÃO =====
+  // ===== ADMIN / GESTÃO: painel do dono =====
+  // Do Banco de processos ao pagamento numa tela só: o Renato "tem que ver
+  // tudo o que está rolando" (Mateo, 07/12/2026, a partir da reunião de 03/12).
   const seteDiasAtras = new Date(Date.now() - 7 * 86400000).toISOString();
   const quatorzeDiasAtras = new Date(Date.now() - 14 * 86400000).toISOString();
+  const hoje = hojeEmSaoPaulo();
 
-  const [abertas, aceitePendente, prontasPagamento, ddTravada, ultimasCriadas, leadsAbertos] =
+  const [linhasCredores, linhasOps, banco, bancoSemana, aceitePendente, ddTravada] =
     await Promise.all([
-      // Soma no banco: antes transferia id+valor_total de TODAS as operações
-      // abertas só pra reduzir a um número no cliente. A RPC é SECURITY INVOKER,
-      // então a RLS continua valendo e cada perfil soma só o que enxerga.
-      supabase.rpc('totais_pipeline'),
+      lerLinhasPastas(supabase),
+      // Etapa e valor de toda operação: a faixa e a lista por etapa saem da
+      // mesma leitura, então os números sempre batem entre si.
+      lerTudo<LinhaOperacao>('operacoes', (de, ate) =>
+        supabase.from('operacoes').select('etapa_atual, valor_total').order('id').range(de, ate),
+      ),
+      supabase.from('prospeccao_precatorios').select('id', { count: 'exact', head: true }),
+      supabase
+        .from('prospeccao_precatorios')
+        .select('id', { count: 'exact', head: true })
+        .gte('created_at', seteDiasAtras),
       supabase
         .from('operacoes')
         .select(
@@ -218,44 +243,25 @@ export default async function DashboardPage() {
         .select(
           'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
         )
-        .eq('etapa_atual', 'pagamento')
-        .order('updated_at', { ascending: true })
-        .returns<OpResumo[]>(),
-      supabase
-        .from('operacoes')
-        .select(
-          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
-        )
         .in('etapa_atual', ['due_diligence_juridica', 'due_diligence_fiscal'])
         .lt('updated_at', quatorzeDiasAtras)
         .order('updated_at', { ascending: true })
         .returns<OpResumo[]>(),
-      supabase
-        .from('operacoes')
-        .select(
-          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
-        )
-        .order('created_at', { ascending: false })
-        .limit(5)
-        .returns<OpResumo[]>(),
-      supabase
-        .from('leads')
-        .select('id, status', { count: 'exact', head: true })
-        .not('status', 'in', '(ganho,perdido)'),
     ]);
+  const { pastas, resumoHoje } = await pastasDaEquipe(supabase, linhasCredores, hoje);
 
-  const totais = (
-    abertas.data as unknown as { abertas: number; valor_abertas: number }[] | null
-  )?.[0];
-  const totalAbertas = Number(totais?.abertas ?? 0);
-  const totalPipeline = Number(totais?.valor_abertas ?? 0);
-  const aceitesAntigos = aceitePendente.data ?? [];
-  const prontas = prontasPagamento.data ?? [];
-  const ddTravadas = ddTravada.data ?? [];
-  const recentes = ultimasCriadas.data ?? [];
-  const totalLeadsAbertos = leadsAbertos.count ?? 0;
+  const etapasOps = operacoesPorEtapa(linhasOps);
+  const aberto = totalAberto(etapasOps);
+  const pagar = etapasOps.find((e) => e.etapa === 'pagamento') ?? { qtd: 0, valor: 0 };
+  const maiorValorOps = Math.max(0, ...etapasOps.map((e) => e.valor));
 
-  const filaAtencao = [...aceitesAntigos, ...ddTravadas].sort((a, b) =>
+  const etapasCredores = credoresPorEtapa(linhasCredores);
+  const maiorEtapaCredores = Math.max(0, ...etapasCredores.map((e) => e.qtd));
+  const credoresAtivos = contar(linhasCredores, hoje).ativos;
+  const semDono = pastas.find((p) => p.chave === 'sem-dono')?.ativos ?? 0;
+  const equipe = pastas.filter((p) => p.chave !== 'todos' && p.chave !== 'sem-dono');
+
+  const filaAtencao = [...(aceitePendente.data ?? []), ...(ddTravada.data ?? [])].sort((a, b) =>
     a.updated_at.localeCompare(b.updated_at),
   );
 
@@ -263,7 +269,7 @@ export default async function DashboardPage() {
     <div>
       <SectionHero
         title={primeiroNome ? `Olá, ${primeiroNome}` : 'Bem-vindo'}
-        subtitle={`Painel ${usuario?.perfis?.nome ?? 'Admin/Gestão'} · Panorama do que precisa da sua atenção agora.`}
+        subtitle="O que está rolando hoje, do Banco de processos ao pagamento."
         color="emerald"
         action={
           <Link
@@ -276,36 +282,145 @@ export default async function DashboardPage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiTile
-          label="Operações abertas"
-          value={String(totalAbertas)}
-          sub="fora de finalizada/cancelada"
-          icon={Briefcase}
-          color="blue"
-        />
-        <KpiTile
-          label="Pipeline"
-          value={fmtBRL(totalPipeline)}
-          sub="valor total em andamento"
-          icon={TrendingUp}
-          color="emerald"
-        />
-        <KpiTile
-          label="Prontas pra pagar"
-          value={String(prontas.length)}
-          sub={prontas.length === 1 ? '1 operação' : `${prontas.length} operações`}
-          icon={Wallet}
-          color="amber"
-        />
-        <KpiTile
-          label="Credores em aberto"
-          value={String(totalLeadsAbertos)}
-          sub="pipeline CRM"
-          icon={Users}
-          color="violet"
-          href="/crm"
-        />
+      <FaixaDoFluxo
+        blocos={[
+          {
+            titulo: 'Banco de processos',
+            valor: num(banco.count ?? 0),
+            sub: `${num(bancoSemana.count ?? 0)} novos na semana`,
+            href: '/admin/prospeccao',
+            icon: Database,
+          },
+          {
+            titulo: 'Credores',
+            valor: num(credoresAtivos),
+            sub: semDono > 0 ? `${num(semDono)} sem dono` : 'todos com dono',
+            alerta: semDono > 0,
+            href: '/crm',
+            icon: Users,
+          },
+          {
+            titulo: 'Operações abertas',
+            valor: num(aberto.qtd),
+            sub: fmtBRL(aberto.valor),
+            href: '/operacoes',
+            icon: Briefcase,
+          },
+          {
+            titulo: 'Prontas pra pagar',
+            valor: num(pagar.qtd),
+            sub: fmtBRL(pagar.valor),
+            href: '/operacoes?etapa=pagamento',
+            icon: Wallet,
+          },
+        ]}
+      />
+
+      <Secao
+        titulo="Equipe hoje"
+        descricao="Credores de cada um e o que fez hoje. Clique pra abrir a pasta."
+        link={{ href: '/crm', texto: 'Abrir CRM' }}
+      >
+        {semDono > 0 && (
+          <Link
+            href="/crm?dono=sem-dono"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 transition-colors hover:bg-amber-100"
+          >
+            <span className="flex items-center gap-2">
+              <Inbox className="size-4 shrink-0" />
+              <span>
+                <strong>{credores(semDono)} sem dono</strong>, esperando alguém da equipe
+              </span>
+            </span>
+            <span className="flex items-center gap-1 font-medium">
+              Ver credores
+              <ArrowRight className="size-3.5" />
+            </span>
+          </Link>
+        )}
+        {equipe.length === 0 ? (
+          <p className="text-sm text-neutral-500">Ninguém na equipe recebe credores ainda.</p>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {equipe.map((p) => (
+              <CartaoPasta
+                key={p.chave}
+                pasta={p}
+                resumoHoje={resumoHoje[p.chave]}
+                href={`/crm?dono=${p.chave}`}
+              />
+            ))}
+          </div>
+        )}
+      </Secao>
+
+      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <Secao
+          className="mt-0"
+          titulo="Credores por etapa"
+          descricao={`${credores(credoresAtivos)} no funil do CRM`}
+          link={{ href: '/crm', texto: 'Abrir CRM' }}
+        >
+          <Card className="gap-0 py-0">
+            <div className="divide-y divide-neutral-100">
+              {etapasCredores.map((e) => (
+                <div key={e.status} className="px-4 py-2.5">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className={e.qtd ? 'text-neutral-800' : 'text-neutral-400'}>
+                      {e.label}
+                    </span>
+                    <span
+                      className={cn(
+                        'font-semibold tabular-nums',
+                        e.qtd ? 'text-neutral-900' : 'text-neutral-400',
+                      )}
+                    >
+                      {num(e.qtd)}
+                    </span>
+                  </div>
+                  <Barra largura={larguraBarra(e.qtd, maiorEtapaCredores)} cor="bg-sky-500" />
+                </div>
+              ))}
+            </div>
+          </Card>
+        </Secao>
+
+        <Secao
+          className="mt-0"
+          titulo="Operações por etapa"
+          descricao={`${num(aberto.qtd)} em andamento · ${fmtBRL(aberto.valor)}`}
+          link={{ href: '/operacoes', texto: 'Abrir operações' }}
+        >
+          <Card className="gap-0 py-0">
+            <div className="divide-y divide-neutral-100">
+              {etapasOps.map((e) => (
+                <Link
+                  key={e.etapa}
+                  href={`/operacoes?etapa=${e.etapa}`}
+                  className="block px-4 py-2.5 transition-colors hover:bg-neutral-50"
+                >
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <span className={e.qtd ? 'text-neutral-800' : 'text-neutral-400'}>
+                      {e.label}
+                      <span className="ml-1.5 text-xs text-neutral-400 tabular-nums">
+                        {e.qtd === 1 ? '1 operação' : `${num(e.qtd)} operações`}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        'font-semibold tabular-nums',
+                        e.qtd ? 'text-neutral-900' : 'text-neutral-400',
+                      )}
+                    >
+                      {fmtBRL(e.valor)}
+                    </span>
+                  </div>
+                  <Barra largura={larguraBarra(e.valor, maiorValorOps)} cor="bg-green-600" />
+                </Link>
+              ))}
+            </div>
+          </Card>
+        </Secao>
       </div>
 
       {filaAtencao.length > 0 && (
@@ -318,29 +433,116 @@ export default async function DashboardPage() {
           color="amber"
         />
       )}
-
-      {prontas.length > 0 && (
-        <SectionOps
-          titulo="Prontas pra pagamento"
-          icon={Wallet}
-          ops={prontas}
-          vazio=""
-          color="emerald"
-        />
-      )}
-
-      <SectionOps
-        titulo="Últimas cadastradas"
-        icon={Sparkles}
-        ops={recentes}
-        vazio="Nenhuma operação cadastrada ainda."
-        color="blue"
-      />
     </div>
   );
 }
 
 // ───────── UI ─────────
+
+function num(n: number): string {
+  return n.toLocaleString('pt-BR');
+}
+
+type LucideIcon = React.ComponentType<{ className?: string }>;
+
+/**
+ * Banco → Credores → Operações → Pagar: o caminho do dinheiro, da esquerda
+ * pra direita. No celular, um bloco embaixo do outro.
+ */
+function FaixaDoFluxo({
+  blocos,
+}: {
+  blocos: {
+    titulo: string;
+    valor: string;
+    sub: string;
+    href: string;
+    icon: LucideIcon;
+    /** Sub em âmbar: tem coisa esperando alguém. */
+    alerta?: boolean;
+  }[];
+}) {
+  return (
+    <nav
+      aria-label="Do Banco de processos ao pagamento"
+      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+    >
+      {blocos.map((b, i) => (
+        <div key={b.titulo} className="relative">
+          <Link
+            href={b.href}
+            className="flex h-full flex-col gap-1 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm transition-all hover:border-neutral-300 hover:shadow-md"
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-medium tracking-wide text-neutral-500 uppercase">
+              {b.titulo}
+              <b.icon className="size-4 text-neutral-400" />
+            </div>
+            <div className="text-3xl font-semibold text-neutral-900 tabular-nums">{b.valor}</div>
+            <div
+              className={cn(
+                'text-sm tabular-nums',
+                b.alerta ? 'font-medium text-amber-700' : 'text-neutral-500',
+              )}
+            >
+              {b.sub}
+            </div>
+          </Link>
+          {i < blocos.length - 1 && (
+            <ChevronRight
+              aria-hidden
+              className="absolute top-1/2 -right-4 z-10 hidden size-5 -translate-y-1/2 rounded-full bg-white text-neutral-400 ring-1 ring-neutral-200 lg:block"
+            />
+          )}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function Secao({
+  titulo,
+  descricao,
+  link,
+  className,
+  children,
+}: {
+  titulo: string;
+  descricao?: string;
+  link?: { href: string; texto: string };
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={cn('mt-8', className)}>
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-neutral-900">{titulo}</h2>
+          {descricao && <p className="text-xs text-neutral-500">{descricao}</p>}
+        </div>
+        {link && (
+          <Link
+            href={link.href}
+            className="flex shrink-0 items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
+          >
+            {link.texto}
+            <ArrowRight className="size-3.5" />
+          </Link>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Barra({ largura, cor }: { largura: number; cor: string }) {
+  return (
+    <div className="mt-1.5 h-1.5 rounded-full bg-neutral-100">
+      {largura > 0 && (
+        <div className={cn('h-full rounded-full', cor)} style={{ width: `${largura}%` }} />
+      )}
+    </div>
+  );
+}
 
 function Header({
   primeiroNome,
@@ -370,8 +572,6 @@ function Header({
     </div>
   );
 }
-
-type LucideIcon = React.ComponentType<{ className?: string }>;
 
 function Kpi({
   label,
@@ -483,16 +683,16 @@ function SectionOps({
               <Link
                 key={op.id}
                 href={`/operacoes/${op.id}`}
-                className="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-emerald-50/60"
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-emerald-50/60 sm:flex-nowrap"
               >
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium text-neutral-900">{op.numero_processo}</div>
+                <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
+                  <div className="font-medium break-all text-neutral-900">{op.numero_processo}</div>
                   <div className="truncate text-xs text-neutral-500">
                     {op.cedente_nome} ·{' '}
                     {TIPOS_ATIVO.find((t) => t.value === op.tipo)?.label ?? op.tipo}
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="shrink-0 sm:text-right">
                   <div className="font-medium text-neutral-900">
                     {fmtBRL(Number(op.valor_total))}
                   </div>

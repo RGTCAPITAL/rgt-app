@@ -41,51 +41,77 @@ export function PastasFuncionarios({
         Pastas
       </div>
       <div className="flex gap-3 overflow-x-auto pb-2">
-        {pastas.map((p) => {
-          const ativa = p.chave === selecionada;
-          const especial = p.chave === 'todos' || p.chave === 'sem-dono';
-          return (
-            <Link
-              key={p.chave}
-              href={href(p.chave)}
-              aria-current={ativa ? 'page' : undefined}
-              className={cn(
-                'flex w-44 shrink-0 flex-col gap-2 rounded-xl border bg-white p-3 shadow-sm transition-all hover:shadow-md',
-                ativa
-                  ? 'border-sky-600 ring-2 ring-sky-600/20'
-                  : 'border-neutral-200 hover:border-neutral-300',
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0" title={p.nome}>
-                  <span
-                    className={cn(
-                      'block truncate text-sm font-semibold',
-                      ativa ? 'text-sky-800' : 'text-neutral-900',
-                      especial && !ativa && 'text-neutral-600',
-                    )}
-                  >
-                    {p.chave === 'sem-dono' && <Inbox className="mr-1 inline size-3.5" />}
-                    {separarCargo(p.nome).nome}
-                  </span>
-                  <span className="block truncate text-[11px] text-neutral-500">
-                    {separarCargo(p.nome).cargo ??
-                      (p.chave === 'todos'
-                        ? 'toda a equipe'
-                        : p.chave === 'sem-dono'
-                          ? 'pra distribuir'
-                          : '\u00a0')}
-                  </span>
-                </span>
-                <span className="text-lg font-bold text-neutral-900 tabular-nums">{p.ativos}</span>
-              </div>
-              <Numeros c={p} />
-              {!especial && <Hoje r={resumoHoje[p.chave]} />}
-            </Link>
-          );
-        })}
+        {pastas.map((p) => (
+          <CartaoPasta
+            key={p.chave}
+            pasta={p}
+            resumoHoje={resumoHoje[p.chave]}
+            href={href(p.chave)}
+            ativa={p.chave === selecionada}
+            className="w-44 shrink-0"
+          />
+        ))}
       </div>
     </nav>
+  );
+}
+
+/**
+ * Cart\u00e3o de uma pasta: nome, credores ativos, etapas e o que fez hoje. Usado
+ * na fileira do CRM e no "Equipe hoje" da tela inicial.
+ */
+export function CartaoPasta({
+  pasta: p,
+  resumoHoje,
+  href,
+  ativa = false,
+  className,
+}: {
+  pasta: Pasta;
+  resumoHoje: ResumoDia | undefined;
+  href: string;
+  ativa?: boolean;
+  className?: string;
+}) {
+  const especial = p.chave === 'todos' || p.chave === 'sem-dono';
+  return (
+    <Link
+      href={href}
+      aria-current={ativa ? 'page' : undefined}
+      className={cn(
+        'flex flex-col gap-2 rounded-xl border bg-white p-3 shadow-sm transition-all hover:shadow-md',
+        ativa
+          ? 'border-sky-600 ring-2 ring-sky-600/20'
+          : 'border-neutral-200 hover:border-neutral-300',
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="min-w-0" title={p.nome}>
+          <span
+            className={cn(
+              'block truncate text-sm font-semibold',
+              ativa ? 'text-sky-800' : 'text-neutral-900',
+              especial && !ativa && 'text-neutral-600',
+            )}
+          >
+            {p.chave === 'sem-dono' && <Inbox className="mr-1 inline size-3.5" />}
+            {separarCargo(p.nome).nome}
+          </span>
+          <span className="block truncate text-[11px] text-neutral-500">
+            {separarCargo(p.nome).cargo ??
+              (p.chave === 'todos'
+                ? 'toda a equipe'
+                : p.chave === 'sem-dono'
+                  ? 'pra distribuir'
+                  : '\u00a0')}
+          </span>
+        </span>
+        <span className="text-lg font-bold text-neutral-900 tabular-nums">{p.ativos}</span>
+      </div>
+      <Numeros c={p} />
+      {!especial && <Hoje r={resumoHoje} />}
+    </Link>
   );
 }
 
