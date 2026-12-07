@@ -75,6 +75,12 @@ describe('leadFormSchema — dados do precatório', () => {
     const r = leadFormSchema.safeParse({ ...BASE, ente_devedor: '  Estado de Alagoas  ' });
     expect(r.success && r.data.ente_devedor).toBe('Estado de Alagoas');
   });
+
+  it('salva credor que veio do Distribuir ou da planilha (origem automática)', () => {
+    // Sem isso, editar qualquer credor distribuído dava "origem inválida".
+    expect(leadFormSchema.safeParse({ ...BASE, origem: 'lista_processual' }).success).toBe(true);
+    expect(leadFormSchema.safeParse({ ...BASE, origem: 'importacao_planilha' }).success).toBe(true);
+  });
 });
 
 /**

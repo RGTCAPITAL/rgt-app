@@ -15,7 +15,11 @@ type Resultado = { ok: true } | { ok: false; error: string };
  * aparecer pro broker (RLS de /conversas passa por leads.dono_id), e ele é
  * avisado na hora pelo sino.
  */
-export async function atribuirDono(leadId: string, donoId: string): Promise<Resultado> {
+export async function atribuirDono(
+  leadId: string,
+  donoId: string,
+  motivo?: string,
+): Promise<Resultado> {
   const auth = await exigirPerfil(['admin', 'gestao']);
   if (!auth.ok) return { ok: false, error: auth.error };
 
@@ -23,22 +27,24 @@ export async function atribuirDono(leadId: string, donoId: string): Promise<Resu
   // O dono de antes decide se as tarefas de regra precisam mudar de mão.
   const { data: antes } = await supabase
     .from('leads')
-    .select('dono_id')
+    .select('dono_id, nome')
     .eq('id', leadId)
-    .maybeSingle<{ dono_id: string | null }>();
-  const { data, error } = await supabase
-    .from('leads')
-    .update({ dono_id: donoId })
-    .eq('id', leadId)
-    .select('id, nome')
-    .single<{ id: string; nome: string }>();
-  if (error || !data) return { ok: false, error: 'Não foi possível atribuir.' };
+    .maybeSingle<{ dono_id: string | null; nome: string }>();
+  if (!antes) return { ok: false, error: 'Não foi possível atribuir.' };
+  if (antes.dono_id === donoId) return { ok: true };
+
+  // Pelo banco (migration 061): tirar de quem já era dono exige motivo, e a
+  // troca entra no histórico do credor.
+  const { error } = await supabase.rpc('trocar_dono_lead', {
+    p_lead: leadId,
+    p_dono: donoId,
+    p_motivo: motivo?.trim() || null,
+  });
+  if (error) return { ok: false, error: error.message };
 
   // Só admin e gestão chegam aqui, e a RLS de tarefas deixa os dois mudarem
   // qualquer tarefa: o mesmo cliente basta.
-  if (antes && antes.dono_id !== donoId) {
-    await repassarTarefasDeRegra(supabase, leadId, donoId);
-  }
+  await repassarTarefasDeRegra(supabase, leadId, donoId);
 
   // Aviso pelo sino. Service role porque notificação não tem policy de
   // INSERT pra usuário — quem cria aviso é sempre o sistema.
@@ -53,7 +59,7 @@ export async function atribuirDono(leadId: string, donoId: string): Promise<Resu
       .insert({
         destinatario: donoId,
         tipo: 'whatsapp',
-        titulo: `Conversa atribuída a você: ${data.nome}`,
+        titulo: `Conversa atribuída a você: ${antes.nome}`,
         descricao: 'Abra pra ver o que a pessoa já contou ao robô antes de responder.',
         link: conversa ? `/conversas?c=${conversa.id}` : '/crm',
       });

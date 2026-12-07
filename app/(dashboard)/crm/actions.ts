@@ -91,18 +91,32 @@ export async function atualizarLead(
     cpf_cnpj: parsed.data.cpf_cnpj || null,
     origem: parsed.data.origem,
     notas: parsed.data.notas || null,
-    dono_id: parsed.data.dono_id || null,
     ...dadosPrecatorio(parsed.data),
   };
+  const novoDono = parsed.data.dono_id || null;
 
-  // O formulário manda o dono sempre, mudado ou não. Comparar com o de antes
-  // evita repassar tarefa de regra num lead que só teve a nota editada (a de
-  // um dono inativo foi pra gestão de propósito e deve ficar lá).
+  // O formulário manda o dono sempre, mudado ou não. Só a troca de verdade vai
+  // pro banco, e por trocar_dono_lead (migration 061): só admin e gestão
+  // trocam, tirar de quem já era dono exige motivo, e a troca entra no
+  // histórico do credor. Comparar também evita repassar tarefa de regra num
+  // credor que só teve a nota editada.
   const { data: antes } = await supabase
     .from('leads')
     .select('dono_id')
     .eq('id', leadId)
     .maybeSingle<{ dono_id: string | null }>();
+  if (!antes) return { ok: false, error: 'Credor não encontrado ou sem permissão.' };
+  const trocouDono = antes.dono_id !== novoDono;
+
+  // Dono primeiro: se faltar o motivo, nada do resto é salvo pela metade.
+  if (trocouDono) {
+    const { error } = await supabase.rpc('trocar_dono_lead', {
+      p_lead: leadId,
+      p_dono: novoDono,
+      p_motivo: parsed.data.motivo_dono || null,
+    });
+    if (error) return { ok: false, error: error.message };
+  }
 
   const { data, error } = await supabase
     .from('leads')
@@ -113,11 +127,10 @@ export async function atualizarLead(
   if (error) return { ok: false, error: error.message };
   if (!data) return { ok: false, error: 'Credor não encontrado ou sem permissão.' };
 
-  // Broker não troca dono (a RLS de leads exige dono = ele antes e depois), então
-  // quem chega aqui com dono novo é admin ou gestão, que podem mudar qualquer
-  // tarefa: o mesmo cliente basta.
-  if (antes && antes.dono_id !== update.dono_id) {
-    await repassarTarefasDeRegra(supabase, leadId, update.dono_id);
+  // Quem troca dono é admin ou gestão, que podem mudar qualquer tarefa: o
+  // mesmo cliente basta.
+  if (trocouDono) {
+    await repassarTarefasDeRegra(supabase, leadId, novoDono);
     revalidatePath('/tarefas');
   }
 

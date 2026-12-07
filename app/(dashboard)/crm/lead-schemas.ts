@@ -44,8 +44,21 @@ export const leadFormSchema = z.object({
     .or(z.literal(''))
     .transform((v) => (v ? somenteDigitos(v) : ''))
     .refine((v) => !v || v.length === 11 || v.length === 14, 'CPF (11) ou CNPJ (14) dígitos'),
-  origem: z.enum(['whatsapp', 'site', 'indicacao', 'linkedin', 'evento', 'outro']),
+  // As duas últimas o sistema grava sozinho (planilha, Distribuir): não estão
+  // no seletor de quem cria, mas o credor que chegou assim precisa salvar.
+  origem: z.enum([
+    'whatsapp',
+    'site',
+    'indicacao',
+    'linkedin',
+    'evento',
+    'outro',
+    'importacao_planilha',
+    'lista_processual',
+  ]),
   dono_id: z.string().uuid().optional().or(z.literal('')),
+  /** Obrigatório (no banco) ao tirar o credor de quem já era dono: a comissão depende dele. */
+  motivo_dono: z.string().trim().max(300).optional().or(z.literal('')),
   notas: z.string().trim().optional().or(z.literal('')),
 
   // Dados do precatório. Opcionais: um lead que chegou por indicação começa

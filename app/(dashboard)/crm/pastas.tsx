@@ -1,6 +1,13 @@
 import Link from 'next/link';
 import { Inbox, Sparkles, Users } from 'lucide-react';
-import { credores, separarCargo, type ContagemPasta, type Pasta } from '@/lib/crm/pastas';
+import {
+  credores,
+  fraseResumoDia,
+  separarCargo,
+  type ContagemPasta,
+  type Pasta,
+  type ResumoDia,
+} from '@/lib/crm/pastas';
 import { cn } from '@/lib/utils';
 
 /**
@@ -9,10 +16,13 @@ import { cn } from '@/lib/utils';
  */
 export function PastasFuncionarios({
   pastas,
+  resumoHoje,
   selecionada,
   origem,
 }: {
   pastas: Pasta[];
+  /** id do usuário → o que fez hoje. */
+  resumoHoje: Record<string, ResumoDia>;
   selecionada: string;
   origem?: string;
 }) {
@@ -70,11 +80,26 @@ export function PastasFuncionarios({
                 <span className="text-lg font-bold text-neutral-900 tabular-nums">{p.ativos}</span>
               </div>
               <Numeros c={p} />
+              {!especial && <Hoje r={resumoHoje[p.chave]} />}
             </Link>
           );
         })}
       </div>
     </nav>
+  );
+}
+
+/** "Hoje: abriu 12 · 5 msgs / último às 15:42": se a pessoa trabalhou hoje. */
+function Hoje({ r }: { r: ResumoDia | undefined }) {
+  const { feito, ultimo } = fraseResumoDia(r);
+  const parado = feito === 'nada ainda';
+  return (
+    <div className="border-t border-neutral-100 pt-1.5 text-[11px] leading-tight">
+      <div className={cn('truncate', parado ? 'text-neutral-400' : 'text-neutral-700')}>
+        <span className="font-medium">Hoje:</span> {feito}
+      </div>
+      {ultimo && <div className="text-neutral-500">{ultimo}</div>}
+    </div>
   );
 }
 

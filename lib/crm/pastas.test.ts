@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contar, credores, montarPastas, type LinhaPasta } from './pastas';
+import { contar, credores, fraseResumoDia, montarPastas, type LinhaPasta } from './pastas';
 
 const L = (dono_id: string | null, status: string): LinhaPasta => ({ dono_id, status });
 
@@ -67,5 +67,32 @@ describe('credores', () => {
   it('singular e plural', () => {
     expect(credores(1)).toBe('1 credor');
     expect(credores(16)).toBe('16 credores');
+  });
+});
+
+describe('fraseResumoDia', () => {
+  it('sem nada hoje', () => {
+    expect(fraseResumoDia(undefined)).toEqual({ feito: 'nada ainda', ultimo: null });
+    expect(fraseResumoDia({ abertos: 0, mensagens: 0, etapas: 0, ultimo: null }).feito).toBe(
+      'nada ainda',
+    );
+  });
+
+  it('junta o que fez e a hora do último movimento em São Paulo', () => {
+    expect(
+      fraseResumoDia({ abertos: 12, mensagens: 1, etapas: 3, ultimo: '2026-12-07T18:42:10+00:00' }),
+    ).toEqual({ feito: 'abriu 12 · 1 msg · 3 etapas', ultimo: 'último às 15:42' });
+  });
+
+  it('mexeu em credor sem abrir, mandar mensagem ou mudar etapa não é "nada ainda"', () => {
+    expect(
+      fraseResumoDia({ abertos: 0, mensagens: 0, etapas: 0, ultimo: '2026-12-07T21:07:42+00:00' }),
+    ).toEqual({ feito: 'mexeu em credores', ultimo: 'último às 18:07' });
+  });
+
+  it('só mostra o que aconteceu', () => {
+    expect(
+      fraseResumoDia({ abertos: 0, mensagens: 5, etapas: 0, ultimo: '2026-12-07T13:05:00Z' }).feito,
+    ).toBe('5 msgs');
   });
 });

@@ -218,6 +218,7 @@ export function Kanban({
   donos,
   meuId,
   isAdmin,
+  podeTrocarDono,
   abrirNovo,
   onNovoFechado,
   leadParaAbrir,
@@ -227,6 +228,7 @@ export function Kanban({
   donos: DonoOption[];
   meuId: string;
   isAdmin: boolean;
+  podeTrocarDono: boolean;
   abrirNovo: boolean;
   onNovoFechado: () => void;
   /** ?lead=<id>: o sino e os "Últimos atingidos" de /admin/regras mandam pra cá. */
@@ -753,6 +755,7 @@ export function Kanban({
         donos={donos}
         meuId={meuId}
         isAdmin={isAdmin}
+        podeTrocarDono={podeTrocarDono}
       />
 
       {editandoLead && (
@@ -762,6 +765,7 @@ export function Kanban({
           donos={donos}
           meuId={meuId}
           isAdmin={isAdmin}
+          podeTrocarDono={podeTrocarDono}
           editando={editandoLead}
         />
       )}

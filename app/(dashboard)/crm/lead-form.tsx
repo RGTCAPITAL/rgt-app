@@ -1,9 +1,11 @@
 'use client';
 
-import { useState, useTransition } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { useEffect, useState, useTransition } from 'react';
+import { ArrowRight, History } from 'lucide-react';
 import { criarLead, atualizarLead } from './actions';
-import { ORIGEM_LEAD, STATUS_LEAD } from '@/lib/leads';
+import { abrirCredor } from './historico-actions';
+import { ORIGEM_LEAD, STATUS_LEAD, labelOrigem } from '@/lib/leads';
+import type { ItemHistorico } from '@/lib/crm/historico';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,6 +69,8 @@ type Props = {
   donos: DonoOption[];
   meuId: string;
   isAdmin: boolean;
+  /** Admin e gestão: veem e trocam o dono (a comissão depende dele). */
+  podeTrocarDono: boolean;
   editando?: LeadEdit;
 };
 
@@ -87,7 +91,15 @@ function fmtCpfCnpj(v: string): string {
   return `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`;
 }
 
-export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: Props) {
+export function LeadForm({
+  aberto,
+  onClose,
+  donos,
+  meuId,
+  isAdmin,
+  podeTrocarDono,
+  editando,
+}: Props) {
   const [nome, setNome] = useState(editando?.nome ?? '');
   const [telefone, setTelefone] = useState(fmtTelefone(editando?.telefone ?? ''));
   const [email, setEmail] = useState(editando?.email ?? '');
@@ -97,6 +109,7 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
   // dono editado pela gestão (que não vê o seletor) virava dela sem ninguém
   // escolher, e a troca de dono ainda levava junto as tarefas de regra.
   const [donoId, setDonoId] = useState(editando ? (editando.dono_id ?? '') : isAdmin ? '' : meuId);
+  const [motivoDono, setMotivoDono] = useState('');
   const [notas, setNotas] = useState(editando?.notas ?? '');
   const [enteDevedor, setEnteDevedor] = useState(editando?.ente_devedor ?? '');
   const [numeroProcesso, setNumeroProcesso] = useState(editando?.numero_processo ?? '');
@@ -108,10 +121,20 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // Tirar o credor de quem já era dono pede motivo (o banco também cobra).
+  const tirandoDeAlguem = Boolean(editando?.dono_id) && donoId !== editando?.dono_id;
+  // Origem que o sistema grava (planilha, Distribuir) não está no seletor de
+  // quem cria, mas o credor que chegou assim continua mostrando a dele.
+  const origemAutomatica = origem && !ORIGEM_LEAD.some((o) => o.value === origem) ? origem : null;
+
   function salvar() {
     setErro(null);
     if (!nome.trim() || !origem) {
       setErro('Nome e origem são obrigatórios.');
+      return;
+    }
+    if (tirandoDeAlguem && !motivoDono.trim()) {
+      setErro('Diga o motivo da troca de dono (a comissão depende dele).');
       return;
     }
     const payload = {
@@ -121,6 +144,7 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
       cpf_cnpj: cpfCnpj,
       origem,
       dono_id: donoId,
+      motivo_dono: tirandoDeAlguem ? motivoDono.trim() : '',
       notas: notas.trim(),
       ente_devedor: enteDevedor.trim(),
       numero_processo: numeroProcesso.trim(),
@@ -139,7 +163,7 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
 
   return (
     <Dialog open={aberto} onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{editando ? 'Editar credor' : 'Novo credor'}</DialogTitle>
         </DialogHeader>
@@ -152,6 +176,7 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
         )}
 
         {editando && <StatusVinculo lead={editando} />}
+        {editando && <Historico key={editando.id} leadId={editando.id} />}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Nome *" full>
@@ -194,6 +219,9 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
               className="h-9 w-full rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
             >
               <option value="">Selecione…</option>
+              {origemAutomatica && (
+                <option value={origemAutomatica}>{labelOrigem(origemAutomatica)}</option>
+              )}
               {ORIGEM_LEAD.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -201,7 +229,7 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
               ))}
             </select>
           </Field>
-          {isAdmin && (
+          {podeTrocarDono && (
             <Field label="Dono">
               <select
                 value={donoId}
@@ -216,6 +244,20 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
                   </option>
                 ))}
               </select>
+            </Field>
+          )}
+          {podeTrocarDono && tirandoDeAlguem && (
+            <Field label="Motivo da troca de dono *" full>
+              <Input
+                value={motivoDono}
+                onChange={(e) => setMotivoDono(e.target.value)}
+                disabled={pending}
+                maxLength={300}
+                placeholder="Ex.: saiu da empresa, pediu pra passar"
+              />
+              <span className="text-[11px] text-neutral-500">
+                A comissão segue o dono. O motivo fica no histórico do credor.
+              </span>
             </Field>
           )}
           <div className="border-t border-neutral-200 pt-3 sm:col-span-2">
@@ -272,13 +314,97 @@ export function LeadForm({ aberto, onClose, donos, meuId, isAdmin, editando }: P
           <Button variant="ghost" onClick={onClose} disabled={pending}>
             Cancelar
           </Button>
-          <Button onClick={salvar} disabled={pending || !nome.trim() || !origem}>
+          <Button
+            onClick={salvar}
+            disabled={pending || !nome.trim() || !origem || (tirandoDeAlguem && !motivoDono.trim())}
+          >
             {pending && <Spinner />}
             {pending ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar credor'}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const horaCurta = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  day: '2-digit',
+  month: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+const VISIVEIS = 4;
+
+/**
+ * Linha do tempo do credor (pedido do Renato, 03/12): quem recebeu, abriu,
+ * mudou de etapa, mandou mensagem, agendou retorno, trocou de dono. Abrir o
+ * credor já conta como "abriu" (uma vez por pessoa por dia).
+ */
+function Historico({ leadId }: { leadId: string }) {
+  const [itens, setItens] = useState<ItemHistorico[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [tudo, setTudo] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    abrirCredor(leadId).then((r) => {
+      if (!vivo) return;
+      if (r.ok) setItens(r.itens);
+      else setErro(r.error);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [leadId]);
+
+  const mostrados = itens ? (tudo ? itens : itens.slice(0, VISIVEIS)) : [];
+
+  return (
+    <section className="rounded-lg border border-neutral-200 p-3">
+      <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-neutral-900">
+        <History className="size-3.5 text-neutral-500" />
+        Histórico
+      </div>
+      {erro ? (
+        <p className="text-xs text-neutral-500">Não deu pra carregar o histórico: {erro}</p>
+      ) : !itens ? (
+        <p className="flex items-center gap-2 text-xs text-neutral-500">
+          <Spinner /> Carregando…
+        </p>
+      ) : itens.length === 0 ? (
+        <p className="text-xs text-neutral-500">Nada registrado ainda.</p>
+      ) : (
+        <>
+          <ol className={cn('flex flex-col gap-2', tudo && 'max-h-64 overflow-y-auto pr-1')}>
+            {mostrados.map((i, n) => (
+              <li key={`${i.quando}-${n}`} className="flex gap-3 text-xs">
+                <time
+                  dateTime={i.quando}
+                  className="w-[5.5rem] shrink-0 text-neutral-500 tabular-nums"
+                >
+                  {horaCurta.format(new Date(i.quando)).replace(',', '')}
+                </time>
+                <div className="min-w-0">
+                  <div className="text-neutral-900">{i.texto}</div>
+                  {i.detalhe && <div className="truncate text-neutral-500">{i.detalhe}</div>}
+                </div>
+              </li>
+            ))}
+          </ol>
+          {itens.length > VISIVEIS && (
+            <button
+              type="button"
+              onClick={() => setTudo((v) => !v)}
+              className="mt-2 text-xs font-medium text-sky-700 hover:underline"
+            >
+              {tudo ? 'Mostrar menos' : `Ver tudo (${itens.length})`}
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

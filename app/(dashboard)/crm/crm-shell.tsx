@@ -15,6 +15,7 @@ type Props = {
   donos: DonoOption[];
   meuId: string;
   isAdmin: boolean;
+  podeTrocarDono: boolean;
   podeImportar: boolean;
   leadParaAbrir: string | null;
 };
@@ -25,6 +26,7 @@ export function CrmShell({
   donos,
   meuId,
   isAdmin,
+  podeTrocarDono,
   podeImportar,
   leadParaAbrir,
 }: Props) {
@@ -55,6 +57,7 @@ export function CrmShell({
         donos={donos}
         meuId={meuId}
         isAdmin={isAdmin}
+        podeTrocarDono={podeTrocarDono}
         abrirNovo={novoAberto}
         onNovoFechado={() => setNovoAberto(false)}
         leadParaAbrir={leadParaAbrir}

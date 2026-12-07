@@ -95,3 +95,42 @@ export function separarCargo(nome: string): { nome: string; cargo: string | null
 export function credores(n: number): string {
   return `${n.toLocaleString('pt-BR')} ${n === 1 ? 'credor' : 'credores'}`;
 }
+
+/** O que cada pessoa fez hoje (resumo_atividade_dia, migration 061). */
+export type ResumoDia = {
+  /** Credores diferentes que abriu. */
+  abertos: number;
+  /** Mensagens de WhatsApp que mandou. */
+  mensagens: number;
+  /** Mudanças de etapa. */
+  etapas: number;
+  /** Hora do último movimento (ISO). */
+  ultimo: string | null;
+};
+
+const horaSP = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/**
+ * A linha "Hoje" do cartão da pasta: o Renato bate o olho e vê se a pessoa
+ * trabalhou. Ex.: "abriu 12 · 5 msgs" e "último às 15:42".
+ */
+export function fraseResumoDia(r: ResumoDia | undefined): {
+  feito: string;
+  ultimo: string | null;
+} {
+  if (!r || (!r.abertos && !r.mensagens && !r.etapas && !r.ultimo))
+    return { feito: 'nada ainda', ultimo: null };
+  const partes: string[] = [];
+  if (r.abertos) partes.push(`abriu ${r.abertos}`);
+  if (r.mensagens) partes.push(`${r.mensagens} ${r.mensagens === 1 ? 'msg' : 'msgs'}`);
+  if (r.etapas) partes.push(`${r.etapas} ${r.etapas === 1 ? 'etapa' : 'etapas'}`);
+  return {
+    // Só cadastrou credor, trocou dono ou mexeu em telefone/proposta.
+    feito: partes.join(' · ') || 'mexeu em credores',
+    ultimo: r.ultimo ? `último às ${horaSP.format(new Date(r.ultimo))}` : null,
+  };
+}

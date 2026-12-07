@@ -10,7 +10,7 @@ import { SectionHero } from '@/components/ui/section-hero';
 import { cn } from '@/lib/utils';
 import { lerTudo } from '@/lib/regras/executar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
-import { contar, credores, montarPastas, type LinhaPasta } from '@/lib/crm/pastas';
+import { contar, credores, montarPastas, type LinhaPasta, type ResumoDia } from '@/lib/crm/pastas';
 import { MinhaPasta, PastasFuncionarios } from './pastas';
 
 // `lead` abre aquele card: é pra onde o sino (tarefa nova) e os "Últimos
@@ -94,7 +94,13 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
   const hoje = hojeEmSaoPaulo();
 
   let pastas: ReturnType<typeof montarPastas> = [];
+  let resumoHoje: Record<string, ResumoDia> = {};
   if (vePastas) {
+    // O que cada um fez hoje (abriu, mensagens, etapas). Se falhar, os
+    // cartões só ficam sem a linha "Hoje".
+    const { data: resumo } = await supabase.rpc('resumo_atividade_dia');
+    resumoHoje = (resumo as Record<string, ResumoDia> | null) ?? {};
+
     // Quem trabalha credor (comercial/broker, gestão, jurídico) aparece mesmo
     // sem nenhum ainda; admin só aparece se tiver credor (contas de teste
     // ficam de fora).
@@ -125,7 +131,12 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
       <SectionHero title="CRM" subtitle={subtitulo} color="blue" />
 
       {vePastas ? (
-        <PastasFuncionarios pastas={pastas} selecionada={pastaSelecionada} origem={params.origem} />
+        <PastasFuncionarios
+          pastas={pastas}
+          resumoHoje={resumoHoje}
+          selecionada={pastaSelecionada}
+          origem={params.origem}
+        />
       ) : (
         <MinhaPasta nome={meuPerfil?.nome ?? null} contagem={contar(linhasPastas, hoje)} />
       )}
@@ -186,6 +197,7 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
         donos={donosTodos ?? []}
         meuId={user.id}
         isAdmin={isAdmin}
+        podeTrocarDono={vePastas}
         podeImportar={meuPerfil?.perfil?.slug === 'admin' || meuPerfil?.perfil?.slug === 'gestao'}
         // ?lead=a&lead=b chega como array: aí não abre nenhum.
         leadParaAbrir={typeof params.lead === 'string' ? params.lead : null}
