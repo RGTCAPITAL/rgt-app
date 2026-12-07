@@ -100,7 +100,7 @@ export default async function PrecificacaoPage({ params }: { params: Promise<{ i
   // Admin e gestão definem preço livremente e veem o teto da gestora. O broker
   // (quem negocia com o credor) só se move dentro da faixa e não vê o teto:
   // "por estratégia de venda eu não boto o teto" (Renato, 03/12/2026).
-  const podeEditar = ['admin', 'gestao', 'broker'].includes(role);
+  const podeEditar = ['admin', 'gestao', 'broker', 'comercial'].includes(role);
   const verTeto = ['admin', 'gestao'].includes(role);
 
   const hoje = hojeEmSaoPaulo();

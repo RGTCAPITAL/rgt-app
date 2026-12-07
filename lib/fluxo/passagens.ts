@@ -14,7 +14,7 @@
  * de gravar (a tela pode estar desatualizada).
  */
 
-export type Perfil = 'admin' | 'gestao' | 'juridico' | 'broker';
+export type Perfil = 'admin' | 'gestao' | 'juridico' | 'broker' | 'comercial';
 
 export type Acao =
   | 'enviar_juridico'
@@ -61,7 +61,7 @@ export function comAdvogado(c: ContextoFluxo): boolean {
   return c.juridicoId !== null && comQuem(c) === c.juridicoId;
 }
 
-const TOCAM_OPERACAO: readonly Perfil[] = ['admin', 'gestao', 'juridico', 'broker'];
+const TOCAM_OPERACAO: readonly Perfil[] = ['admin', 'gestao', 'juridico', 'broker', 'comercial'];
 
 /**
  * Ações que a pessoa logada vê no painel da etapa. Admin vê tudo (é a saída

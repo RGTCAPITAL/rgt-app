@@ -140,8 +140,8 @@ export default async function DashboardPage() {
     );
   }
 
-  // ===== BROKER =====
-  if (perfil === 'broker') {
+  // ===== BROKER e COMERCIAL (só as operações dele) =====
+  if (perfil === 'broker' || perfil === 'comercial') {
     const { data: minhas } = await supabase
       .from('operacoes')
       .select(
@@ -159,7 +159,11 @@ export default async function DashboardPage() {
 
     return (
       <div>
-        <Header primeiroNome={primeiroNome} perfilLabel="Broker" cta />
+        <Header
+          primeiroNome={primeiroNome}
+          perfilLabel={perfil === 'comercial' ? 'Comercial' : 'Broker'}
+          cta
+        />
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Kpi
             label="Em andamento"

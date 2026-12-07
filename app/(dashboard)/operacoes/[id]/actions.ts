@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { indiceEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
+import { veSoOSeu } from '@/lib/auth/perfis';
 
 type ChangeEtapaResult = { ok: true } | { ok: false; error: string };
 
@@ -112,7 +113,7 @@ export async function registrarAceite(
     .single<{ perfil: { slug: string } | null }>();
 
   const role = usuario?.perfil?.slug ?? '';
-  if (!['admin', 'gestao', 'broker'].includes(role)) {
+  if (!['admin', 'gestao', 'broker', 'comercial'].includes(role)) {
     return { ok: false, error: 'Sem permissão pra registrar aceite.' };
   }
 
@@ -130,7 +131,7 @@ export async function registrarAceite(
   // a faixa de oferta da LOA. Aqui o broker só confirma o que já está salvo:
   // mandar outro número por este caminho pularia a faixa.
   if (
-    role === 'broker' &&
+    veSoOSeu(role) &&
     precoProposto !== null &&
     op.preco_proposto !== null &&
     Math.abs(precoProposto - op.preco_proposto) > 0.005
@@ -140,7 +141,7 @@ export async function registrarAceite(
       error: 'Ajuste o preço no painel da proposta antes de registrar o aceite.',
     };
   }
-  if (role === 'broker' && op.preco_proposto === null && aceitou) {
+  if (veSoOSeu(role) && op.preco_proposto === null && aceitou) {
     return {
       ok: false,
       error: 'Defina o preço no painel da proposta antes de registrar o aceite.',

@@ -172,11 +172,11 @@ export function ProspeccaoTable({
 
   const canImport = role === 'admin' || role === 'gestao';
   const canWrite = ['admin', 'gestao', 'broker'].includes(role);
-  // Mesma lista do exigirPerfil em enriquecerLoteDjen: a action recusa broker,
-  // então o botão nem aparece pra ele. A seleção de linhas só existe pra
-  // alimentar esse lote, e some junto — broker com checkbox e uma barra que
-  // só tem "Limpar" era convite a achar que algo estava quebrado.
-  const canEnriquecer = ['admin', 'gestao', 'juridico'].includes(role);
+  // A action de enriquecer também aceita o jurídico, mas no Banco ele só lê
+  // (combinado em 07/12: o Robson consulta, não gasta consulta da Judit por
+  // aqui). Broker também não enriquece. A seleção de linhas só existe pra
+  // alimentar esse lote e o Distribuir, e some junto.
+  const canEnriquecer = role === 'admin' || role === 'gestao';
   // Distribuir pra equipe é da gestão (pedido do Renato em 03/12/2026).
   const podeDistribuir = role === 'admin' || role === 'gestao';
   const canSelecionar = canEnriquecer || podeDistribuir;

@@ -45,7 +45,7 @@ const vazioVira = (v: string) => (v.trim() === '' ? null : v.trim());
  * documentos são obrigatórios); o resto vai pra `operacao_cedente`.
  */
 export async function salvarCedente(operacaoId: string, d: DadosCedente): Promise<Result> {
-  const gate = await exigirPerfil(['admin', 'gestao', 'juridico', 'broker']);
+  const gate = await exigirPerfil(['admin', 'gestao', 'juridico', 'broker', 'comercial']);
   if (!gate.ok) return { ok: false, error: gate.error };
 
   if (d.estado_civil && !ESTADOS_CIVIS.includes(d.estado_civil)) {

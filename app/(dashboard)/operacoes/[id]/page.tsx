@@ -284,6 +284,7 @@ export default async function OperacaoDetalhePage({
     gestao: 'Gestão',
     juridico: 'Jurídico',
     broker: 'Broker',
+    comercial: 'Comercial',
   };
   const pessoas = usuariosOpt ?? [];
   const comQuemId = comQuem({
@@ -492,7 +493,7 @@ export default async function OperacaoDetalhePage({
               definidoEm: op.preco_proposto_em,
               definidoPor: op.definidor?.nome ?? null,
             }}
-            podeEditar={['admin', 'gestao', 'broker'].includes(role)}
+            podeEditar={['admin', 'gestao', 'broker', 'comercial'].includes(role)}
             verTeto={['admin', 'gestao'].includes(role)}
             loa={op.loa}
             desagio={desagio}

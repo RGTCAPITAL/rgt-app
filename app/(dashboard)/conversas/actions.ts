@@ -76,7 +76,7 @@ export async function atribuirDono(
  * é explícita que o robô não retoma uma conversa que um humano assumiu.
  */
 export async function assumirConversa(conversaId: string): Promise<Resultado> {
-  const auth = await exigirPerfil(['admin', 'gestao', 'broker']);
+  const auth = await exigirPerfil(['admin', 'gestao', 'broker', 'comercial']);
   if (!auth.ok) return { ok: false, error: auth.error };
 
   const supabase = await createClient();
@@ -112,7 +112,7 @@ export async function assumirConversa(conversaId: string): Promise<Resultado> {
  * 3. Atualiza o status com o resultado da Meta.
  */
 export async function responderConversa(conversaId: string, texto: string): Promise<Resultado> {
-  const auth = await exigirPerfil(['admin', 'gestao', 'broker']);
+  const auth = await exigirPerfil(['admin', 'gestao', 'broker', 'comercial']);
   if (!auth.ok) return { ok: false, error: auth.error };
 
   const conteudo = texto.trim();

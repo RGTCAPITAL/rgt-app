@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 
 type Result = { ok: true } | { ok: false; error: string };
 
-const PERFIS = ['admin', 'gestao', 'juridico', 'broker'] as const;
+const PERFIS = ['admin', 'gestao', 'juridico', 'broker', 'comercial'] as const;
 const STATUS = ['pendente', 'em_andamento', 'concluida', 'cancelada'] as const;
 
 export async function criarTarefa(payload: {

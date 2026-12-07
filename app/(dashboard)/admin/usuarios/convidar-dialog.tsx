@@ -19,7 +19,17 @@ import { Spinner } from '@/components/ui/spinner';
 import { convidarUsuario } from './actions';
 
 const PERFIS = [
-  { value: 'broker', label: 'Broker', ajuda: 'Vê só os próprios credores e operações' },
+  {
+    value: 'comercial',
+    label: 'Comercial',
+    ajuda:
+      'Estagiário de vendas: só a própria pasta de credores, as conversas e as operações dele. Não vê o Banco de processos',
+  },
+  {
+    value: 'broker',
+    label: 'Broker/Parceiro',
+    ajuda: 'Parceiro de fora: só os próprios credores e operações, e vê o Banco de processos',
+  },
   { value: 'juridico', label: 'Jurídico', ajuda: 'Due diligence, documentos e consulta Judit' },
   { value: 'gestao', label: 'Gestão', ajuda: 'Vê tudo, importa planilhas, gerencia pipeline' },
   { value: 'admin', label: 'Admin', ajuda: 'Controle total, incluindo usuários' },
@@ -29,7 +39,8 @@ export function ConvidarDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
-  const [perfil, setPerfil] = useState<string>('broker');
+  // Quem mais entra é estagiário.
+  const [perfil, setPerfil] = useState<string>('comercial');
   const [pending, startTransition] = useTransition();
 
   function submeter() {

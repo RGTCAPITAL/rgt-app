@@ -66,7 +66,7 @@ export async function salvarPrecoProposto(
   // Broker negocia dentro da faixa da LOA; admin e gestão podem sair dela
   // explicando o motivo (Renato, 03/12/2026: o estagiário "consegue mudar essa
   // porcentagem", entre o mínimo e o máximo).
-  if (!['admin', 'gestao', 'broker'].includes(role)) {
+  if (!['admin', 'gestao', 'broker', 'comercial'].includes(role)) {
     return { ok: false, error: 'Seu perfil não pode definir preço.' };
   }
   const livre = role === 'admin' || role === 'gestao';

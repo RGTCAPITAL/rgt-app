@@ -7,7 +7,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 
 type Result = { ok: true } | { ok: false; error: string };
 
-const PERFIS_VALIDOS = ['admin', 'gestao', 'juridico', 'broker'] as const;
+const PERFIS_VALIDOS = ['admin', 'gestao', 'juridico', 'broker', 'comercial'] as const;
 type PerfilSlug = (typeof PERFIS_VALIDOS)[number];
 
 async function requireAdmin() {

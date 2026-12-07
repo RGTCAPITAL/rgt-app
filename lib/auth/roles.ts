@@ -1,6 +1,8 @@
 import { createClient } from '@/lib/supabase/server';
 
-export type Role = 'admin' | 'gestao' | 'juridico' | 'broker';
+import type { Role } from './perfis';
+
+export type { Role } from './perfis';
 
 /**
  * Gate de perfil pra server actions.

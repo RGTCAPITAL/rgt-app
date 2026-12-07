@@ -19,17 +19,20 @@ import {
   Plus,
   type LucideIcon,
 } from 'lucide-react';
-import type { Role } from '@/lib/auth/roles';
+import { veBanco, type Role } from '@/lib/auth/perfis';
 
 export type NavItem = {
   label: string;
   href: string;
   icon: LucideIcon;
+  /** Só pra quem a página aceita. Sem isso, aparece pra todo mundo. */
+  mostrar?: (perfil: string | null) => boolean;
 };
 
 export const NAV_BASE: NavItem[] = [
   { label: 'Dashboard', href: '/', icon: Home },
-  { label: 'Banco de processos', href: '/admin/prospeccao', icon: Search },
+  // O Comercial (estagiário) não vê: são dados de pessoas (Renato, 03/12).
+  { label: 'Banco de processos', href: '/admin/prospeccao', icon: Search, mostrar: veBanco },
   { label: 'CRM', href: '/crm', icon: Users },
   { label: 'Conversas', href: '/conversas', icon: MessagesSquare },
   { label: 'Operações', href: '/operacoes', icon: Briefcase },
@@ -67,7 +70,9 @@ export function SidebarNav({ perfil }: { perfil: string | null }) {
   // "Nova operação" separada e em cima (Renato, 03/12/2026): é a porta de
   // entrada de quem cadastra, inclusive do parceiro externo no futuro.
   // Mesmos perfis que a RLS deixa criar operação.
-  const podeCriar = perfil === 'admin' || perfil === 'gestao' || perfil === 'broker';
+  const podeCriar =
+    perfil === 'admin' || perfil === 'gestao' || perfil === 'broker' || perfil === 'comercial';
+  const base = NAV_BASE.filter((item) => !item.mostrar || item.mostrar(perfil));
 
   return (
     <nav className="flex flex-col gap-1">
@@ -80,7 +85,7 @@ export function SidebarNav({ perfil }: { perfil: string | null }) {
           Nova operação
         </Link>
       )}
-      {NAV_BASE.map((item) => (
+      {base.map((item) => (
         <NavLink key={item.href} item={item} active={itemAtivo(pathname, item.href)} />
       ))}
       {admin.length > 0 && (

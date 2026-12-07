@@ -38,7 +38,7 @@ export interface DadosDisparo {
 export async function dadosParaDisparo(
   leadId: string,
 ): Promise<{ ok: true; dados: DadosDisparo } | { ok: false; error: string }> {
-  const auth = await exigirPerfil(['admin', 'gestao', 'broker']);
+  const auth = await exigirPerfil(['admin', 'gestao', 'broker', 'comercial']);
   if (!auth.ok) return { ok: false, error: auth.error };
 
   const supabase = await createClient();
@@ -82,7 +82,7 @@ const entradaSchema = z.object({
 export async function dispararModelo(
   input: z.infer<typeof entradaSchema>,
 ): Promise<{ ok: true; conversaId: string } | { ok: false; error: string }> {
-  const auth = await exigirPerfil(['admin', 'gestao', 'broker']);
+  const auth = await exigirPerfil(['admin', 'gestao', 'broker', 'comercial']);
   if (!auth.ok) return { ok: false, error: auth.error };
 
   const parsed = entradaSchema.safeParse(input);

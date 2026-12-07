@@ -166,7 +166,7 @@ export default async function DocumentosPage({
             nome={op.cedente_nome}
             cpf={fmtCpf(op.cedente_cpf)}
             inicial={inicial}
-            podeEditar={['admin', 'gestao', 'juridico', 'broker'].includes(role)}
+            podeEditar={['admin', 'gestao', 'juridico', 'broker', 'comercial'].includes(role)}
           />
         }
         rodapeCertidoes={

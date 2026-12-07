@@ -6,6 +6,7 @@ import { STATUS_LEAD, type StatusLead } from '@/lib/leads';
 import { leadFormSchema, valorParaNumero } from './lead-schemas';
 import { titleCase } from '@/lib/formatters';
 import { repassarTarefasDeRegra } from '@/lib/tarefas/repassar';
+import { veSoOSeu } from '@/lib/auth/perfis';
 
 type Result<T = void> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -42,13 +43,13 @@ export async function criarLead(payload: Record<string, unknown>): Promise<Resul
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: 'Sessão expirada.' };
 
-  // Broker só cria pra si mesmo — força dono_id = self
+  // Broker e Comercial só criam pra si mesmos: força dono_id = self
   const { data: usuario } = await supabase
     .from('usuarios')
     .select('perfil:perfis(slug)')
     .eq('id', user.id)
     .single<{ perfil: { slug: string } | null }>();
-  const isBroker = usuario?.perfil?.slug === 'broker';
+  const soOSeu = veSoOSeu(usuario?.perfil?.slug);
 
   const insert = {
     nome: titleCase(parsed.data.nome),
@@ -57,7 +58,7 @@ export async function criarLead(payload: Record<string, unknown>): Promise<Resul
     cpf_cnpj: parsed.data.cpf_cnpj || null,
     origem: parsed.data.origem,
     notas: parsed.data.notas || null,
-    dono_id: isBroker ? user.id : parsed.data.dono_id || null,
+    dono_id: soOSeu ? user.id : parsed.data.dono_id || null,
     status: 'novo' as const,
     ...dadosPrecatorio(parsed.data),
   };

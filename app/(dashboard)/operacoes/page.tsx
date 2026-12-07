@@ -27,6 +27,7 @@ import {
 import { buttonVariants } from '@/components/ui/button';
 import { SectionHero, KpiTile } from '@/components/ui/section-hero';
 import { cn } from '@/lib/utils';
+import { veSoOSeu } from '@/lib/auth/perfis';
 
 const ETAPAS = [
   { value: 'precificacao', label: 'Precificação' },
@@ -114,7 +115,8 @@ export default async function OperacoesPage({
     .single<{ perfil: { slug: string; permissoes: Record<string, unknown> | null } | null }>();
   const podeMunicipal = Boolean(usuario?.perfil?.permissoes?.['pode_esfera_municipal']);
   const esferasVisiveis = podeMunicipal ? ESFERAS : ESFERAS.filter((e) => e.value !== 'municipal');
-  const isBroker = usuario?.perfil?.slug === 'broker';
+  // Quem só vê as suas não precisa da coluna Dono.
+  const isBroker = veSoOSeu(usuario?.perfil?.slug);
 
   const page = Math.max(1, parseInt(params.page ?? '1', 10) || 1);
   const from = (page - 1) * PAGE_SIZE;

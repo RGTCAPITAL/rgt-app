@@ -388,7 +388,8 @@ export function FolhaCalculo({
 
       {!podeEditar && (
         <p className="text-xs text-neutral-400">
-          Você está vendo em modo leitura. Definir preço exige perfil admin, gestão ou broker.
+          Você está vendo em modo leitura. Definir preço exige perfil admin, gestão, comercial ou
+          broker.
         </p>
       )}
     </div>

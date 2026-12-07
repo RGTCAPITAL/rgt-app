@@ -48,6 +48,7 @@ const PERFIL: Record<string, string> = {
   gestao: 'Gestão',
   juridico: 'Jurídico',
   broker: 'Broker',
+  comercial: 'Comercial',
 };
 
 const ERRO_CARREGAR = 'Não foi possível carregar agora. Recarregue a página.';

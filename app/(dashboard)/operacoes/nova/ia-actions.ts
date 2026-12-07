@@ -20,7 +20,7 @@ export type ExtrairResult =
 export async function extrairDoOficio(formData: FormData): Promise<ExtrairResult> {
   // Chamada custa dinheiro por documento — mesma regra da Judit: checar perfil
   // ANTES de gastar, porque RLS só barraria na hora de gravar.
-  const gate = await exigirPerfil(['admin', 'gestao', 'juridico', 'broker']);
+  const gate = await exigirPerfil(['admin', 'gestao', 'juridico', 'broker', 'comercial']);
   if (!gate.ok) return { ok: false, error: gate.error };
 
   const file = formData.get('file');

@@ -34,6 +34,7 @@ const PERFIS_LABEL: Record<string, string> = {
   gestao: 'Gestão',
   juridico: 'Jurídico',
   broker: 'Broker',
+  comercial: 'Comercial',
 };
 
 const STATUS_LABEL: Record<string, { label: string; cor: string }> = {

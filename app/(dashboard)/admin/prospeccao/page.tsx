@@ -17,6 +17,7 @@ import { ReconsolidarDialog } from './reconsolidar-dialog';
 import { ImportForm } from './importar/import-form';
 import { BuscaDiario } from './busca-diario';
 import { TRIBUNAIS_DJEN } from '@/lib/djen/tribunais';
+import { veBanco } from '@/lib/auth/perfis';
 
 const PAGE_SIZE = 200;
 
@@ -53,7 +54,7 @@ export default async function ProspeccaoPage({
     .single<{ perfil: { slug: string } | null }>();
   const role = usuario?.perfil?.slug;
 
-  if (!role || !['admin', 'gestao', 'broker'].includes(role)) {
+  if (!role || !veBanco(role)) {
     return (
       <div className="mx-auto max-w-2xl">
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
@@ -153,10 +154,11 @@ export default async function ProspeccaoPage({
       m[dia] = (m[dia] ?? 0) + 1;
       porDono.set(l.dono_id, m);
     }
-    // Recebe credor quem trabalha credor: gestão e comercial (broker). Diretoria
-    // e admin ficam de fora (contas de teste), e o jurídico não enxerga o CRM.
+    // Recebe credor quem trabalha credor: gestão e Comercial (estagiários).
+    // Admin (contas de teste), jurídico (não enxerga o CRM) e Broker/Parceiro
+    // (de fora: traz os próprios credores) ficam de fora.
     equipe = (usuarios ?? [])
-      .filter((u) => u.ativo && !['admin', 'juridico'].includes(u.perfil?.slug ?? ''))
+      .filter((u) => u.ativo && ['gestao', 'comercial'].includes(u.perfil?.slug ?? ''))
       .map((u) => ({
         id: u.id,
         nome: u.nome ?? 'Sem nome',

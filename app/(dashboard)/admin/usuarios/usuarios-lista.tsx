@@ -27,7 +27,8 @@ export type UsuarioRow = {
 };
 
 const PERFIS = [
-  { value: 'broker', label: 'Broker' },
+  { value: 'comercial', label: 'Comercial' },
+  { value: 'broker', label: 'Broker/Parceiro' },
   { value: 'juridico', label: 'Jurídico' },
   { value: 'gestao', label: 'Gestão' },
   { value: 'admin', label: 'Admin' },
@@ -46,6 +47,7 @@ function corPerfil(slug: string | null): string {
   if (slug === 'gestao') return 'bg-blue-100 text-blue-800';
   if (slug === 'juridico') return 'bg-purple-100 text-purple-800';
   if (slug === 'broker') return 'bg-neutral-100 text-neutral-800';
+  if (slug === 'comercial') return 'bg-sky-100 text-sky-800';
   return 'bg-amber-100 text-amber-800'; // NULL = sem perfil
 }
 

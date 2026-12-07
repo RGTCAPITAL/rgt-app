@@ -41,6 +41,7 @@ const PERFIS_LABEL: Record<string, string> = {
   gestao: 'Gestão',
   juridico: 'Jurídico',
   broker: 'Broker',
+  comercial: 'Comercial',
 };
 
 function estaAtrasada(prazo: string | null, status: string): boolean {

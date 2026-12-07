@@ -14,6 +14,7 @@ import { Composer } from './composer';
 import { AssumirConversa } from './assumir';
 import { ConversasAoVivo } from './ao-vivo';
 import { AtribuirDono } from './atribuir-dono';
+import { veSoOSeu } from '@/lib/auth/perfis';
 
 type SearchParams = { c?: string; demo?: string };
 
@@ -112,7 +113,7 @@ export default async function ConversasPage({
     .eq('id', user.id)
     .single<{ perfil: { slug: string } | null }>();
   const role = meuPerfil?.perfil?.slug;
-  if (!role || !['admin', 'gestao', 'broker'].includes(role)) redirect('/');
+  if (!role || !['admin', 'gestao', 'broker', 'comercial'].includes(role)) redirect('/');
 
   const demo = demoDisponivel(sp.demo);
   const conectado = whatsappConectado();
@@ -132,7 +133,7 @@ export default async function ConversasPage({
   const ordenadas = ordenarConversas(conversas);
   const selecionada = ordenadas.find((c) => c.id === sp.c) ?? null;
   const esperando = ordenadas.filter(esperaBroker).length;
-  const verTodas = role !== 'broker';
+  const verTodas = !veSoOSeu(role);
 
   // Quem pode receber conversa: os mesmos donos que o CRM oferece.
   let donos: { id: string; nome: string | null }[] = [];
