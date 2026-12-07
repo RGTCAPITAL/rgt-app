@@ -50,6 +50,9 @@ export function AvisosAoVivo({ userId }: { userId: string }) {
           },
         ),
       'avisos',
+      // Aviso criado enquanto a conexão estava caída não chega pelo Realtime:
+      // na volta, o sino é lido de novo.
+      { aoReconectar: () => router.refresh() },
     );
   }, [userId, router]);
 

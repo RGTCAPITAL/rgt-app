@@ -42,6 +42,8 @@ export function ConversasAoVivo() {
             recarregar,
           ),
       'conversas',
+      // Mensagem que chegou com a conexão caída: lê a tela de novo na volta.
+      { aoReconectar: recarregar },
     );
 
     return () => {
