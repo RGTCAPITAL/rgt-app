@@ -4,6 +4,7 @@ import { Fragment, useMemo, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
+  Inbox,
   Search,
   Sparkles,
   UserPlus,
@@ -102,7 +103,11 @@ type Props = {
 
 const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof Clock }> = {
   importado: { label: 'Importado', color: 'bg-neutral-100 text-neutral-700', icon: Clock },
-  enriquecido: { label: 'Enriquecido', color: 'bg-blue-100 text-blue-700', icon: Sparkles },
+  // No banco o status do robô ainda se chama `enriquecido`, mas na tela é
+  // "Disponível": ainda não foi pra ninguém. "Enriquecido" ficou sem sentido
+  // (tudo chega do Diário com credor e advogado) e "Localizado" fica pra
+  // quando entrarem os dados de contato (combinado em 07/12).
+  enriquecido: { label: 'Disponível', color: 'bg-blue-100 text-blue-700', icon: Inbox },
   em_prospeccao: {
     label: 'Em prospecção',
     color: 'bg-purple-100 text-purple-700',
@@ -124,7 +129,7 @@ const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof 
 function textoSemCedente(djenStatus: string): string {
   if (djenStatus === 'not_found') return '(Sem publicação no DJEN)';
   if (djenStatus === 'ok') return '(Credor não identificado)';
-  return '(Ainda não enriquecido)';
+  return '(Ainda sem dados do Diário)';
 }
 
 // Cabeçalho de bloco da fila: cinza nos blocos que dá pra ligar, amarelo no
@@ -169,6 +174,11 @@ export function ProspeccaoTable({
   const [dialogLead, setDialogLead] = useState<Row | null>(null);
   const [dialogDescarte, setDialogDescarte] = useState<Row | null>(null);
   const [distribuindo, setDistribuindo] = useState(false);
+  // Quantos o "Marcar os N primeiros" pega. Começa na meta de um dia de uma
+  // pessoa, mas nem sempre é ela (pedido do Mateo, 07/12): a gestão digita.
+  // Texto e não número pra deixar apagar e redigitar sem pular pra 1.
+  const [qtdMarcar, setQtdMarcar] = useState(String(META_DIARIA));
+  const qtd = Math.min(Math.max(Number.parseInt(qtdMarcar, 10) || 0, 0), 500);
 
   const canImport = role === 'admin' || role === 'gestao';
   const canWrite = ['admin', 'gestao', 'broker'].includes(role);
@@ -230,17 +240,29 @@ export function ProspeccaoTable({
     }
   }
 
-  // "Marcar os 16 primeiros": a meta do dia de uma pessoa, na ordem da tela
-  // (em "Melhores primeiro", os 16 melhores). Pula sem nome do credor e com
-  // alerta grave: esses não dão pra distribuir.
+  // "Marcar os N primeiros", na ordem da tela (em "Melhores primeiro", os N
+  // melhores). Pula sem nome do credor e com alerta grave: esses não dão pra
+  // distribuir.
   const primeiros = useMemo(
     () =>
       escolhiveis
         .filter((r) => r.cedente_nome_provavel?.trim() && !temAlertaGrave(r.red_flags))
-        .slice(0, META_DIARIA)
+        .slice(0, qtd)
         .map((r) => r.id),
-    [escolhiveis],
+    [escolhiveis, qtd],
   );
+  // Com os N já marcados, o mesmo botão desmarca.
+  const primeirosMarcados = primeiros.length > 0 && primeiros.every((id) => selecionados.has(id));
+
+  function marcarOuDesmarcarPrimeiros() {
+    if (primeirosMarcados) {
+      const next = new Set(selecionados);
+      for (const id of primeiros) next.delete(id);
+      setSelecionados(next);
+    } else {
+      setSelecionados(new Set(primeiros));
+    }
+  }
 
   // Pra distribuir: os selecionados na ordem da tela, só os com nome.
   const paraDistribuir = useMemo(
@@ -436,7 +458,7 @@ export function ProspeccaoTable({
             >
               <option value="">Todos</option>
               <option value="importado">Importado</option>
-              <option value="enriquecido">Enriquecido</option>
+              <option value="enriquecido">Disponível</option>
               <option value="em_prospeccao">Em prospecção</option>
               {/* A fila já tira quem virou lead ou foi descartado; escolher um
                   desses status nela só devolveria a tabela vazia. */}
@@ -454,17 +476,35 @@ export function ProspeccaoTable({
               <Filter className="size-4" />
               {rows.length} resultado{rows.length === 1 ? '' : 's'}
             </span>
-            {podeDistribuir && primeiros.length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-9"
-                onClick={() => setSelecionados(new Set(primeiros))}
-                title="Os primeiros da lista com nome do credor e sem alerta grave"
-              >
-                <ListChecks className="size-3.5" />
-                Marcar os {primeiros.length} primeiros
-              </Button>
+            {podeDistribuir && escolhiveis.length > 0 && (
+              <div className="flex items-center gap-2">
+                <label htmlFor="qtd-marcar" className="text-xs font-medium text-neutral-600">
+                  Quantos
+                </label>
+                <Input
+                  id="qtd-marcar"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={500}
+                  value={qtdMarcar}
+                  onChange={(e) => setQtdMarcar(e.target.value)}
+                  className="h-9 w-20 tabular-nums"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-9"
+                  onClick={marcarOuDesmarcarPrimeiros}
+                  disabled={primeiros.length === 0}
+                  title="Os primeiros da lista com nome do credor e sem alerta grave"
+                >
+                  <ListChecks className="size-3.5" />
+                  {primeirosMarcados
+                    ? `Desmarcar os ${primeiros.length}`
+                    : `Marcar os ${primeiros.length} primeiros`}
+                </Button>
+              </div>
             )}
           </div>
         </div>

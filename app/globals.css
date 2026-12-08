@@ -228,16 +228,20 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   /* A página nova, ou o esqueleto dela enquanto carrega, entra subindo de
      leve. `.pagina` é o <main> do layout; cada página e cada loading.tsx
-     entram como filho direto dele. */
+     entram como filho direto dele.
+     `backwards`, e não `both`: depois de entrar, a página não pode ficar
+     com transform. Com transform sobrando, tudo que é `fixed` lá dentro
+     (a barra do Distribuir no Banco, a janela de tarefa da operação) passa
+     a se prender à página em vez da tela, e some lá no fim da lista. */
   .pagina > * {
-    animation: entrar 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: entrar 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
   }
 
   /* Seção que estava abaixo da tela aparece quando a rolagem chega nela.
      Navegador sem esse recurso mostra a seção parada, sem efeito. */
   @supports (animation-timeline: view()) {
     .revelar {
-      animation: entrar linear both;
+      animation: entrar linear backwards;
       animation-timeline: view();
       animation-range: entry 0% entry 40%;
     }
