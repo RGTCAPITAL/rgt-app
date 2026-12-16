@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useMemo, useState, useTransition } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
@@ -35,7 +35,6 @@ import {
   GRUPO_TEXTO,
   grupoFila,
   ordenarParaFila,
-  proximoPasso,
   resumoGrupos,
   type GrupoFila,
   type VisaoProspeccao,
@@ -47,7 +46,16 @@ import { enriquecerLoteDjen } from './djen-batch-action';
 import { DistribuirDialog, type DiasDistribuir, type PessoaEquipe } from './distribuir-dialog';
 import { VirarLeadDialog } from './virar-lead-dialog';
 import { DescartarDialog } from './descartar-dialog';
-import { ObservacaoCelula } from './observacao-celula';
+import { ProcessoPainel } from './processo-painel';
+import { NOTA_CLS } from './nota-cls';
+import { ArrowRight, MessageSquare, MoreHorizontal } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 
 type Row = {
   id: string;
@@ -75,6 +83,9 @@ type Row = {
   /** Nota 0-100 calculada no banco (nota_processo, migration 060). */
   nota: number | null;
 };
+
+/** A linha do Banco, também usada pelo painel lateral. */
+export type LinhaBanco = Row;
 
 type Props = {
   rows: Row[];
@@ -152,9 +163,6 @@ const GRUPO_CLS: Record<GrupoFila, string> = {
   conferir: 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-50',
 };
 
-/** "Novo" = chegou nas últimas 36 horas (a noite anterior, vista no dia seguinte). */
-const NOVO_MS = 36 * 3600 * 1000;
-
 function fmtBRL(v: number | null): string {
   if (v === null) return '—';
   return Number(v).toLocaleString('pt-BR', {
@@ -184,7 +192,12 @@ export function ProspeccaoTable({
   const [pending, startTransition] = useTransition();
   const [dialogLead, setDialogLead] = useState<Row | null>(null);
   const [dialogDescarte, setDialogDescarte] = useState<Row | null>(null);
-  const [distribuindo, setDistribuindo] = useState(false);
+  // Distribuir pode vir da barra (a seleção) ou do painel (um processo só).
+  const [distribuir, setDistribuir] = useState<{
+    ids: string[];
+    foraSemNome: number;
+    daSelecao: boolean;
+  } | null>(null);
   // Quantos o "Marcar os N primeiros" pega. Começa na meta de um dia de uma
   // pessoa, mas nem sempre é ela (pedido do Mateo, 07/12): a gestão digita.
   // Texto e não número pra deixar apagar e redigitar sem pular pra 1.
@@ -222,9 +235,9 @@ export function ProspeccaoTable({
   const linhas = useMemo(() => (naFila ? ordenarParaFila(rows) : rows), [naFila, rows]);
   const resumo = useMemo(() => resumoGrupos(rows), [rows]);
 
-  // Colunas fixas: processo, credor, advogado, valor, devedor, em que pé está,
-  // situação. A linha-título do bloco precisa cobrir a tabela inteira.
-  const totalColunas = 9 + (canSelecionar ? 1 : 0) + (canWrite ? 1 : 0);
+  // Colunas fixas: nota, credor e processo, devedor, valor, em que pé está,
+  // chegou. A linha-título do bloco precisa cobrir a tabela inteira.
+  const totalColunas = 6 + (canSelecionar ? 1 : 0);
 
   const pendentesSelecionados = useMemo(
     () =>
@@ -284,6 +297,78 @@ export function ProspeccaoTable({
     [linhas, selecionados],
   );
   const semNomeSelecionados = selecionados.size - paraDistribuir.length;
+
+  // Soma dos marcados, com centavos, e quantos entram nela (o Diário traz
+  // muito processo ainda sem valor).
+  const somaSelecao = useMemo(() => {
+    let soma = 0;
+    let comValor = 0;
+    for (const r of rows) {
+      if (!selecionados.has(r.id) || r.valor_face === null) continue;
+      soma += Number(r.valor_face);
+      comValor++;
+    }
+    return { soma, comValor };
+  }, [rows, selecionados]);
+
+  // Painel lateral: o processo aberto fica na URL (?p=<id>) pra o link poder
+  // ser copiado. Troca via history (sem ir ao servidor): o Next sincroniza o
+  // useSearchParams com replaceState.
+  const painelId = sp.get('p');
+  const painelIdx = painelId ? linhas.findIndex((r) => r.id === painelId) : -1;
+  const painelRow = painelIdx >= 0 ? linhas[painelIdx] : null;
+  const dialogoAberto = Boolean(dialogLead || dialogDescarte || distribuir);
+
+  const abrirPainel = useCallback(
+    (id: string | null) => {
+      const params = new URLSearchParams(sp.toString());
+      if (id) params.set('p', id);
+      else params.delete('p');
+      const qs = params.toString();
+      window.history.replaceState(null, '', qs ? `?${qs}` : window.location.pathname);
+    },
+    [sp],
+  );
+
+  // Atalhos: J/K anda entre os processos com o painel aberto; Esc fecha o
+  // painel ou, sem painel, limpa a seleção. Nada disso vale digitando num campo
+  // ou com um diálogo (descartar, CRM, distribuir) aberto.
+  const atalhos = useRef({ painelIdx, painelRow, linhas, dialogoAberto, abrirPainel });
+  useEffect(() => {
+    atalhos.current = { painelIdx, painelRow, linhas, dialogoAberto, abrirPainel };
+  });
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const alvo = e.target as HTMLElement | null;
+      if (alvo?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const a = atalhos.current;
+      if (a.dialogoAberto) return;
+      const tecla = e.key.toLowerCase();
+      if (a.painelRow && (tecla === 'j' || tecla === 'k')) {
+        const prox = a.linhas[a.painelIdx + (tecla === 'j' ? 1 : -1)];
+        if (prox) {
+          e.preventDefault();
+          a.abrirPainel(prox.id);
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (a.painelRow) a.abrirPainel(null);
+        else setSelecionados(new Set());
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  function cliqueNaLinha(e: React.MouseEvent, id: string) {
+    // Checkbox, botões e links da linha têm ação própria; e quem está
+    // selecionando o nº do processo pra copiar não quer abrir o painel.
+    if ((e.target as HTMLElement).closest('button, input, a, label, textarea, select')) return;
+    if (window.getSelection()?.toString()) return;
+    abrirPainel(id);
+  }
 
   function selecionarPendentes() {
     setSelecionados(new Set(rows.filter((r) => r.judit_status === 'pendente').map((r) => r.id)));
@@ -543,48 +628,86 @@ export function ProspeccaoTable({
         </div>
       </Card>
 
-      {/* Barra fixa no rodapé enquanto houver seleção: com 200 linhas, a barra
-          no topo sumia da tela assim que a gestão rolava pra marcar mais. */}
+      {/* Barra escura fixa no rodapé enquanto houver seleção (maquete
+          banco-1): com 200 linhas, a barra no topo sumia ao rolar. */}
       {canSelecionar && selecionados.size > 0 && (
-        <div className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4">
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm shadow-xl">
-            <span className="text-neutral-900">
-              <strong>{selecionados.size}</strong> selecionado{selecionados.size === 1 ? '' : 's'}
-              {podeDistribuir && semNomeSelecionados > 0 && (
-                <span className="ml-1 text-amber-700">({semNomeSelecionados} sem nome)</span>
-              )}
+        <div className="fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#0b0b0c] px-3 py-2.5 text-sm text-white shadow-2xl">
+            <span className="flex items-center gap-2 pl-1">
+              <span className="rounded-md bg-white px-1.5 text-[13px] font-semibold text-neutral-900 tabular-nums">
+                {selecionados.size}
+              </span>
+              selecionado{selecionados.size === 1 ? '' : 's'}
             </span>
+            <span className="h-6 w-px bg-white/15" />
+            <span className="leading-tight">
+              <span className="block font-semibold tabular-nums">{fmtBRL(somaSelecao.soma)}</span>
+              <span className="block text-[11px] text-white/55">
+                em {somaSelecao.comValor} com valor
+              </span>
+            </span>
+            {podeDistribuir && semNomeSelecionados > 0 && (
+              <span
+                className="flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-300"
+                title="Sem nome do credor não dá pra distribuir: ficam de fora"
+              >
+                <AlertTriangle className="size-3.5" />
+                {semNomeSelecionados} sem nome
+              </span>
+            )}
+            {/* "Buscar contato" (consulta paga de telefone) entra aqui, antes do
+                Distribuir, quando a etapa de contato chegar. */}
             {podeDistribuir && (
               <Button
                 size="sm"
-                onClick={() => setDistribuindo(true)}
+                onClick={() =>
+                  setDistribuir({
+                    ids: paraDistribuir.map((r) => r.id),
+                    foraSemNome: semNomeSelecionados,
+                    daSelecao: true,
+                  })
+                }
                 disabled={paraDistribuir.length === 0}
-                className="ml-2"
+                className="h-9 bg-white px-3 text-neutral-900 hover:bg-neutral-100"
               >
                 <Send className="size-3.5" />
                 Distribuir {paraDistribuir.length}
+                <span className="font-normal text-neutral-500">
+                  para {dias.proximoRotulo.toLowerCase()}
+                </span>
+                <ArrowRight className="size-3.5" />
               </Button>
             )}
-            {/* Enriquecer pelo Diário só faz sentido pra quem ainda está pendente
-                (hoje o robô já chega com tudo); o botão só aparece se houver. */}
-            {canEnriquecer && juditOn && pendentesSelecionados.length > 0 && (
-              <Button size="sm" variant="outline" onClick={enriquecer} disabled={pending}>
-                {pending ? (
-                  <>
-                    <Spinner size={3} />
-                    Enriquecendo…
-                  </>
-                ) : (
-                  <>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Mais ações"
+                className="flex size-9 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                {pending ? <Spinner size={3} /> : <MoreHorizontal className="size-4" />}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" className="min-w-56">
+                {/* Enriquecer pelo Diário só serve pra quem ainda está pendente
+                    (hoje o robô já chega com tudo). */}
+                {canEnriquecer && juditOn && pendentesSelecionados.length > 0 && (
+                  <DropdownMenuItem onClick={enriquecer} disabled={pending}>
                     <Sparkles className="size-3.5" />
                     Enriquecer com DJEN ({pendentesSelecionados.length})
-                  </>
+                  </DropdownMenuItem>
                 )}
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => setSelecionados(new Set())}>
-              Limpar
-            </Button>
+                <DropdownMenuItem onClick={() => setSelecionados(new Set())}>
+                  <XCircle className="size-3.5" />
+                  Limpar seleção
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <button
+              type="button"
+              onClick={() => setSelecionados(new Set())}
+              title="Limpar seleção (Esc)"
+              className="rounded-md border border-white/20 px-1.5 py-0.5 text-xs text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              Esc
+            </button>
           </div>
         </div>
       )}
@@ -605,13 +728,15 @@ export function ProspeccaoTable({
           )}
         </Card>
       ) : (
-        <Card className="overflow-hidden">
+        <Card className={cn('overflow-hidden p-0', selecionados.size > 0 && 'mb-24')}>
           <div className="overflow-x-auto">
+            {/* Uma linha por processo (redesign 16/12): advogado e observação
+                saíram da linha e foram pro painel que abre no clique. */}
             <Table>
               <TableHeader>
-                <TableRow>
+                <TableRow className="text-xs">
                   {canSelecionar && (
-                    <TableHead className="w-8">
+                    <TableHead className="w-10 pl-4">
                       <input
                         type="checkbox"
                         aria-label="Marcar todos"
@@ -624,36 +749,25 @@ export function ProspeccaoTable({
                     </TableHead>
                   )}
                   <TableHead className="w-14">Nota</TableHead>
-                  <TableHead>Nº Processo</TableHead>
-                  <TableHead>Credor</TableHead>
-                  <TableHead>Advogado</TableHead>
-                  <TableHead className="text-right">Valor</TableHead>
+                  <TableHead>Credor e processo</TableHead>
                   <TableHead>Devedor</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
                   <TableHead>Em que pé está</TableHead>
-                  <TableHead>Observação</TableHead>
-                  <TableHead>Situação</TableHead>
-                  {canWrite && <TableHead className="text-right">Ações</TableHead>}
+                  <TableHead className="w-20 pr-4">Chegou</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {linhas.map((r, i) => {
                   const s = STATUS_LABEL[r.status];
-                  const StatusIcon = s?.icon ?? Clock;
                   const isTerminal = r.status === 'lead_criado' || r.status === 'descartado';
                   const flags = ordenarFlagsParaExibir(r.red_flags);
                   const cedente = r.cedente_nome_provavel?.trim();
-                  // Linha que já virou lead ou foi descartada (aparece em "todos")
-                  // não tem ligação pela frente — o passo seria ruído.
-                  const passo = isTerminal ? null : proximoPasso(r);
-                  // Grave e espólio mudam com quem o broker fala (ou se fala):
-                  // esses saem em amarelo; os outros passos são orientação. O
-                  // espólio é reconhecido pela frase de proximoPasso, que começa
-                  // com "Espólio:" — fila.ts não expõe o tipo do passo.
-                  const passoAtencao =
-                    passo !== null && (temAlertaGrave(r.red_flags) || /^esp[óo]lio/i.test(passo));
+                  const devedor = devedorCurto(r.ente_devedor_nome);
+                  const subDevedor = [r.esfera, r.natureza_credito].filter(Boolean).join(' · ');
                   const grupo = naFila ? grupoFila(r) : null;
                   const abreGrupo =
                     grupo !== null && (i === 0 || grupoFila(linhas[i - 1]) !== grupo);
+                  const aberto = r.id === painelId;
                   return (
                     <Fragment key={r.id}>
                       {grupo !== null && abreGrupo && (
@@ -678,13 +792,18 @@ export function ProspeccaoTable({
                         </TableRow>
                       )}
                       <TableRow
+                        onClick={(e) => cliqueNaLinha(e, r.id)}
+                        aria-selected={aberto}
                         className={cn(
+                          'h-14 cursor-pointer',
                           isTerminal && 'opacity-60',
-                          selecionados.has(r.id) && 'bg-sky-50/70',
+                          selecionados.has(r.id) && 'bg-neutral-50',
+                          aberto &&
+                            'bg-blue-50/70 shadow-[inset_3px_0_0_#2f5fe3] hover:bg-blue-50/70',
                         )}
                       >
                         {canSelecionar && (
-                          <TableCell>
+                          <TableCell className="pl-4">
                             <input
                               type="checkbox"
                               aria-label={`Marcar ${r.numero_processo}`}
@@ -698,136 +817,91 @@ export function ProspeccaoTable({
                         <TableCell>
                           <NotaCelula row={r} anoAtual={anoAtual} />
                         </TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {r.numero_processo}
-                          {Date.now() - new Date(r.created_at).getTime() < NOVO_MS && (
-                            <span className="ml-1.5 rounded bg-sky-600 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white">
-                              Novo
-                            </span>
-                          )}
-                          {r.fonte_lote.startsWith('diario:') && (
-                            <div className="font-sans text-[10px] text-neutral-400">
-                              Diário · {r.fonte_lote.slice(7).split('-').reverse().join('/')}
+                        <TableCell className="max-w-[340px] min-w-[240px]">
+                          <div className="flex min-w-0 items-center gap-2">
+                            {cedente ? (
+                              <span
+                                className="truncate font-medium text-neutral-900"
+                                title={cedente}
+                              >
+                                {caixaTitulo(cedente)}
+                              </span>
+                            ) : (
+                              <span className="flex items-center gap-1 truncate text-sm text-amber-700 italic">
+                                <AlertTriangle className="size-3.5 shrink-0" />
+                                {textoSemCedente(r.judit_status)}
+                              </span>
+                            )}
+                            {/* Situação só quando foge do normal ("Disponível"). */}
+                            {s && r.status !== 'enriquecido' && (
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${s.color}`}
+                              >
+                                {s.label}
+                                {r.status === 'lead_criado' &&
+                                  r.responsavel_id &&
+                                  nomes[r.responsavel_id] &&
+                                  ` · ${nomes[r.responsavel_id]}`}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex items-center gap-2 text-xs text-neutral-500">
+                            <span className="font-mono text-[11.5px]">{r.numero_processo}</span>
+                            <span>{r.tribunal}</span>
+                            {r.observacao?.trim() && (
+                              <span
+                                className="flex items-center gap-0.5"
+                                title={r.observacao}
+                                aria-label="1 observação"
+                              >
+                                <MessageSquare className="size-3" />1
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="max-w-48 min-w-32">
+                          <div
+                            className="truncate text-neutral-900"
+                            title={r.ente_devedor_nome ?? undefined}
+                          >
+                            {devedor || <span className="text-neutral-400">—</span>}
+                          </div>
+                          {subDevedor && (
+                            <div className="mt-0.5 truncate text-xs text-neutral-500">
+                              {subDevedor}
                             </div>
                           )}
                         </TableCell>
-                        {/* Nome e advogado quebram linha: em nowrap, um nome longo com OAB
-                          esticava a tabela para 1555px e ela não cabia na tela do Mac. */}
-                        <TableCell className="max-w-56 min-w-36 whitespace-normal">
-                          {cedente ? (
-                            <span className="font-medium">{cedente}</span>
+                        <TableCell className="text-right tabular-nums">
+                          {r.valor_face !== null ? (
+                            <div className="font-semibold text-neutral-900">
+                              {fmtBRL(r.valor_face)}
+                            </div>
                           ) : (
-                            <span className="text-xs text-neutral-400 italic">
-                              {textoSemCedente(r.judit_status)}
-                            </span>
-                          )}
-                          {passo && (
-                            <div
-                              className={`mt-0.5 text-xs ${passoAtencao ? 'text-amber-800' : 'text-neutral-500'}`}
-                            >
-                              {passo}
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="max-w-52 min-w-32 text-xs whitespace-normal">
-                          {r.advogado_nome ? (
                             <>
-                              <div>{r.advogado_nome}</div>
-                              {r.advogado_oab && (
-                                <div className="text-[10px] text-neutral-500">
-                                  OAB {r.advogado_oab}
-                                </div>
-                              )}
+                              <div className="text-neutral-300">—</div>
+                              <div className="text-[11px] text-neutral-400">sem valor ainda</div>
                             </>
-                          ) : (
-                            <span className="text-neutral-400">—</span>
                           )}
-                        </TableCell>
-                        <TableCell className="text-right font-medium tabular-nums">
-                          <div>{fmtBRL(r.valor_face)}</div>
                           {r.qtd_rps > 1 && (
                             <div
-                              className="text-[10px] font-normal text-blue-600"
+                              className="text-[11px] text-neutral-500"
                               title="Soma de múltiplos RPs (juros/honorários/principal) do mesmo processo"
                             >
-                              {r.qtd_rps} RPs
+                              {r.qtd_rps} RPs somados
                             </div>
                           )}
                         </TableCell>
-                        {/* Quebra linha: em nowrap, o devedor mais comprido da lista
-                            ("EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS") esticava
-                            a coluna e abria um vão até "Em que pé está". */}
-                        <TableCell className="max-w-44 min-w-28 text-xs whitespace-normal">
-                          <div>{r.ente_devedor_nome ?? '—'}</div>
-                          {(r.tipo_requisicao || r.natureza_credito || r.esfera) && (
-                            <div className="text-[10px] text-neutral-500">
-                              {[r.tipo_requisicao, r.natureza_credito, r.esfera]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </div>
-                          )}
-                          {r.vencimento_ano && (
-                            <div className="text-[10px] text-neutral-500">
-                              venc. {r.vencimento_ano}
-                            </div>
-                          )}
+                        <TableCell className="max-w-72 min-w-52">
+                          <SituacaoCelula
+                            flags={flags}
+                            djenStatus={r.judit_status}
+                            ano={r.vencimento_ano}
+                          />
                         </TableCell>
-                        <TableCell className="max-w-64 min-w-48 whitespace-normal">
-                          <SituacaoCelula flags={flags} djenStatus={r.judit_status} />
+                        <TableCell className="pr-4">
+                          <ChegouCelula iso={r.created_at} />
                         </TableCell>
-                        <TableCell className="align-top whitespace-normal">
-                          <ObservacaoCelula id={r.id} texto={r.observacao} podeEditar={canWrite} />
-                        </TableCell>
-                        <TableCell>
-                          {s && (
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${s.color}`}
-                            >
-                              <StatusIcon className="size-3" />
-                              {s.label}
-                            </span>
-                          )}
-                          {r.status === 'lead_criado' &&
-                            r.responsavel_id &&
-                            nomes[r.responsavel_id] && (
-                              <div className="mt-0.5 text-[11px] text-neutral-500">
-                                {nomes[r.responsavel_id]}
-                              </div>
-                            )}
-                        </TableCell>
-                        {canWrite && (
-                          <TableCell className="text-right">
-                            {!isTerminal && (
-                              <div className="flex justify-end gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => setDialogLead(r)}
-                                  className="h-7 text-xs"
-                                  disabled={
-                                    !r.cedente_nome_provavel && r.judit_status === 'pendente'
-                                  }
-                                  title={
-                                    !r.cedente_nome_provavel && r.judit_status === 'pendente'
-                                      ? 'Enriqueça pelo DJEN primeiro pra ter o nome'
-                                      : ''
-                                  }
-                                >
-                                  <UserPlus className="size-3" />
-                                  Mandar pro CRM
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setDialogDescarte(r)}
-                                  className="h-7 text-xs text-red-600 hover:bg-red-50 hover:text-red-700"
-                                >
-                                  <XCircle className="size-3" />
-                                </Button>
-                              </div>
-                            )}
-                          </TableCell>
-                        )}
                       </TableRow>
                     </Fragment>
                   );
@@ -866,16 +940,16 @@ export function ProspeccaoTable({
           }}
         />
       )}
-      {distribuindo && (
+      {distribuir && (
         <DistribuirDialog
-          ids={paraDistribuir.map((r) => r.id)}
-          foraSemNome={semNomeSelecionados}
+          ids={distribuir.ids}
+          foraSemNome={distribuir.foraSemNome}
           equipe={equipe}
           dias={dias}
-          onClose={() => setDistribuindo(false)}
+          onClose={() => setDistribuir(null)}
           onSuccess={() => {
-            setDistribuindo(false);
-            setSelecionados(new Set());
+            if (distribuir.daSelecao) setSelecionados(new Set());
+            setDistribuir(null);
             router.refresh();
           }}
         />
@@ -890,18 +964,40 @@ export function ProspeccaoTable({
           }}
         />
       )}
+      {painelRow && (
+        <ProcessoPainel
+          row={painelRow}
+          posicao={painelIdx + 1}
+          total={linhas.length}
+          anoAtual={anoAtual}
+          situacao={STATUS_LABEL[painelRow.status]}
+          responsavelNome={
+            painelRow.status === 'lead_criado' && painelRow.responsavel_id
+              ? (nomes[painelRow.responsavel_id] ?? null)
+              : null
+          }
+          podeEditar={canWrite}
+          podeDistribuir={podeDistribuir}
+          travado={dialogoAberto}
+          onFechar={() => abrirPainel(null)}
+          onAnterior={() => {
+            const ant = linhas[painelIdx - 1];
+            if (ant) abrirPainel(ant.id);
+          }}
+          onProxima={() => {
+            const prox = linhas[painelIdx + 1];
+            if (prox) abrirPainel(prox.id);
+          }}
+          onDescartar={() => setDialogDescarte(painelRow)}
+          onMandarCRM={() => setDialogLead(painelRow)}
+          onDistribuir={() =>
+            setDistribuir({ ids: [painelRow.id], foraSemNome: 0, daSelecao: false })
+          }
+        />
+      )}
     </>
   );
 }
-
-/** Nota por cor (16/12/2026): verde a partir de 60, amarelo de 35 a 59,
- *  vermelho abaixo de 35; bloqueada também vermelha, com o ícone de alerta. */
-const NOTA_CLS = {
-  alta: 'bg-[#dcfce7] text-[#166534] ring-1 ring-[#bbf7d0]',
-  media: 'bg-[#fef3c7] text-[#92400e] ring-1 ring-[#fde68a]',
-  baixa: 'bg-[#fee2e2] text-[#b91c1c] ring-1 ring-[#fecaca]',
-  bloqueada: 'bg-[#fee2e2] text-[#b91c1c] ring-1 ring-[#fecaca]',
-} as const;
 
 /**
  * A nota (0-100) que ordena "Melhores primeiro". O número vem do banco
@@ -971,20 +1067,27 @@ const TOM_PONTO: Record<TomSituacao, string> = {
  * (pedido do Renato em 03/12/2026). Passando o mouse, o detalhe de cada alerta
  * que o Diário mostrou, pra quem quiser conferir.
  */
-function SituacaoCelula({ flags, djenStatus }: { flags: string[]; djenStatus: string }) {
+function SituacaoCelula({
+  flags,
+  djenStatus,
+  ano,
+}: {
+  flags: string[];
+  djenStatus: string;
+  ano: number | null;
+}) {
   const s = emQuePe({ red_flags: flags, judit_status: djenStatus });
   const detalhes = flags.map((f) => infoRedFlag(f).descricaoHumana);
+  // Duas linhas no máximo (linha densa): a frase principal e, embaixo, o
+  // segundo alerta ou o ano da LOA. O resto fica no tooltip e no painel.
+  const segunda = s.outras[0] ?? (ano ? `LOA ${ano}` : null);
   const corpo = (
-    <div className="text-left">
-      <div className={`flex items-start gap-1.5 text-sm font-medium ${TOM_CLS[s.tom]}`}>
-        <span className={`mt-1.5 size-2 shrink-0 rounded-full ${TOM_PONTO[s.tom]}`} />
-        {s.frase}
+    <div className="min-w-0 text-left">
+      <div className={`flex items-center gap-1.5 text-sm ${TOM_CLS[s.tom]}`}>
+        <span className={`size-1.5 shrink-0 rounded-full ${TOM_PONTO[s.tom]}`} />
+        <span className="truncate">{s.frase}</span>
       </div>
-      {s.outras.map((o) => (
-        <div key={o} className="mt-0.5 pl-3.5 text-xs text-neutral-500">
-          {o}
-        </div>
-      ))}
+      {segunda && <div className="mt-0.5 truncate pl-3 text-xs text-neutral-500">{segunda}</div>}
     </div>
   );
   if (detalhes.length === 0) return corpo;
@@ -1002,4 +1105,26 @@ function SituacaoCelula({ flags, djenStatus }: { flags: string[]; djenStatus: st
       </Tooltip>
     </TooltipProvider>
   );
+}
+
+// Fuso fixo: a tabela é renderizada no servidor (UTC) e no navegador; sem
+// isso, das 21h à meia-noite o "Hoje" de um não batia com o do outro.
+const DIA_BR = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Maceio',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
+/** "Chegou": Hoje (com ponto, pra saltar aos olhos) ou DD/MM. */
+function ChegouCelula({ iso }: { iso: string }) {
+  const dia = DIA_BR.format(new Date(iso));
+  if (dia === DIA_BR.format(new Date()))
+    return (
+      <span className="flex items-center gap-1.5 text-sm font-medium text-neutral-900">
+        <span className="size-1.5 rounded-full bg-neutral-900" />
+        Hoje
+      </span>
+    );
+  return <span className="text-sm text-neutral-500 tabular-nums">{dia.slice(0, 5)}</span>;
 }
