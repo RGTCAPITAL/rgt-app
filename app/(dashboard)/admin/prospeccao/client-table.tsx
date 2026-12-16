@@ -450,12 +450,16 @@ export function ProspeccaoTable({
               selecionado{selecionados.size === 1 ? '' : 's'}
             </span>
             <span className="h-6 w-px bg-white/15" />
-            <span className="leading-tight">
-              <span className="block font-semibold tabular-nums">{fmtBRL(somaSelecao.soma)}</span>
-              <span className="block text-[11px] text-white/55">
-                em {somaSelecao.comValor} com valor
+            {somaSelecao.comValor > 0 ? (
+              <span className="leading-tight">
+                <span className="block font-semibold tabular-nums">{fmtBRL(somaSelecao.soma)}</span>
+                <span className="block text-[11px] text-white/55">
+                  em {somaSelecao.comValor} com valor
+                </span>
               </span>
-            </span>
+            ) : (
+              <span className="text-[13px] text-white/55">sem valor ainda</span>
+            )}
             {podeDistribuir && semNomeSelecionados > 0 && (
               <span
                 className="flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-300"

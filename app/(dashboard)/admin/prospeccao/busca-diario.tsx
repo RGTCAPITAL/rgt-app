@@ -331,25 +331,6 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
         </div>
       </div>
 
-      {/* Atalho que já existia: alguém mandou um nome, isso vira precatório? */}
-      <form
-        action="/admin/prospeccao/buscar-por-nome"
-        method="get"
-        className="flex flex-wrap items-center gap-3 border-t border-neutral-100 px-6 py-3"
-      >
-        <span className="text-sm text-neutral-600">Recebeu só um nome por WhatsApp?</span>
-        <input
-          name="nome"
-          required
-          minLength={3}
-          placeholder="Nome da pessoa"
-          className="h-8 min-w-48 flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-sky-600 sm:max-w-xs"
-        />
-        <Button type="submit" variant="outline" size="sm" className="h-8">
-          Procurar pelo nome
-        </Button>
-      </form>
-
       <CardContent className="p-0">
         {resultado && (
           <div className="space-y-3 border-t border-neutral-100 p-6">
