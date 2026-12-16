@@ -191,8 +191,11 @@ export default async function DashboardPage({
     );
   }
 
-  // ===== BROKER e COMERCIAL (só as operações dele) =====
-  if (perfil === 'broker' || perfil === 'comercial') {
+  // ===== COMERCIAL: o dia dele começa no "Hoje" (lista + mensagem pronta) =====
+  if (perfil === 'comercial') redirect('/hoje');
+
+  // ===== BROKER (só as operações dele) =====
+  if (perfil === 'broker') {
     const { data: minhas } = await supabase
       .from('operacoes')
       .select(
@@ -210,11 +213,7 @@ export default async function DashboardPage({
 
     return (
       <div>
-        <Header
-          primeiroNome={primeiroNome}
-          perfilLabel={perfil === 'comercial' ? 'Comercial' : 'Broker'}
-          cta
-        />
+        <Header primeiroNome={primeiroNome} perfilLabel="Broker" cta />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <KpiTile
             label="Em andamento"

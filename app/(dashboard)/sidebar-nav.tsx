@@ -17,6 +17,7 @@ import {
   Bot,
   Workflow,
   Plus,
+  Sun,
   type LucideIcon,
 } from 'lucide-react';
 import { veBanco, type Role } from '@/lib/auth/perfis';
@@ -30,7 +31,11 @@ export type NavItem = {
 };
 
 export const NAV_BASE: NavItem[] = [
-  { label: 'Dashboard', href: '/', icon: Home },
+  // O Comercial (estagiário) começa o dia pelo "Hoje"; o Dashboard dele só
+  // redirecionava pra lá, então some do menu. Gestão e admin abrem a pasta
+  // de alguém por /hoje?pessoa=<id>, sem item próprio.
+  { label: 'Hoje', href: '/hoje', icon: Sun, mostrar: (p) => p === 'comercial' },
+  { label: 'Dashboard', href: '/', icon: Home, mostrar: (p) => p !== 'comercial' },
   // O Comercial (estagiário) não vê: são dados de pessoas (Renato, 03/12).
   { label: 'Banco de processos', href: '/admin/prospeccao', icon: Search, mostrar: veBanco },
   { label: 'CRM', href: '/crm', icon: Users },
@@ -63,7 +68,14 @@ function itemAtivo(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function SidebarNav({ perfil }: { perfil: string | null }) {
+export function SidebarNav({
+  perfil,
+  contadores,
+}: {
+  perfil: string | null;
+  /** Número à direita do item, por href (ex.: credores que faltam no Hoje). */
+  contadores?: Record<string, number>;
+}) {
   const pathname = usePathname();
   const admin = NAV_ADMIN.filter((item) => item.perfis.some((p) => p === perfil));
 
@@ -86,7 +98,12 @@ export function SidebarNav({ perfil }: { perfil: string | null }) {
         </Link>
       )}
       {base.map((item) => (
-        <NavLink key={item.href} item={item} active={itemAtivo(pathname, item.href)} />
+        <NavLink
+          key={item.href}
+          item={item}
+          active={itemAtivo(pathname, item.href)}
+          contador={contadores?.[item.href]}
+        />
       ))}
       {admin.length > 0 && (
         <>
@@ -102,7 +119,15 @@ export function SidebarNav({ perfil }: { perfil: string | null }) {
   );
 }
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
+function NavLink({
+  item,
+  active,
+  contador,
+}: {
+  item: NavItem;
+  active: boolean;
+  contador?: number;
+}) {
   const Icon = item.icon;
   return (
     <Link
@@ -118,6 +143,11 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
     >
       <Icon className={cn('size-4', active ? 'text-neutral-950' : 'text-neutral-500')} />
       <span>{item.label}</span>
+      {!!contador && (
+        <span className="ml-auto rounded-md bg-neutral-900 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white tabular-nums">
+          {contador}
+        </span>
+      )}
     </Link>
   );
 }

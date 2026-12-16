@@ -8,6 +8,9 @@ import { UserMenu } from './user-menu';
 import { Breadcrumbs } from './breadcrumbs';
 import { AvisosAoVivo } from './avisos-ao-vivo';
 import { MenuMovel } from './menu-movel';
+import { carregarHoje } from '@/lib/crm/carregar-hoje';
+import { restantes } from '@/lib/crm/fila-hoje';
+import { hojeEmSaoPaulo } from '@/lib/datas';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
@@ -47,6 +50,19 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // páginas aceitam, mas não Usuários, que é só de admin.
   const perfil = meuPerfil?.perfil?.slug ?? null;
 
+  // "Hoje 11": quantos credores faltam, só pro Comercial (o único com o item).
+  // É a mesma conta da tela, sobre a pasta de uma pessoa só (dezenas de
+  // linhas); se falhar, o menu só fica sem o número.
+  let contadores: Record<string, number> | undefined;
+  if (perfil === 'comercial') {
+    try {
+      const { fila } = await carregarHoje(supabase, user.id, hojeEmSaoPaulo());
+      contadores = { '/hoje': restantes(fila) };
+    } catch {
+      contadores = undefined;
+    }
+  }
+
   return (
     <div className="flex min-h-screen">
       {/* Barra lateral só a partir de lg (1024px). Abaixo disso o MenuMovel do
@@ -66,7 +82,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
               className="h-10 w-auto"
             />
           </Link>
-          <SidebarNav perfil={perfil} />
+          <SidebarNav perfil={perfil} contadores={contadores} />
         </div>
         <div className="border-t border-neutral-200 pt-3">
           <UserMenu
@@ -82,7 +98,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <div className="flex min-w-0 flex-1 flex-col bg-[#f9fafb]">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2 sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-1">
-            <MenuMovel perfil={perfil} email={user.email ?? ''} />
+            <MenuMovel perfil={perfil} email={user.email ?? ''} contadores={contadores} />
             <Breadcrumbs />
           </div>
           <NotifSino notifs={notifs ?? []} />

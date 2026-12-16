@@ -17,7 +17,15 @@ import { UserMenu } from './user-menu';
  * Mesma navegação (`SidebarNav`) e mesmo menu de usuário da barra lateral,
  * pra não existirem dois menus que divergem com o tempo.
  */
-export function MenuMovel({ perfil, email }: { perfil: string | null; email: string }) {
+export function MenuMovel({
+  perfil,
+  email,
+  contadores,
+}: {
+  perfil: string | null;
+  email: string;
+  contadores?: Record<string, number>;
+}) {
   const [aberto, setAberto] = useState(false);
 
   useEffect(() => {
@@ -83,7 +91,7 @@ export function MenuMovel({ perfil, email }: { perfil: string | null; email: str
                   <X className="size-5" />
                 </button>
               </div>
-              <SidebarNav perfil={perfil} />
+              <SidebarNav perfil={perfil} contadores={contadores} />
             </div>
             <div className="mt-6 border-t border-neutral-200 pt-3">
               <UserMenu email={email} />
