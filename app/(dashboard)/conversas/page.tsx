@@ -1,24 +1,39 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, Bot, MessageCircle, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, MessageCircle, UserRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
-import { SectionHero } from '@/components/ui/section-hero';
+import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 import { fmtTelefone } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
-import { esperaBroker, estadoJanela, ordenarConversas } from '@/lib/whatsapp/conversas';
+import { hojeEmSaoPaulo } from '@/lib/datas';
+import { STATUS_LEAD, labelOrigem, labelStatus } from '@/lib/leads';
+import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
+import { esperaBroker, estadoJanela } from '@/lib/whatsapp/conversas';
+import { iniciais, maisAntigaEsperando, tempoDesde } from '@/lib/whatsapp/filtros-conversas';
 import { whatsappConectado } from '@/lib/whatsapp/cloud-api';
 import { conversasDemo, demoDisponivel } from './demo';
 import { ROTULO_DADO, valorDado, type DadosColetados } from '@/lib/whatsapp/robo/schema';
-import { nomeDaConversa, type ConversaLinha, type MensagemLinha } from './tipos';
+import {
+  nomeDaConversa,
+  type ConversaLinha,
+  type CredorContexto,
+  type MensagemLinha,
+} from './tipos';
 import { Composer } from './composer';
 import { AssumirConversa } from './assumir';
 import { ConversasAoVivo } from './ao-vivo';
 import { AtribuirDono } from './atribuir-dono';
+import { ListaConversas } from './lista-conversas';
+import { BotaoModelo, BotaoRetorno } from './atalhos-credor';
 import { veSoOSeu } from '@/lib/auth/perfis';
 
 type SearchParams = { c?: string; demo?: string };
 
 const FUSO = 'America/Sao_Paulo';
+
+const fmtBRL = (v: number) =>
+  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
 
 /** Hoje mostra a hora; antes disso, o dia. */
 function quando(iso: string, agora: Date): string {
@@ -39,39 +54,51 @@ async function carregar(
     .from('whatsapp_conversas')
     .select(
       `id, telefone, nome_perfil, janela_expira_em, bot_pausado, pausado_motivo, status, updated_at, dados_coletados,
-       lead:leads(id, nome, dono_id, dono:usuarios!leads_dono_id_fkey(nome))`,
+       lead:leads(id, nome, dono_id, status, numero_processo, dono:usuarios!leads_dono_id_fkey(nome))`,
     )
     .order('updated_at', { ascending: false })
     .limit(200)
-    .returns<(Omit<ConversaLinha, 'ultima' | 'ultima_em'> & { updated_at: string })[]>();
+    .returns<(Omit<ConversaLinha, 'ultima' | 'ultima_em' | 'optout'> & { updated_at: string })[]>();
 
   const ids = (brutas ?? []).map((c) => c.id);
+  const telefones = [...new Set((brutas ?? []).map((c) => c.telefone))];
   const ultimas = new Map<string, MensagemLinha>();
+  const saiu = new Set<string>();
   if (ids.length) {
-    const { data } = await supabase
-      .from('whatsapp_mensagens')
-      .select('id, conversa_id, autor, conteudo, tipo, created_at')
-      .in('conversa_id', ids)
-      .order('created_at', { ascending: false })
-      .limit(1000)
-      .returns<(MensagemLinha & { conversa_id: string })[]>();
+    const [{ data }, { data: optouts }] = await Promise.all([
+      supabase
+        .from('whatsapp_mensagens')
+        .select('id, conversa_id, autor, conteudo, tipo, created_at')
+        .in('conversa_id', ids)
+        .order('created_at', { ascending: false })
+        .limit(1000)
+        .returns<(MensagemLinha & { conversa_id: string })[]>(),
+      // Quem pediu pra sair: selo na lista e filtro "Pediu para sair".
+      supabase
+        .from('whatsapp_optout')
+        .select('telefone')
+        .in('telefone', telefones)
+        .returns<{ telefone: string }[]>(),
+    ]);
     for (const m of data ?? []) if (!ultimas.has(m.conversa_id)) ultimas.set(m.conversa_id, m);
+    for (const o of optouts ?? []) saiu.add(o.telefone);
   }
 
   const conversas: ConversaLinha[] = (brutas ?? []).map(({ updated_at, ...c }) => {
     const u = ultimas.get(c.id);
     return {
       ...c,
+      optout: saiu.has(c.telefone),
       ultima_em: u?.created_at ?? updated_at,
       ultima: u ? { autor: u.autor, conteudo: u.conteudo, tipo: u.tipo } : null,
     };
   });
 
   let mensagens: MensagemLinha[] = [];
-  let optout = false;
+  let credor: CredorContexto | null = null;
   const selecionada = conversas.find((c) => c.id === selecionadaId);
   if (selecionada) {
-    const [{ data: msgs }, { data: saiu }] = await Promise.all([
+    const [{ data: msgs }, contexto] = await Promise.all([
       supabase
         .from('whatsapp_mensagens')
         .select(
@@ -82,17 +109,54 @@ async function carregar(
         .order('created_at', { ascending: true })
         .limit(500)
         .returns<MensagemLinha[]>(),
-      supabase
-        .from('whatsapp_optout')
-        .select('id')
-        .eq('telefone', selecionada.telefone)
-        .maybeSingle(),
+      selecionada.lead ? carregarCredor(supabase, selecionada.lead.id) : Promise.resolve(null),
     ]);
     mensagens = msgs ?? [];
-    optout = Boolean(saiu);
+    credor = contexto;
   }
 
-  return { conversas, mensagens, optout };
+  return { conversas, mensagens, credor };
+}
+
+/** Painel da direita: etapa, retorno e processo do credor da conversa aberta. */
+async function carregarCredor(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  leadId: string,
+): Promise<CredorContexto | null> {
+  type Linha = Omit<CredorContexto, 'retornos' | 'processo'> & {
+    retornos:
+      | {
+          id: string;
+          titulo: string;
+          prazo: string | null;
+          status: string;
+          criado_por_id: string | null;
+        }[]
+      | null;
+    processo: CredorContexto['processo'][] | null;
+  };
+  const { data } = await supabase
+    .from('leads')
+    .select(
+      `id, nome, status, status_desde, origem, numero_processo, ente_devedor, valor_processo,
+       valor_proposta_indicativa, operacao_id,
+       retornos:tarefas(id, titulo, prazo, status, criado_por_id),
+       processo:prospeccao_precatorios(tribunal, natureza_credito, vencimento_ano)`,
+    )
+    .eq('id', leadId)
+    .maybeSingle<Linha>();
+  if (!data) return null;
+  // Só os em aberto. O que alguém agendou vem antes da tarefa de regra
+  // (mesmo critério do cartão do CRM), depois o prazo mais perto.
+  const retornos = (data.retornos ?? [])
+    .filter((r) => r.status === 'pendente' || r.status === 'em_andamento')
+    .sort(
+      (a, b) =>
+        Number(b.criado_por_id !== null) - Number(a.criado_por_id !== null) ||
+        (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999'),
+    )
+    .map(({ id, titulo, prazo }) => ({ id, titulo, prazo }));
+  return { ...data, retornos, processo: data.processo?.[0] ?? null };
 }
 
 export default async function ConversasPage({
@@ -121,18 +185,23 @@ export default async function ConversasPage({
 
   let conversas: ConversaLinha[];
   let mensagens: MensagemLinha[];
-  let optout = false;
+  let credor: CredorContexto | null = null;
+  // No exemplo, "Minhas" é do broker de exemplo.
+  let meuId: string | null = user.id;
   if (demo) {
     const d = conversasDemo(agora.getTime());
     conversas = d.conversas;
     mensagens = (sp.c && d.mensagens[sp.c]) || [];
+    credor = (sp.c && d.credores[sp.c]) || null;
+    meuId = 'demo-broker';
   } else {
-    ({ conversas, mensagens, optout } = await carregar(supabase, sp.c));
+    ({ conversas, mensagens, credor } = await carregar(supabase, sp.c));
   }
 
-  const ordenadas = ordenarConversas(conversas);
-  const selecionada = ordenadas.find((c) => c.id === sp.c) ?? null;
-  const esperando = ordenadas.filter(esperaBroker).length;
+  const selecionada = conversas.find((c) => c.id === sp.c) ?? null;
+  const esperando = conversas.filter(esperaBroker);
+  const comRobo = conversas.filter((c) => !c.bot_pausado && c.status !== 'encerrada').length;
+  const antiga = maisAntigaEsperando(conversas);
   const verTodas = !veSoOSeu(role);
 
   // Quem pode receber conversa: os mesmos donos que o CRM oferece.
@@ -149,7 +218,18 @@ export default async function ConversasPage({
       donos = data ?? [];
     }
   }
-  const sufixo = demo ? '&demo=1' : '';
+
+  const subtitulo = esperando.length
+    ? [
+        `${esperando.length} ${esperando.length === 1 ? 'pessoa esperando' : 'pessoas esperando'} resposta`,
+        antiga && `a mais antiga há ${tempoDesde(antiga.ultima_em, agora.getTime())}`,
+        comRobo > 0 && `o robô está atendendo ${comRobo}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : conversas.length
+      ? `Ninguém esperando resposta${comRobo ? ` · o robô está atendendo ${comRobo}` : ''}`
+      : 'As conversas do WhatsApp da RGT aparecem aqui';
 
   return (
     <div>
@@ -160,12 +240,19 @@ export default async function ConversasPage({
       <div className={cn(selecionada && 'hidden md:block')}>
         <SectionHero
           title="Conversas"
-          subtitle={
-            esperando
-              ? `${esperando} conversa${esperando === 1 ? '' : 's'} esperando você`
-              : 'Nenhuma conversa esperando você'
-          }
+          subtitle={subtitulo}
           tom="conversas"
+          action={
+            antiga && antiga.id !== selecionada?.id ? (
+              <Link
+                href={`/conversas?c=${antiga.id}${demo ? '&demo=1' : ''}`}
+                className={classeBotaoTopo('conversas')}
+              >
+                Responder a mais antiga
+                <ArrowRight className="size-4" />
+              </Link>
+            ) : undefined
+          }
         />
 
         {demo ? (
@@ -184,115 +271,93 @@ export default async function ConversasPage({
 
       <div
         className={cn(
-          'grid min-h-[28rem] overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm md:h-[calc(100dvh-20rem)] md:grid-cols-[20rem_1fr]',
+          'grid min-h-[28rem] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm md:h-[calc(100dvh-20rem)] md:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)_18rem]',
           selecionada ? 'h-[calc(100dvh-6rem)]' : 'h-[calc(100dvh-20rem)]',
         )}
       >
         {/* Lista. No celular some quando uma conversa está aberta. */}
-        <ul
+        <div
           className={cn(
-            'min-h-0 flex-col overflow-y-auto border-neutral-200 md:flex md:border-r',
-            selecionada ? 'hidden' : 'flex',
+            'min-h-0 border-neutral-200 md:flex md:flex-col md:border-r',
+            selecionada ? 'hidden' : 'flex flex-col',
           )}
         >
-          {ordenadas.length === 0 && (
-            <li className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-sm text-neutral-500">
-              <MessageCircle className="size-8 text-neutral-300" />
-              Nenhuma conversa ainda.
-            </li>
-          )}
-          {ordenadas.map((c) => {
-            const nome = nomeDaConversa(c);
-            const espera = esperaBroker(c);
-            const ativa = c.id === selecionada?.id;
-            return (
-              <li key={c.id}>
-                <Link
-                  href={`/conversas?c=${c.id}${sufixo}`}
-                  className={cn(
-                    'flex flex-col gap-0.5 border-b border-neutral-100 px-4 py-3 transition-colors',
-                    ativa ? 'bg-emerald-50' : 'hover:bg-neutral-50',
-                  )}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span
-                      className={cn(
-                        'truncate text-sm',
-                        espera ? 'font-semibold text-neutral-900' : 'text-neutral-800',
-                      )}
-                    >
-                      {nome ?? fmtTelefone(c.telefone)}
-                    </span>
-                    <span className="shrink-0 text-xs text-neutral-500">
-                      {quando(c.ultima_em, agora)}
-                    </span>
-                  </div>
-                  <p className="truncate text-xs text-neutral-600">
-                    {c.ultima?.autor === 'bot' && 'Robô: '}
-                    {c.ultima?.autor === 'humano' && 'RGT: '}
-                    {c.ultima?.conteudo ?? (c.ultima ? `[${c.ultima.tipo}]` : 'Sem mensagens')}
-                  </p>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                    {espera && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900">
-                        Esperando você
-                      </span>
-                    )}
-                    {!c.bot_pausado && c.status !== 'encerrada' && (
-                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-800">
-                        Robô atendendo
-                      </span>
-                    )}
-                    {c.status === 'encerrada' && (
-                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-neutral-600">
-                        Encerrada
-                      </span>
-                    )}
-                    {verTodas && !c.lead && (
-                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-800">
-                        Sem credor no CRM
-                      </span>
-                    )}
-                    {verTodas && c.lead && !c.lead.dono_id && (
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-900">
-                        Sem dono
-                      </span>
-                    )}
-                    {verTodas && c.lead?.dono?.nome && (
-                      <span className="text-neutral-500">{c.lead.dono.nome}</span>
-                    )}
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+          <ListaConversas
+            conversas={conversas}
+            meuId={meuId}
+            verTodas={verTodas}
+            donos={donos}
+            agoraMs={agora.getTime()}
+            selecionadaId={selecionada?.id ?? null}
+            demo={demo}
+          />
+        </div>
 
         {selecionada ? (
-          <Conversa
-            c={selecionada}
-            mensagens={mensagens}
-            optout={optout}
-            conectado={conectado}
-            demo={demo}
-            donos={verTodas ? donos : null}
-            agora={agora}
-          />
+          <>
+            <Conversa
+              c={selecionada}
+              mensagens={mensagens}
+              conectado={conectado}
+              demo={demo}
+              donos={verTodas ? donos : null}
+              agora={agora}
+            />
+            <PainelCredor
+              c={selecionada}
+              credor={credor}
+              donos={verTodas ? donos : null}
+              meuId={meuId}
+              demo={demo}
+              agora={agora}
+            />
+          </>
         ) : (
-          <div className="hidden flex-col items-center justify-center gap-2 text-sm text-neutral-500 md:flex">
-            <MessageCircle className="size-10 text-neutral-300" />
-            Escolha uma conversa na lista.
-          </div>
+          <SemConversaAberta temConversas={conversas.length > 0} />
         )}
       </div>
     </div>
   );
 }
 
+function SemConversaAberta({ temConversas }: { temConversas: boolean }) {
+  return (
+    <div className="hidden flex-col items-center justify-center gap-3 bg-[#fbfbfa] px-8 text-center md:flex xl:col-span-2">
+      <span className="grid size-12 place-items-center rounded-full bg-white ring-1 ring-neutral-200">
+        <MessageCircle className="size-5 text-neutral-400" />
+      </span>
+      {temConversas ? (
+        <p className="text-sm text-neutral-500">Escolha uma conversa na lista.</p>
+      ) : (
+        <div className="max-w-sm space-y-2">
+          <p className="text-sm font-medium text-neutral-900">Como as conversas chegam</p>
+          <ol className="space-y-1.5 text-left text-[13px] text-neutral-600">
+            <li>1. Pelo CRM, alguém manda o modelo aprovado ao credor pelo número da RGT.</li>
+            <li>2. Quando a pessoa responde, o robô faz a triagem e confirma os dados.</li>
+            <li>
+              3. Na hora de falar de valor, o robô passa a conversa pra equipe, e ela aparece em
+              “Esperando a gente”.
+            </li>
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type MotivoBloqueio = 'demo' | 'optout' | 'encerrada' | 'janela' | 'desconectado';
+
+const TEXTO_BLOQUEIO: Record<MotivoBloqueio, string> = {
+  demo: 'Modo exemplo: o envio está desligado.',
+  optout: 'Esta pessoa pediu pra não receber mais mensagens.',
+  encerrada: 'Conversa encerrada.',
+  janela: 'A janela de 24h está fechada. Só dá pra mandar um modelo aprovado pela Meta.',
+  desconectado: 'O número da RGT ainda não está conectado ao WhatsApp.',
+};
+
 function Conversa({
   c,
   mensagens,
-  optout,
   conectado,
   demo,
   agora,
@@ -300,7 +365,6 @@ function Conversa({
 }: {
   c: ConversaLinha;
   mensagens: MensagemLinha[];
-  optout: boolean;
   conectado: boolean;
   demo: boolean;
   agora: Date;
@@ -312,20 +376,27 @@ function Conversa({
 
   // A primeira recusa que valer é o que a caixa de texto mostra. Mesma ordem
   // da action, que confere tudo de novo no servidor.
-  const bloqueio = demo
-    ? 'Modo exemplo: o envio está desligado.'
-    : optout
-      ? 'Esta pessoa pediu pra não receber mais mensagens.'
+  const motivo: MotivoBloqueio | null = demo
+    ? 'demo'
+    : c.optout
+      ? 'optout'
       : c.status === 'encerrada'
-        ? 'Conversa encerrada.'
+        ? 'encerrada'
         : !janela.aberta
-          ? 'A janela de 24h está fechada. Só dá pra mandar um modelo aprovado pela Meta.'
+          ? 'janela'
           : !conectado
-            ? 'O número da RGT ainda não está conectado ao WhatsApp.'
+            ? 'desconectado'
             : null;
 
+  const estado =
+    c.status === 'encerrada'
+      ? 'conversa encerrada'
+      : c.bot_pausado || c.status === 'aguardando_humano'
+        ? 'equipe no comando, robô parado'
+        : 'robô atendendo';
+
   return (
-    <section className="flex min-h-0 flex-col">
+    <section className="flex min-h-0 min-w-0 flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           <Link
@@ -335,19 +406,22 @@ function Conversa({
           >
             <ArrowLeft className="size-5" />
           </Link>
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-neutral-900">
+          <span
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-neutral-900 text-[12px] font-semibold text-white"
+            aria-hidden
+          >
+            {iniciais(nome)}
+          </span>
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-[14px] font-semibold text-neutral-900">
               {nome ?? fmtTelefone(c.telefone)}
             </p>
-            <p className="text-xs text-neutral-500">
-              {fmtTelefone(c.telefone)}
-              {' · '}
-              <span className={cn(janela.fechandoLogo && 'font-medium text-amber-700')}>
-                janela {janela.rotulo}
-              </span>
+            <p className="truncate text-xs text-neutral-500 tabular-nums">
+              {fmtTelefone(c.telefone)} · <span className="text-neutral-700">{estado}</span>
             </p>
+            {/* No painel da direita (xl) o dono já aparece; abaixo disso fica aqui. */}
             {donos && c.lead && (
-              <div className="mt-1">
+              <div className="mt-1 xl:hidden">
                 <AtribuirDono
                   leadId={c.lead.id}
                   donoId={c.lead.dono_id}
@@ -369,19 +443,104 @@ function Conversa({
         </p>
       )}
 
-      {c.dados_coletados && <DadosConfirmados dados={c.dados_coletados} />}
+      {/* No xl isso vai pro painel do credor. */}
+      {c.dados_coletados && (
+        <div className="xl:hidden">
+          <DadosConfirmados dados={c.dados_coletados} />
+        </div>
+      )}
 
       {/* column-reverse: a rolagem já começa no fim, sem JavaScript. */}
-      <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto bg-neutral-50 px-4 py-4">
-        <ol className="flex flex-col gap-2">
-          {mensagens.map((m) => (
-            <Balao key={m.id} m={m} agora={agora} />
-          ))}
+      <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto bg-[#fbfbfa] px-5 py-5">
+        <ol className="flex flex-col gap-3">
+          {mensagens.length === 0 && (
+            <li className="py-8 text-center text-sm text-neutral-500">Sem mensagens ainda.</li>
+          )}
+          {mensagens.map((m, i) => {
+            const dia = diaDe(m.created_at);
+            const novoDia = i === 0 || diaDe(mensagens[i - 1].created_at) !== dia;
+            return (
+              <Fragment key={m.id}>
+                {novoDia && <SeparadorDia iso={m.created_at} agora={agora} />}
+                <Balao m={m} agora={agora} />
+              </Fragment>
+            );
+          })}
         </ol>
       </div>
 
-      <Composer conversaId={c.id} bloqueio={bloqueio} />
+      <div className="shrink-0 border-t border-neutral-200 bg-white">
+        {janela.aberta && motivo === null && (
+          <p
+            className={cn(
+              'flex items-center gap-1.5 px-4 pt-2 text-[11.5px]',
+              janela.fechandoLogo ? 'font-medium text-amber-800' : 'text-neutral-500',
+            )}
+          >
+            <span
+              className={cn(
+                'size-1.5 rounded-full',
+                janela.fechandoLogo ? 'bg-amber-500' : 'bg-emerald-500',
+              )}
+            />
+            Janela de 24 h aberta · {janela.rotulo}
+          </p>
+        )}
+        {motivo === 'janela' ? (
+          <JanelaFechada c={c} />
+        ) : (
+          <Composer conversaId={c.id} bloqueio={motivo ? TEXTO_BLOQUEIO[motivo] : null} />
+        )}
+      </div>
     </section>
+  );
+}
+
+/**
+ * A regra da Meta explicada no lugar da caixa de texto: sem isso o broker vê
+ * "fechada" e não sabe o que fazer. Com credor no CRM, o modelo sai daqui
+ * mesmo (o mesmo diálogo do CRM).
+ */
+function JanelaFechada({ c }: { c: ConversaLinha }) {
+  const nunca = !c.janela_expira_em;
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-neutral-700">
+        <p className="font-medium text-neutral-900">
+          {nunca ? 'A pessoa ainda não respondeu' : 'A janela de 24 h fechou'}
+        </p>
+        <p className="text-[12.5px] text-neutral-500">
+          O WhatsApp só deixa a empresa escrever à vontade até 24 h depois da última mensagem da
+          pessoa. Fora disso, só um modelo aprovado pela Meta. Quando ela responder, a janela abre
+          de novo.
+        </p>
+      </div>
+      {c.lead && <BotaoModelo lead={{ id: c.lead.id, nome: c.lead.nome }} />}
+    </div>
+  );
+}
+
+const diaDe = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: FUSO });
+
+function SeparadorDia({ iso, agora }: { iso: string; agora: Date }) {
+  const ontem = new Date(agora.getTime() - 24 * 3600_000);
+  const d = diaDe(iso);
+  const rotulo =
+    d === diaDe(agora.toISOString())
+      ? 'Hoje'
+      : d === diaDe(ontem.toISOString())
+        ? 'Ontem'
+        : new Date(iso).toLocaleDateString('pt-BR', {
+            day: 'numeric',
+            month: 'long',
+            timeZone: FUSO,
+          });
+  return (
+    <li className="flex items-center gap-3 text-[11.5px] text-neutral-400" aria-hidden>
+      <span className="h-px flex-1 bg-neutral-200" />
+      {rotulo}
+      <span className="h-px flex-1 bg-neutral-200" />
+    </li>
   );
 }
 
@@ -413,18 +572,18 @@ function Balao({ m, agora }: { m: MensagemLinha; agora: Date }) {
       )}
       <div
         className={cn(
-          'max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap shadow-sm sm:max-w-[70%]',
-          !daRgt && 'bg-white text-neutral-900',
-          m.autor === 'bot' && 'bg-blue-50 text-neutral-900',
-          m.autor === 'humano' && 'bg-emerald-600 text-white',
+          'max-w-[85%] rounded-2xl px-3.5 py-2 text-[13px] leading-relaxed whitespace-pre-wrap sm:max-w-[70%]',
+          !daRgt && 'rounded-bl-md bg-white text-neutral-900 ring-1 ring-neutral-200',
+          m.autor === 'bot' && 'rounded-br-md bg-neutral-100 text-neutral-700',
+          m.autor === 'humano' && 'rounded-br-md bg-neutral-900 text-white',
         )}
       >
         {m.conteudo ?? <em className="opacity-70">[{m.tipo}]</em>}
       </div>
-      <span className="text-[11px] text-neutral-400">
+      <span className="text-[11px] text-neutral-400 tabular-nums">
         {quando(m.created_at, agora)}
         {daRgt && m.status_entrega && (
-          <span className={cn(m.status_entrega === 'falhou' && 'font-medium text-rose-600')}>
+          <span className={cn(m.status_entrega === 'falhou' && 'font-medium text-red-600')}>
             {' · '}
             {STATUS_ENTREGA[m.status_entrega] ?? m.status_entrega}
           </span>
@@ -450,5 +609,234 @@ function DadosConfirmados({ dados }: { dados: DadosColetados }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Painel do credor (coluna da direita, só no xl)
+// ---------------------------------------------------------------------------
+
+/** Etapas abertas, em ordem, pra barrinha de progresso (Perdido fica fora). */
+const ETAPAS_FUNIL = STATUS_LEAD.filter((s) => s.value !== 'perdido');
+
+const TITULO_SECAO = 'text-[11px] font-semibold tracking-wider text-neutral-400 uppercase';
+
+function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="shrink-0 text-neutral-500">{rotulo}</dt>
+      <dd className="min-w-0 truncate text-right text-neutral-900">{children}</dd>
+    </div>
+  );
+}
+
+function PainelCredor({
+  c,
+  credor,
+  donos,
+  meuId,
+  demo,
+  agora,
+}: {
+  c: ConversaLinha;
+  credor: CredorContexto | null;
+  donos: { id: string; nome: string | null }[] | null;
+  meuId: string | null;
+  demo: boolean;
+  agora: Date;
+}) {
+  const classe = 'hidden min-h-0 overflow-y-auto border-l border-neutral-200 text-[13px] xl:block';
+
+  if (!c.lead) {
+    return (
+      <aside className={classe}>
+        <div className="space-y-2 p-5">
+          <p className={TITULO_SECAO}>Fora do CRM</p>
+          <p className="text-neutral-700">
+            Este número ainda não é um credor no CRM. Sem credor, a conversa não tem dono nem
+            aparece pra um broker.
+          </p>
+          <Link
+            href="/crm"
+            className="inline-flex items-center gap-1 font-medium text-neutral-900 underline-offset-2 hover:underline"
+          >
+            Cadastrar no CRM <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+        {c.dados_coletados && <ConfirmadoAoRobo dados={c.dados_coletados} />}
+      </aside>
+    );
+  }
+
+  const lead = c.lead;
+  const status = credor?.status ?? lead.status;
+  const idx = ETAPAS_FUNIL.findIndex((s) => s.value === status);
+  const proxima = idx >= 0 && idx < ETAPAS_FUNIL.length - 1 ? ETAPAS_FUNIL[idx + 1] : null;
+  const perdido = status === 'perdido';
+  const hoje = hojeEmSaoPaulo(agora);
+  const retorno = credor?.retornos[0] ?? null;
+  const valorProposta = credor?.valor_proposta_indicativa ?? null;
+  const valorProcesso = credor?.valor_processo ?? null;
+  const processo = credor?.processo ?? null;
+  const devedor = devedorCurto(credor?.ente_devedor);
+  const temProcesso = Boolean(
+    credor?.numero_processo || devedor || processo || valorProcesso || valorProposta,
+  );
+  const donoTexto = lead.dono_id ? (lead.dono_id === meuId ? 'Você' : lead.dono?.nome) : null;
+  const linkCrm = demo ? '#' : `/crm?lead=${lead.id}`;
+
+  return (
+    <aside className={classe}>
+      <div className="border-b border-neutral-100 p-5">
+        <div className="flex items-center justify-between">
+          <span className={TITULO_SECAO}>Credor no CRM</span>
+          <Link
+            href={linkCrm}
+            className="inline-flex items-center gap-1 text-[12px] text-neutral-500 hover:text-neutral-900"
+          >
+            Abrir no CRM <ArrowRight className="size-3" />
+          </Link>
+        </div>
+        <div className="mt-3 flex items-center gap-1" aria-hidden>
+          {ETAPAS_FUNIL.map((s, i) => (
+            <span
+              key={s.value}
+              className={cn(
+                'h-1.5 flex-1 rounded-full',
+                !perdido && i <= idx ? 'bg-neutral-900' : 'bg-neutral-200',
+              )}
+            />
+          ))}
+        </div>
+        <div className="mt-1.5 flex justify-between gap-2 text-[11.5px]">
+          <span className={cn('font-medium', perdido ? 'text-red-700' : 'text-neutral-900')}>
+            {labelStatus(status)}
+          </span>
+          {proxima && !perdido && (
+            <span className="truncate text-neutral-400">próximo: {proxima.label}</span>
+          )}
+        </div>
+        <dl className="mt-3 space-y-2">
+          {credor && <Linha rotulo="Origem">{labelOrigem(credor.origem)}</Linha>}
+          {donos ? (
+            <div className="flex items-center justify-between gap-3">
+              <dt className="sr-only">Dono</dt>
+              <dd className="min-w-0">
+                <AtribuirDono
+                  leadId={lead.id}
+                  donoId={lead.dono_id}
+                  donos={donos}
+                  desligado={demo}
+                />
+              </dd>
+            </div>
+          ) : (
+            <Linha rotulo="Dono">{donoTexto ?? 'Sem dono'}</Linha>
+          )}
+        </dl>
+      </div>
+
+      <div className="space-y-2.5 border-b border-neutral-100 p-5">
+        <span className={TITULO_SECAO}>Retorno</span>
+        {retorno ? (
+          <div>
+            <p className="text-neutral-900">{retorno.titulo}</p>
+            {retorno.prazo && (
+              <p
+                className={cn(
+                  'text-[11.5px] font-medium tabular-nums',
+                  retorno.prazo < hoje
+                    ? 'text-red-700'
+                    : retorno.prazo === hoje
+                      ? 'text-amber-700'
+                      : 'text-neutral-500',
+                )}
+              >
+                {retorno.prazo < hoje ? 'atrasado · ' : retorno.prazo === hoje ? 'hoje · ' : ''}
+                {new Date(retorno.prazo + 'T12:00:00').toLocaleDateString('pt-BR')}
+              </p>
+            )}
+            {credor && credor.retornos.length > 1 && (
+              <p className="text-[11.5px] text-neutral-400">
+                e mais {credor.retornos.length - 1} em aberto
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="text-neutral-500">Sem retorno marcado.</p>
+        )}
+        <BotaoRetorno lead={{ id: lead.id, nome: lead.nome }} desligado={demo} />
+      </div>
+
+      {c.dados_coletados && <ConfirmadoAoRobo dados={c.dados_coletados} />}
+
+      <div className="p-5">
+        <span className={TITULO_SECAO}>Processo</span>
+        {temProcesso ? (
+          <>
+            {credor?.numero_processo && (
+              <p className="mt-2 font-mono text-[12px] text-neutral-900">
+                {credor.numero_processo}
+              </p>
+            )}
+            <dl className="mt-3 space-y-2">
+              {devedor && <Linha rotulo="Devedor">{devedor}</Linha>}
+              {processo?.tribunal && <Linha rotulo="Tribunal">{processo.tribunal}</Linha>}
+              {processo?.natureza_credito && (
+                <Linha rotulo="Natureza">{caixaTitulo(processo.natureza_credito)}</Linha>
+              )}
+              {processo?.vencimento_ano && (
+                <Linha rotulo="LOA">
+                  <span className="tabular-nums">{processo.vencimento_ano}</span>
+                </Linha>
+              )}
+              {valorProcesso !== null && (
+                <Linha rotulo="Valor do processo">
+                  <span className="font-semibold tabular-nums">{fmtBRL(valorProcesso)}</span>
+                </Linha>
+              )}
+              {valorProposta !== null && (
+                <Linha rotulo="Proposta">
+                  <span className="font-semibold tabular-nums">{fmtBRL(valorProposta)}</span>
+                </Linha>
+              )}
+            </dl>
+          </>
+        ) : (
+          <p className="mt-2 text-neutral-500">Nenhum processo ligado a este credor ainda.</p>
+        )}
+        {credor && !demo && (
+          <Link
+            href={
+              credor.operacao_id
+                ? `/operacoes/${credor.operacao_id}`
+                : `/operacoes/nova?lead_id=${lead.id}`
+            }
+            className="mt-4 flex h-9 w-full items-center justify-center rounded-lg bg-neutral-900 text-[13px] font-semibold text-white hover:bg-neutral-800"
+          >
+            {credor.operacao_id ? 'Abrir a operação' : 'Criar operação e precificar'}
+          </Link>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function ConfirmadoAoRobo({ dados }: { dados: DadosColetados }) {
+  const preenchidos = (Object.keys(ROTULO_DADO) as (keyof DadosColetados)[]).filter(
+    (k) => dados[k] !== null && dados[k] !== undefined,
+  );
+  if (!preenchidos.length) return null;
+  return (
+    <div className="border-b border-neutral-100 p-5">
+      <span className={TITULO_SECAO}>Confirmado ao robô</span>
+      <dl className="mt-2.5 space-y-1.5">
+        {preenchidos.map((k) => (
+          <Linha key={k} rotulo={ROTULO_DADO[k]}>
+            <span className="font-medium">{valorDado(dados[k])}</span>
+          </Linha>
+        ))}
+      </dl>
+    </div>
   );
 }

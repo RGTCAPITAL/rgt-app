@@ -1,4 +1,4 @@
-import type { ConversaLinha, MensagemLinha } from './tipos';
+import type { ConversaLinha, CredorContexto, MensagemLinha } from './tipos';
 
 /**
  * Conversas de exemplo pra ver a tela antes do número da RGT existir.
@@ -22,6 +22,7 @@ export function demoDisponivel(param: string | undefined): boolean {
 export function conversasDemo(agora = Date.now()): {
   conversas: ConversaLinha[];
   mensagens: Record<string, MensagemLinha[]>;
+  credores: Record<string, CredorContexto>;
 } {
   const em = (ms: number) => new Date(agora - ms).toISOString();
   const ate = (ms: number) => new Date(agora + ms).toISOString();
@@ -123,7 +124,15 @@ export function conversasDemo(agora = Date.now()): {
       telefone: '5582999990001',
       nome_perfil: 'José R.',
       janela_expira_em: ate(23.5 * HORA),
-      lead: { id: 'demo-l1', nome: 'José Ribamar da Silva', dono_id: null, dono: null },
+      lead: {
+        id: 'demo-l1',
+        nome: 'JOSÉ RIBAMAR DA SILVA',
+        dono_id: null,
+        status: 'em_contato',
+        numero_processo: '0712345-88.2021.8.02.0001',
+        dono: null,
+      },
+      optout: false,
       ultima: ultima('demo-jose'),
     },
     {
@@ -136,7 +145,15 @@ export function conversasDemo(agora = Date.now()): {
       telefone: '5582999990002',
       nome_perfil: 'Maria',
       janela_expira_em: ate(23.6 * HORA),
-      lead: { id: 'demo-l2', nome: 'Maria das Graças Lima', dono_id: 'demo-broker', dono },
+      lead: {
+        id: 'demo-l2',
+        nome: 'Maria das Graças Lima',
+        dono_id: 'demo-broker',
+        status: 'novo',
+        numero_processo: null,
+        dono,
+      },
+      optout: false,
       ultima: ultima('demo-maria'),
     },
     {
@@ -149,7 +166,15 @@ export function conversasDemo(agora = Date.now()): {
       telefone: '5582999990003',
       nome_perfil: 'Carlos Adv',
       janela_expira_em: ate(80 * MIN),
-      lead: { id: 'demo-l3', nome: 'Dr. Carlos Menezes (advogado)', dono_id: 'demo-broker', dono },
+      lead: {
+        id: 'demo-l3',
+        nome: 'Dr. Carlos Menezes (advogado)',
+        dono_id: 'demo-broker',
+        status: 'qualificado',
+        numero_processo: '0801234-56.2022.5.19.0002',
+        dono,
+      },
+      optout: false,
       ultima: ultima('demo-advogado'),
     },
     {
@@ -162,10 +187,55 @@ export function conversasDemo(agora = Date.now()): {
       telefone: '5582999990004',
       nome_perfil: null,
       janela_expira_em: null,
-      lead: { id: 'demo-l4', nome: 'Antônio Ferreira', dono_id: 'demo-broker', dono },
+      lead: {
+        id: 'demo-l4',
+        nome: 'Antônio Ferreira',
+        dono_id: 'demo-broker',
+        status: 'em_contato',
+        numero_processo: null,
+        dono,
+      },
+      optout: false,
       ultima: ultima('demo-antonio'),
     },
   ];
 
-  return { conversas, mensagens };
+  // Painel do credor (direita). Valores fictícios, com centavos.
+  const hoje = new Date(agora).toISOString().slice(0, 10);
+  const credor = (c: ConversaLinha, extra: Partial<CredorContexto>): [string, CredorContexto] => [
+    c.id,
+    {
+      id: c.lead!.id,
+      nome: c.lead!.nome,
+      status: c.lead!.status,
+      status_desde: em(2 * 24 * HORA),
+      origem: 'lista_processual',
+      numero_processo: c.lead!.numero_processo,
+      ente_devedor: null,
+      valor_processo: null,
+      valor_proposta_indicativa: null,
+      operacao_id: null,
+      retornos: [],
+      processo: null,
+      ...extra,
+    },
+  ];
+  const credores: Record<string, CredorContexto> = Object.fromEntries([
+    credor(conversas[0], {
+      ente_devedor: 'ESTADO DE ALAGOAS',
+      valor_processo: 231480.17,
+      retornos: [{ id: 'demo-t1', titulo: 'Retornar ligação', prazo: hoje }],
+      processo: { tribunal: 'TJAL', natureza_credito: 'alimentar', vencimento_ano: 2027 },
+    }),
+    credor(conversas[1], { origem: 'site' }),
+    credor(conversas[2], {
+      ente_devedor: 'UNIAO FEDERAL',
+      valor_processo: 98412.5,
+      valor_proposta_indicativa: 61250.33,
+      processo: { tribunal: 'TRT19', natureza_credito: 'alimentar', vencimento_ano: 2026 },
+    }),
+    credor(conversas[3], {}),
+  ]);
+
+  return { conversas, mensagens, credores };
 }
