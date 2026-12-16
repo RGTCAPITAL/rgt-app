@@ -4,7 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { carregarHoje } from '@/lib/crm/carregar-hoje';
 import { separarCargo } from '@/lib/crm/pastas';
-import type { ModeloMensagem, UsoModelo } from '@/lib/crm/mensagem';
+import { primeiroNome, type ModeloMensagem, type UsoModelo } from '@/lib/crm/mensagem';
 import { TOPO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 import { TelaHoje, type ItemTela, type FocoTela } from './tela-hoje';
@@ -227,9 +227,9 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
     ? `Pasta de ${nome1 ?? 'funcionário'}: hoje tem ${fila.total} ${fila.total === 1 ? 'credor' : 'credores'}.`
     : `${saudacao(agora)}${nome1 ? `, ${nome1}` : ''}. Hoje você tem ${fila.total} ${fila.total === 1 ? 'credor' : 'credores'}.`;
   const comeco = fila.agora[0]
-    ? `Comece pelo retorno combinado com ${primeiro(fila.agora[0].credor.nome)} e depois siga a lista de cima pra baixo.`
+    ? `Comece pelo retorno combinado com ${primeiroNome(fila.agora[0].credor.nome)} e depois siga a lista de cima pra baixo.`
     : fila.pendentes[0]
-      ? `Comece por ${primeiro(fila.pendentes[0].credor.nome)} e siga a lista de cima pra baixo.`
+      ? `Comece por ${primeiroNome(fila.pendentes[0].credor.nome)} e siga a lista de cima pra baixo.`
       : null;
   const frase =
     fila.total === 0
