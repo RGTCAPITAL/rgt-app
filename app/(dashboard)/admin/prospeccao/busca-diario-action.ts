@@ -225,6 +225,8 @@ export async function trazerParaBanco(
   if (itens.length > 2000) return { ok: false, error: 'No máximo 2.000 processos por vez.' };
 
   const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 300) : null);
+  const umDe = (v: unknown, ok: readonly string[]) =>
+    typeof v === 'string' && ok.includes(v) ? v : null;
   const validos = itens.filter(
     (p) =>
       typeof p?.numero_processo === 'string' &&
@@ -261,6 +263,8 @@ export async function trazerParaBanco(
       tribunal: p.tribunal,
       esfera: texto(p.esfera),
       ente_devedor_nome: texto(p.ente_devedor_nome),
+      tipo_requisicao: umDe(p.tipo_requisicao, ['Precatório', 'RPV']),
+      natureza_credito: umDe(p.natureza_credito, ['Alimentar', 'Comum']),
       cedente_nome_provavel: texto(p.cedente_nome_provavel),
       advogado_nome: texto(p.advogado_nome),
       advogado_oab: texto(p.advogado_oab),

@@ -20,6 +20,7 @@
 import { consultarPagina } from './client';
 import { consolidarProcesso, peritosCitados } from './consolidar';
 import { classificarDevedor, type DevedorClassificado } from './devedor-publico';
+import { esferaPeloTribunal, naturezaCredito, tipoRequisicao } from './tipo-ativo';
 import type { Publicacao } from './types';
 
 export const PALAVRA_COLETA = 'precatório';
@@ -29,7 +30,8 @@ const TETO_API = 10_000;
 /** Alertas que tiram o processo da lista: já vendido, fundo no processo, já pago. */
 const DESCARTA: ReadonlySet<string> = new Set(['1', '1a', '1b', '1c', '2', '4']);
 
-const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+const normal = (s: string | null | undefined) =>
+  (s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
 
 const RE_CLASSE_FAZENDA = /FAZENDA PUBLICA|PRECATORIO|REQUISICAO DE PEQUENO VALOR|REQUISITORIO/;
 
@@ -71,6 +73,10 @@ export type ProcessoColetado = {
   tribunal: string;
   esfera: string | null;
   ente_devedor_nome: string | null;
+  /** 'Precatório' | 'RPV' | null (ver tipo-ativo.ts). */
+  tipo_requisicao: string | null;
+  /** 'Alimentar' | 'Comum' | null. */
+  natureza_credito: string | null;
   cedente_nome_provavel: string | null;
   advogado_nome: string | null;
   advogado_oab: string | null;
@@ -112,8 +118,11 @@ export function triarProcesso(
     processo: {
       numero_processo: recente.processo.cnj,
       tribunal: recente.siglaTribunal,
-      esfera: devedor ? (ESFERA[devedor.classe] ?? null) : null,
+      esfera:
+        (devedor ? ESFERA[devedor.classe] : null) ?? esferaPeloTribunal(recente.siglaTribunal),
       ente_devedor_nome: devedor?.nome ?? null,
+      tipo_requisicao: tipoRequisicao(pubs),
+      natureza_credito: naturezaCredito(pubs, recente.siglaTribunal),
       cedente_nome_provavel: credor.nome,
       advogado_nome: advogado?.nome ?? null,
       advogado_oab: advogado?.oab ?? null,

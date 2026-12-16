@@ -32,6 +32,9 @@ type SearchParams = {
   tribunal?: string;
   faixa?: string;
   devedor?: string;
+  tipo?: string;
+  natureza?: string;
+  esfera?: string;
   ordem?: string;
 };
 
@@ -74,7 +77,7 @@ export default async function ProspeccaoPage({
   let query = supabase
     .from('prospeccao_precatorios')
     .select(
-      'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao, tipo_requisicao, esfera, nota:nota_processo',
+      'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao, tipo_requisicao, natureza_credito, esfera, nota:nota_processo',
     );
   // "Melhores primeiro" (padrão): nota, e no empate o maior valor.
   if (ordem === 'melhores') query = query.order('nota_processo', { ascending: false });
@@ -99,6 +102,14 @@ export default async function ProspeccaoPage({
   if (sp.status) query = query.eq('status', sp.status);
   if (sp.tribunal) query = query.eq('tribunal', sp.tribunal);
   if (sp.devedor) query = query.eq('ente_devedor_nome', sp.devedor);
+  // Tipo de ativo (pedido do Renato, 15/12). "sem" = ainda não classificado.
+  const filtroCampo = (coluna: string, valor: string | undefined, ok: readonly string[]) => {
+    if (valor === 'sem') query = query.is(coluna, null);
+    else if (valor && ok.includes(valor)) query = query.eq(coluna, valor);
+  };
+  filtroCampo('tipo_requisicao', sp.tipo, ['Precatório', 'RPV']);
+  filtroCampo('natureza_credito', sp.natureza, ['Alimentar', 'Comum']);
+  filtroCampo('esfera', sp.esfera, ['Federal', 'Estadual', 'Municipal']);
   const faixa = FAIXAS_VALOR.find((f) => f.key === sp.faixa);
   if (faixa?.key === 'sem') query = query.is('valor_face', null);
   else if (faixa) {
@@ -347,6 +358,9 @@ export default async function ProspeccaoPage({
           tribunal: sp.tribunal ?? '',
           faixa: sp.faixa ?? '',
           devedor: sp.devedor ?? '',
+          tipo: sp.tipo ?? '',
+          natureza: sp.natureza ?? '',
+          esfera: sp.esfera ?? '',
         }}
         role={role}
         juditOn={djenOn}

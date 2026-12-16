@@ -70,6 +70,7 @@ type Row = {
   created_at: string;
   observacao: string | null;
   tipo_requisicao: string | null;
+  natureza_credito: string | null;
   esfera: string | null;
   /** Nota 0-100 calculada no banco (nota_processo, migration 060). */
   nota: number | null;
@@ -94,12 +95,22 @@ type Props = {
     tribunal: string;
     faixa: string;
     devedor: string;
+    tipo: string;
+    natureza: string;
+    esfera: string;
     origem: string;
     chegou: string;
   };
   role: string;
   juditOn: boolean;
 };
+
+/** Tipo de ativo (pedido do Renato, 15/12): os valores são os do banco. */
+const FILTROS_ATIVO = [
+  { chave: 'tipo', rotulo: 'Tipo', opcoes: ['Precatório', 'RPV'] },
+  { chave: 'natureza', rotulo: 'Natureza', opcoes: ['Alimentar', 'Comum'] },
+  { chave: 'esfera', rotulo: 'Esfera', opcoes: ['Federal', 'Estadual', 'Municipal'] },
+] as const;
 
 const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof Clock }> = {
   importado: { label: 'Importado', color: 'bg-neutral-100 text-neutral-700', icon: Clock },
@@ -199,6 +210,9 @@ export function ProspeccaoTable({
     filtros.tribunal ||
     filtros.faixa ||
     filtros.devedor ||
+    filtros.tipo ||
+    filtros.natureza ||
+    filtros.esfera ||
     filtros.origem ||
     filtros.chegou,
   );
@@ -396,6 +410,25 @@ export function ProspeccaoTable({
               ))}
             </select>
           </div>
+
+          {FILTROS_ATIVO.map((f) => (
+            <div key={f.chave} className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-neutral-600">{f.rotulo}</label>
+              <select
+                value={filtros[f.chave]}
+                onChange={(e) => updateFiltro(f.chave, e.target.value)}
+                className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
+              >
+                <option value="">Todos</option>
+                {f.opcoes.map((o) => (
+                  <option key={o} value={o}>
+                    {o}
+                  </option>
+                ))}
+                <option value="sem">Não identificado</option>
+              </select>
+            </div>
+          ))}
 
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-neutral-600">Visão</label>
@@ -726,6 +759,13 @@ export function ProspeccaoTable({
                             a coluna e abria um vão até "Em que pé está". */}
                         <TableCell className="max-w-44 min-w-28 text-xs whitespace-normal">
                           <div>{r.ente_devedor_nome ?? '—'}</div>
+                          {(r.tipo_requisicao || r.natureza_credito || r.esfera) && (
+                            <div className="text-[10px] text-neutral-500">
+                              {[r.tipo_requisicao, r.natureza_credito, r.esfera]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
+                          )}
                           {r.vencimento_ano && (
                             <div className="text-[10px] text-neutral-500">
                               venc. {r.vencimento_ano}
