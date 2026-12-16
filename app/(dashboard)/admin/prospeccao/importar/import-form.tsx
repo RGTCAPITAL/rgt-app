@@ -162,7 +162,7 @@ function parseTRT19(
 }
 
 /**
- * `embutido`: dentro da aba "Importar planilha" do Banco de processos (sem
+ * `embutido`: dentro da página Trazer processos (sem
  * título próprio; ao terminar, a lista embaixo já mostra o que entrou).
  */
 export function ImportForm({ embutido = false }: { embutido?: boolean }) {
@@ -174,7 +174,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
       setFile(null);
       setRows(null);
       router.refresh();
-    } else router.push('/admin/prospeccao?aba=planilha');
+    } else router.push('/admin/prospeccao/trazer?fonte=planilha');
   };
   const [fonteLote, setFonteLote] = useState<string>('trt19_venc_2027');
   const [erroParse, setErroParse] = useState<string | null>(null);

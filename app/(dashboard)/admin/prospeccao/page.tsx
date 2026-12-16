@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { FileSpreadsheet, Newspaper } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 // DJEN é público, sem chave — não precisa de flag de "configurado".
 // O batch de enriquecimento sempre roda; se um processo não tiver publicação
@@ -14,10 +14,9 @@ import { FAIXAS_VALOR } from '@/lib/prospeccao/em-que-pe';
 import { resolverVisao, STATUS_NA_FILA } from '@/lib/prospeccao/fila';
 import { ProspeccaoTable } from './client-table';
 import { ReconsolidarDialog } from './reconsolidar-dialog';
-import { ImportForm } from './importar/import-form';
-import { BuscaDiario } from './busca-diario';
-import { TRIBUNAIS_DJEN } from '@/lib/djen/tribunais';
+import { FaixaNoite, PastasAmanha } from './topo-banco';
 import { veBanco } from '@/lib/auth/perfis';
+import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 
 const PAGE_SIZE = 200;
 
@@ -44,6 +43,10 @@ export default async function ProspeccaoPage({
   searchParams: Promise<SearchParams>;
 }) {
   const sp = await searchParams;
+  // As abas "Buscar no Diário" / "Importar planilha" viraram a página Trazer
+  // processos (redesign de 16/12/2026): link antigo cai na fonte certa.
+  if (sp.aba === 'diario' || sp.aba === 'planilha')
+    redirect(`/admin/prospeccao/trazer?fonte=${sp.aba}`);
   const supabase = await createClient();
   const {
     data: { user },
@@ -226,15 +229,6 @@ export default async function ProspeccaoPage({
   const tribunais = (resumo?.tribunais ?? []).map((t) => t.nome);
   const devedores = (resumo?.devedores ?? []).map((d) => d.nome);
 
-  const canImport = role === 'admin' || role === 'gestao';
-  const aba = sp.aba === 'planilha' && canImport ? 'planilha' : 'diario';
-  const linkAba = (a: string) => {
-    const p = new URLSearchParams();
-    for (const [k, v] of Object.entries(sp)) if (v && k !== 'aba') p.set(k, v);
-    p.set('aba', a);
-    return `/admin/prospeccao?${p.toString()}`;
-  };
-
   // DJEN sempre disponível: a flag só preserva o formato da prop da tabela.
   const djenOn = true;
 
@@ -273,9 +267,31 @@ export default async function ProspeccaoPage({
 
   return (
     <div className="space-y-6">
-      {/* Sem título: o nome da página já está no topo (pedido do Mateo em
-          03/12/2026). Primeiro o retrato do banco; depois as duas formas de
-          trazer processo (abas); embaixo, a lista. */}
+      {/* Topo do redesign de 16/12/2026: as formas de trazer processo saíram
+          daqui (página Trazer processos); fica o que importa pra distribuir. */}
+      <SectionHero
+        title="Banco de processos"
+        subtitle="Escolha os melhores e distribua para a equipe. O robô traz processos novos do Diário toda noite."
+        tom="banco"
+        lado={
+          podeDistribuir ? (
+            <PastasAmanha equipe={equipe} dia={dias.proximo} rotulo={dias.proximoRotulo} />
+          ) : undefined
+        }
+        action={
+          <div className="flex items-center gap-2">
+            <Link href="/admin/prospeccao/trazer" className={classeBotaoTopo('banco')}>
+              <Download className="size-4" />
+              Trazer processos
+            </Link>
+            {/* "Recalcular credores" mexe na base inteira de uma vez: só admin. */}
+            {role === 'admin' && <ReconsolidarDialog noMenu />}
+          </div>
+        }
+      >
+        {noite && <FaixaNoite noite={noite} />}
+      </SectionHero>
+
       <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-neutral-200 bg-white lg:grid-cols-4">
         {numeros.map((n, idx) => (
           <div
@@ -295,49 +311,6 @@ export default async function ProspeccaoPage({
           </div>
         ))}
       </div>
-
-      {noite && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-3 text-sm">
-          <span className="font-semibold text-sky-900">
-            Noite de {noite.dia.split('-').reverse().join('/')}:{' '}
-            {noite.novos.toLocaleString('pt-BR')} processos novos
-          </span>
-          <span className="text-sky-800">
-            {noite.top.map((t) => `${t.tribunal} ${t.novos}`).join(' · ')}
-          </span>
-          {noite.pendentes > 0 && (
-            <span className="text-amber-700">{noite.pendentes} tribunais ainda na fila</span>
-          )}
-          <Link
-            href={`/admin/prospeccao?lote=${encodeURIComponent(`diario:${noite.dia}`)}`}
-            className="ml-auto font-medium text-sky-700 hover:underline"
-          >
-            Ver os novos →
-          </Link>
-        </div>
-      )}
-
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav className="inline-flex rounded-xl bg-neutral-100 p-1">
-            <AbaLink href={linkAba('diario')} ativa={aba === 'diario'} icone={Newspaper}>
-              Buscar no Diário
-            </AbaLink>
-            {canImport && (
-              <AbaLink
-                href={linkAba('planilha')}
-                ativa={aba === 'planilha'}
-                icone={FileSpreadsheet}
-              >
-                Importar planilha
-              </AbaLink>
-            )}
-          </nav>
-          {/* "Recalcular credores" mexe na base inteira de uma vez: só admin. */}
-          {role === 'admin' && <ReconsolidarDialog />}
-        </div>
-        {aba === 'diario' ? <BuscaDiario tribunais={TRIBUNAIS_DJEN} /> : <ImportForm embutido />}
-      </section>
 
       <ProspeccaoTable
         rows={rows ?? []}
@@ -366,30 +339,5 @@ export default async function ProspeccaoPage({
         juditOn={djenOn}
       />
     </div>
-  );
-}
-
-function AbaLink({
-  href,
-  ativa,
-  icone: Icone,
-  children,
-}: {
-  href: string;
-  ativa: boolean;
-  icone: typeof Newspaper;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      className={cn(
-        'flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
-        ativa ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-500 hover:text-neutral-900',
-      )}
-    >
-      <Icone className={cn('size-4', ativa && 'text-sky-600')} />
-      {children}
-    </Link>
   );
 }

@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   prospeccao: 'Banco de processos',
   importar: 'Importar',
   'buscar-por-nome': 'Buscar por nome',
+  trazer: 'Trazer processos',
   mensagens: 'Mensagens',
   indices: 'Índices',
   desagio: 'Percentual',

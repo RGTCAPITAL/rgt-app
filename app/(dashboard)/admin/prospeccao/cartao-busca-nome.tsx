@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 /**
- * Atalho da busca por nome no topo da Prospecção.
+ * Busca por nome, uma das fontes da página Trazer processos.
  *
  * O caso de uso é "alguém mandou um nome por WhatsApp, isso vira precatório?".
  * Como botão pequeno no canto do título ela passava despercebida; aqui o
@@ -16,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
  */
 export function CartaoBuscaNome() {
   return (
-    <Card className="mb-6 border-neutral-300">
+    <Card className="border-neutral-300">
       <CardContent className="pt-5">
         <div className="mb-2 flex items-center gap-1.5">
           <Search className="size-4 text-neutral-700" />

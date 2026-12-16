@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import type { LucideIcon } from 'lucide-react';
+import { ArrowLeft, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CARTAO_VIVO, ICONE, TEXTO, TOPO, type Tom } from './tons';
 
@@ -13,24 +13,52 @@ export function SectionHero({
   subtitle,
   tom,
   action,
+  kicker,
+  voltarHref,
+  children,
+  lado,
 }: {
   title: string;
   subtitle?: string;
   tom: Tom;
   action?: React.ReactNode;
+  /** Linha pequena acima do título (ex.: quem vê a página). */
+  kicker?: React.ReactNode;
+  /** Seta de voltar à esquerda do título (subpáginas, ex.: Trazer processos). */
+  voltarHref?: string;
+  /** Conteúdo extra embaixo da frase (ex.: a faixa "Noite de…" do Banco). */
+  children?: React.ReactNode;
+  /** Bloco entre o texto e a ação (ex.: o cartão "Pastas de amanhã"). */
+  lado?: React.ReactNode;
 }) {
   return (
     <div
       className={cn(
         'mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-6 py-6 text-white sm:px-8 sm:py-7',
+        // Com bloco do lado, o texto, o bloco e a ação ficam alinhados pelo topo.
+        lado && 'items-start xl:flex-nowrap',
         TOPO[tom],
       )}
     >
-      <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-white/85 sm:text-base">{subtitle}</p>}
+      <div className={cn('flex min-w-0 items-center gap-4', lado && 'flex-1')}>
+        {voltarHref && (
+          <Link
+            href={voltarHref}
+            aria-label="Voltar"
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white/15 transition hover:bg-white/25"
+          >
+            <ArrowLeft className="size-5" />
+          </Link>
+        )}
+        <div className="min-w-0">
+          {kicker && <div className="mb-1 text-xs font-medium text-white/80">{kicker}</div>}
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+          {subtitle && <p className="mt-1 text-sm text-white/85 sm:text-base">{subtitle}</p>}
+          {children && <div className="mt-4">{children}</div>}
+        </div>
       </div>
-      {action && <div>{action}</div>}
+      {lado && <div className="w-full shrink-0 sm:w-auto">{lado}</div>}
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

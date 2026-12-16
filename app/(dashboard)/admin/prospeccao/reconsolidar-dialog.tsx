@@ -3,7 +3,13 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { ArrowRight, RefreshCw } from 'lucide-react';
+import { ArrowRight, MoreHorizontal, RefreshCw } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Dialog,
   DialogContent,
@@ -81,7 +87,11 @@ function Valor({
  * Sem props: a action decide tudo no servidor e exige perfil admin — quem
  * monta o botão só precisa escondê-lo de quem não é admin.
  */
-export function ReconsolidarDialog() {
+/**
+ * `noMenu`: no topo do Banco (redesign de 16/12/2026) a ação mora no menu "⋯",
+ * pra não disputar atenção com "Trazer processos". Sem ele, é o botão de antes.
+ */
+export function ReconsolidarDialog({ noMenu = false }: { noMenu?: boolean } = {}) {
   const router = useRouter();
   const [aberto, setAberto] = useState(false);
   const [simulacao, setSimulacao] = useState<Simulacao | null>(null);
@@ -154,10 +164,27 @@ export function ReconsolidarDialog() {
 
   return (
     <>
-      <Button variant="outline" onClick={abrir}>
-        <RefreshCw className="size-4" />
-        Recalcular credores
-      </Button>
+      {noMenu ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Mais ações"
+            className="flex size-10 items-center justify-center rounded-lg bg-white/15 text-white transition hover:bg-white/25"
+          >
+            <MoreHorizontal className="size-5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onClick={abrir} className="gap-2">
+              <RefreshCw className="size-4" />
+              Recalcular credores
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <Button variant="outline" onClick={abrir}>
+          <RefreshCw className="size-4" />
+          Recalcular credores
+        </Button>
+      )}
 
       <Dialog
         open={aberto}
