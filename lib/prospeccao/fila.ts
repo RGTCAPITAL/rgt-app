@@ -14,7 +14,27 @@
 import { temAlertaGrave } from '@/lib/djen/red-flags';
 
 export type GrupoFila = 'oficio' | 'outros' | 'conferir';
-export type VisaoProspeccao = 'fila' | 'todos';
+/**
+ * Visões do Banco (redesign de 16/12/2026): as abas em cima da lista. Cada uma
+ * é uma pergunta de trabalho que se repete ("o que eu distribuo hoje?").
+ *   - distribuir:   ainda no banco e sem alerta grave (padrão de admin e gestão)
+ *   - noite:        o lote que o robô do Diário trouxe na última noite
+ *   - conferir:     ainda no banco, com alerta grave (cessão, penhora, pago...)
+ *   - distribuidos: já foram pro CRM
+ *   - todos:        tudo, inclusive descartados
+ *   - fila:         a fila do broker, com os três blocos (padrão do broker)
+ */
+export type VisaoProspeccao =
+  'distribuir' | 'noite' | 'conferir' | 'distribuidos' | 'todos' | 'fila';
+
+export const VISOES: Record<VisaoProspeccao, { rotulo: string }> = {
+  distribuir: { rotulo: 'Para distribuir' },
+  noite: { rotulo: 'Chegaram esta noite' },
+  conferir: { rotulo: 'Conferir antes' },
+  distribuidos: { rotulo: 'Já distribuídos' },
+  todos: { rotulo: 'Todos' },
+  fila: { rotulo: 'Fila do broker' },
+};
 
 /**
  * Status que ainda pedem ação do broker. `lead_criado` já virou lead no CRM e
@@ -24,19 +44,64 @@ export type VisaoProspeccao = 'fila' | 'todos';
  */
 export const STATUS_NA_FILA = ['importado', 'enriquecido', 'em_prospeccao'] as const;
 
+/** Que status cada visão mostra (null = todos). */
+export const STATUS_DA_VISAO: Record<VisaoProspeccao, readonly string[] | null> = {
+  distribuir: STATUS_NA_FILA,
+  noite: null,
+  conferir: STATUS_NA_FILA,
+  distribuidos: ['lead_criado'],
+  todos: null,
+  fila: STATUS_NA_FILA,
+};
+
+/**
+ * Alerta grave na visão: "Para distribuir" tira, "Conferir antes" só mostra.
+ * A fila do broker mostra os dois e separa em blocos (ordenarParaFila).
+ */
+export function alertaDaVisao(visao: VisaoProspeccao): 'com' | 'sem' | null {
+  if (visao === 'distribuir') return 'sem';
+  if (visao === 'conferir') return 'com';
+  return null;
+}
+
+/** Escolher este status no filtro dentro da visão devolveria a lista vazia? */
+export function statusCabeNaVisao(visao: VisaoProspeccao, status: string): boolean {
+  const permitidos = STATUS_DA_VISAO[visao];
+  return permitidos === null || permitidos.includes(status);
+}
+
+/**
+ * As abas de cada perfil, na ordem da tela (no máximo 6). Distribuir é da
+ * gestão; o broker trabalha na fila; o jurídico só lê e abre em "Todos".
+ */
+export function visoesDoPerfil(role: string | undefined): VisaoProspeccao[] {
+  if (role === 'admin' || role === 'gestao')
+    return ['distribuir', 'noite', 'conferir', 'distribuidos', 'todos'];
+  if (role === 'broker') return ['fila', 'noite', 'conferir', 'todos'];
+  return ['todos', 'noite', 'conferir', 'distribuidos'];
+}
+
+const VISOES_VALIDAS = Object.keys(VISOES) as VisaoProspeccao[];
+
 /**
  * Qual visão abrir. Parâmetro explícito na URL sempre vale (o link é
- * compartilhável e o admin pode querer ver a fila do broker). Sem parâmetro,
- * o broker cai na fila, que é o trabalho dele; admin e gestão caem em "todos",
- * que é o que eles usam pra auditar a importação e o enriquecimento.
- * Valor desconhecido na URL é tratado como ausente, em vez de quebrar a página.
+ * compartilhável e o admin pode querer ver a fila do broker); `broker` é o
+ * nome antigo da fila e continua valendo. Sem parâmetro: broker cai na fila,
+ * admin e gestão em "Para distribuir", o resto em "todos". O link do aviso
+ * "Noite de DD/MM" (`?lote=`) abre em "todos", como antes, pra mostrar o lote
+ * inteiro. Valor desconhecido na URL é tratado como ausente.
  */
 export function resolverVisao(
   param: string | undefined,
   role: string | undefined,
+  opcoes: { lote?: string } = {},
 ): VisaoProspeccao {
-  if (param === 'fila' || param === 'todos') return param;
-  return role === 'broker' ? 'fila' : 'todos';
+  if (param === 'broker') return 'fila';
+  if (VISOES_VALIDAS.includes(param as VisaoProspeccao)) return param as VisaoProspeccao;
+  if (role === 'broker') return 'fila';
+  if (opcoes.lote) return 'todos';
+  if (role === 'admin' || role === 'gestao') return 'distribuir';
+  return 'todos';
 }
 
 /**

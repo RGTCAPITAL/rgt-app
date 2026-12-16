@@ -5,14 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import {
   Inbox,
-  Search,
   Sparkles,
   UserPlus,
   XCircle,
   CheckCircle,
   Clock,
   AlertTriangle,
-  Filter,
   Send,
   ListChecks,
 } from 'lucide-react';
@@ -30,7 +28,7 @@ import {
 import { Card } from '@/components/ui/card';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { infoRedFlag, ordenarFlagsParaExibir, temAlertaGrave } from '@/lib/djen/red-flags';
-import { emQuePe, FAIXAS_VALOR, type TomSituacao } from '@/lib/prospeccao/em-que-pe';
+import { emQuePe, type TomSituacao } from '@/lib/prospeccao/em-que-pe';
 import {
   GRUPO_TEXTO,
   grupoFila,
@@ -40,7 +38,7 @@ import {
   type GrupoFila,
   type VisaoProspeccao,
 } from '@/lib/prospeccao/fila';
-import { faixaNota, notaProcesso, ORDENS, type Ordem } from '@/lib/prospeccao/nota';
+import { faixaNota, notaProcesso, type Ordem } from '@/lib/prospeccao/nota';
 import { META_DIARIA } from '@/lib/prospeccao/distribuir';
 import { cn } from '@/lib/utils';
 import { enriquecerLoteDjen } from './djen-batch-action';
@@ -48,6 +46,8 @@ import { DistribuirDialog, type DiasDistribuir, type PessoaEquipe } from './dist
 import { VirarLeadDialog } from './virar-lead-dialog';
 import { DescartarDialog } from './descartar-dialog';
 import { ObservacaoCelula } from './observacao-celula';
+import { FiltrosBarra, Paginacao, ResumoRecorte, VisoesBanco } from './filtros-barra';
+import { filtrosAtivos, lerFiltros } from '@/lib/prospeccao/filtros-banco';
 
 type Row = {
   id: string;
@@ -85,8 +85,9 @@ type Props = {
   /** id → nome, pra mostrar "Foi pro CRM · Fulana". */
   nomes: Record<string, string>;
   dias: DiasDistribuir;
-  tribunais: string[];
-  devedores: string[];
+  /** Opções do "+ Filtro", com a contagem do banco inteiro. */
+  tribunais: { nome: string; qtd: number }[];
+  devedores: { nome: string; qtd: number }[];
   filtros: {
     lote: string;
     status: string;
@@ -103,14 +104,14 @@ type Props = {
   };
   role: string;
   juditOn: boolean;
+  /** Abas (visões) com a contagem de cada uma. */
+  visoes: { key: VisaoProspeccao; qtd: number | null }[];
+  /** Total do recorte inteiro (visão + filtros), não só da página. */
+  total: number;
+  resumoRecorte: { comValor: number; soma: number } | null;
+  pagina: number;
+  porPagina: number;
 };
-
-/** Tipo de ativo (pedido do Renato, 15/12): os valores são os do banco. */
-const FILTROS_ATIVO = [
-  { chave: 'tipo', rotulo: 'Tipo', opcoes: ['Precatório', 'RPV'] },
-  { chave: 'natureza', rotulo: 'Natureza', opcoes: ['Alimentar', 'Comum'] },
-  { chave: 'esfera', rotulo: 'Esfera', opcoes: ['Federal', 'Estadual', 'Municipal'] },
-] as const;
 
 const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof Clock }> = {
   importado: { label: 'Importado', color: 'bg-neutral-100 text-neutral-700', icon: Clock },
@@ -177,6 +178,11 @@ export function ProspeccaoTable({
   filtros,
   role,
   juditOn,
+  visoes,
+  total,
+  resumoRecorte,
+  pagina,
+  porPagina,
 }: Props) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -203,19 +209,10 @@ export function ProspeccaoTable({
   const canSelecionar = canEnriquecer || podeDistribuir;
 
   const naFila = filtros.visao === 'fila';
-  const temFiltro = Boolean(
-    filtros.lote ||
-    filtros.status ||
-    filtros.q ||
-    filtros.tribunal ||
-    filtros.faixa ||
-    filtros.devedor ||
-    filtros.tipo ||
-    filtros.natureza ||
-    filtros.esfera ||
-    filtros.origem ||
-    filtros.chegou,
-  );
+  // Filtro em uso ou visão que já recorta: a lista vazia é "com esse filtro".
+  const temFiltro =
+    filtrosAtivos(lerFiltros((k) => sp.get(k))).length > 0 ||
+    !['fila', 'todos'].includes(filtros.visao);
 
   // Na fila, as linhas vêm agrupadas (ofício → outros → conferir) mantendo a
   // ordem de valor do servidor dentro de cada bloco. Em "todos", fica como veio.
@@ -309,239 +306,52 @@ export function ProspeccaoTable({
     });
   }
 
-  function updateFiltro(key: string, value: string) {
-    const params = new URLSearchParams(sp.toString());
-    if (value) params.set(key, value);
-    else params.delete(key);
-    router.push(`/admin/prospeccao?${params.toString()}`);
-  }
-
   return (
     <>
-      {/* Barra de filtros */}
-      <Card className="mb-4 p-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Ordem</label>
-            <select
-              value={ordem}
-              // "melhores" é o padrão: some da URL pra o link ficar limpo.
-              onChange={(e) =>
-                updateFiltro('ordem', e.target.value === 'melhores' ? '' : e.target.value)
-              }
-              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm font-medium outline-none focus:border-neutral-900"
-            >
-              {ORDENS.map((o) => (
-                <option key={o.key} value={o.key}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Nº Processo</label>
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-neutral-400" />
+      {/* Visões, barra de filtros e resumo do recorte (redesign de 16/12/2026). */}
+      <div className="mb-3 space-y-3">
+        <VisoesBanco visao={filtros.visao} visoes={visoes} />
+        <FiltrosBarra
+          visao={filtros.visao}
+          ordem={ordem}
+          tribunais={tribunais}
+          devedores={devedores}
+          donos={equipe.map((p) => ({ id: p.id, nome: p.nome }))}
+          anoAtual={anoAtual}
+        />
+        <ResumoRecorte total={total} resumo={resumoRecorte} ordem={ordem}>
+          {podeDistribuir && escolhiveis.length > 0 && (
+            <>
+              <div className="mx-1 h-5 w-px bg-neutral-200" />
+              <label htmlFor="qtd-marcar">Marcar os</label>
               <Input
-                defaultValue={filtros.q}
-                onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
-                  const bruto = (e.target as HTMLInputElement).value;
-                  // O servidor ignora busca com menos de 3 dígitos. Antes o Enter
-                  // simplesmente não fazia nada e o campo parecia quebrado.
-                  const digitos = bruto.replace(/\D/g, '');
-                  if (bruto.trim() && digitos.length < 3) {
-                    toast.error('Digite ao menos 3 dígitos do número do processo.');
-                    return;
-                  }
-                  updateFiltro('q', bruto);
-                }}
-                placeholder="Buscar (ao menos 3 dígitos)"
-                className="h-9 w-56 pl-8 text-sm"
+                id="qtd-marcar"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={500}
+                value={qtdMarcar}
+                onChange={(e) => setQtdMarcar(e.target.value)}
+                className="h-7 w-14 text-center tabular-nums"
               />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Tribunal</label>
-            <select
-              value={filtros.tribunal}
-              onChange={(e) => updateFiltro('tribunal', e.target.value)}
-              className="h-9 max-w-56 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
-            >
-              <option value="">Todos</option>
-              {tribunais.map((t) => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Valor</label>
-            <select
-              value={filtros.faixa}
-              onChange={(e) => updateFiltro('faixa', e.target.value)}
-              className="h-9 max-w-56 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
-            >
-              <option value="">Qualquer valor</option>
-              {FAIXAS_VALOR.map((f) => (
-                <option key={f.key} value={f.key}>
-                  {f.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Devedor</label>
-            <select
-              value={filtros.devedor}
-              onChange={(e) => updateFiltro('devedor', e.target.value)}
-              className="h-9 max-w-56 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
-            >
-              <option value="">Todos</option>
-              {devedores.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {FILTROS_ATIVO.map((f) => (
-            <div key={f.chave} className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-neutral-600">{f.rotulo}</label>
-              <select
-                value={filtros[f.chave]}
-                onChange={(e) => updateFiltro(f.chave, e.target.value)}
-                className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7"
+                onClick={marcarOuDesmarcarPrimeiros}
+                disabled={primeiros.length === 0}
+                // Marca nesta página: com mais que a página, aumente "por página".
+                title="Os primeiros desta página com nome do credor e sem alerta grave"
               >
-                <option value="">Todos</option>
-                {f.opcoes.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-                <option value="sem">Não identificado</option>
-              </select>
-            </div>
-          ))}
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Visão</label>
-            <select
-              value={filtros.visao}
-              onChange={(e) => {
-                const params = new URLSearchParams(sp.toString());
-                params.set('visao', e.target.value);
-                // A fila tira quem virou lead ou foi descartado. Vindo de
-                // "todos" com um desses status no filtro, a tabela abria vazia
-                // e o select de status ficava preso numa opção desativada.
-                const status = params.get('status');
-                if (
-                  e.target.value === 'fila' &&
-                  (status === 'lead_criado' || status === 'descartado')
-                )
-                  params.delete('status');
-                router.push(`/admin/prospeccao?${params.toString()}`);
-              }}
-              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
-            >
-              <option value="fila">Fila do broker</option>
-              <option value="todos">Todos os processos</option>
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Origem</label>
-            <select
-              value={filtros.origem}
-              onChange={(e) => updateFiltro('origem', e.target.value)}
-              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
-            >
-              <option value="">Todas</option>
-              <option value="diario">Diário (robô)</option>
-              <option value="planilha">Planilha</option>
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Chegaram</label>
-            <select
-              value={filtros.chegou}
-              onChange={(e) => updateFiltro('chegou', e.target.value)}
-              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
-            >
-              <option value="">Quando for</option>
-              <option value="hoje">Hoje</option>
-              <option value="ontem">Ontem</option>
-              <option value="semana">Nos últimos 7 dias</option>
-            </select>
-          </div>
-
-          <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-neutral-600">Situação</label>
-            <select
-              value={filtros.status}
-              onChange={(e) => updateFiltro('status', e.target.value)}
-              className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
-            >
-              <option value="">Todos</option>
-              <option value="importado">Importado</option>
-              <option value="enriquecido">Disponível</option>
-              <option value="em_prospeccao">Em prospecção</option>
-              {/* A fila já tira quem virou lead ou foi descartado; escolher um
-                  desses status nela só devolveria a tabela vazia. */}
-              <option value="lead_criado" disabled={naFila}>
-                Foi pro CRM
-              </option>
-              <option value="descartado" disabled={naFila}>
-                Descartado
-              </option>
-            </select>
-          </div>
-
-          <div className="ml-auto flex items-center gap-3 text-sm text-neutral-600">
-            <span className="flex items-center gap-2">
-              <Filter className="size-4" />
-              {rows.length} resultado{rows.length === 1 ? '' : 's'}
-            </span>
-            {podeDistribuir && escolhiveis.length > 0 && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="qtd-marcar" className="text-xs font-medium text-neutral-600">
-                  Quantos
-                </label>
-                <Input
-                  id="qtd-marcar"
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={500}
-                  value={qtdMarcar}
-                  onChange={(e) => setQtdMarcar(e.target.value)}
-                  className="h-9 w-20 tabular-nums"
-                />
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-9"
-                  onClick={marcarOuDesmarcarPrimeiros}
-                  disabled={primeiros.length === 0}
-                  title="Os primeiros da lista com nome do credor e sem alerta grave"
-                >
-                  <ListChecks className="size-3.5" />
-                  {primeirosMarcados
-                    ? `Desmarcar os ${primeiros.length}`
-                    : `Marcar os ${primeiros.length} primeiros`}
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      </Card>
+                <ListChecks className="size-3.5" />
+                {primeirosMarcados
+                  ? `Desmarcar os ${primeiros.length}`
+                  : `${ordem === 'melhores' ? 'melhores' : 'primeiros'}${primeiros.length < qtd ? ` (${primeiros.length})` : ''}`}
+              </Button>
+            </>
+          )}
+        </ResumoRecorte>
+      </div>
 
       {/* Barra fixa no rodapé enquanto houver seleção: com 200 linhas, a barra
           no topo sumia da tela assim que a gestão rolava pra marcar mais. */}
@@ -836,6 +646,13 @@ export function ProspeccaoTable({
             </Table>
           </div>
         </Card>
+      )}
+
+      {/* Paginação no servidor (antes a lista cortava em 200 sem avisar). */}
+      {total > 0 && (
+        <div className="mt-3">
+          <Paginacao total={total} pagina={pagina} porPagina={porPagina} naPagina={rows.length} />
+        </div>
       )}
 
       {canEnriquecer &&

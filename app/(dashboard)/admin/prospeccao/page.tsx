@@ -10,16 +10,20 @@ import { cn } from '@/lib/utils';
 import { hojeEmSaoPaulo, proximoDiaUtil, somarDias } from '@/lib/datas';
 import { resolverOrdem } from '@/lib/prospeccao/nota';
 import { lerTudo } from '@/lib/regras/executar';
-import { FAIXAS_VALOR } from '@/lib/prospeccao/em-que-pe';
-import { resolverVisao, STATUS_NA_FILA } from '@/lib/prospeccao/fila';
+import { resolverVisao, visoesDoPerfil, type VisaoProspeccao } from '@/lib/prospeccao/fila';
+import {
+  aplicarOps,
+  lerFiltros,
+  operacoesDaVisao,
+  operacoesDoFiltro,
+  resolverPaginacao,
+} from '@/lib/prospeccao/filtros-banco';
 import { ProspeccaoTable } from './client-table';
 import { ReconsolidarDialog } from './reconsolidar-dialog';
 import { ImportForm } from './importar/import-form';
 import { BuscaDiario } from './busca-diario';
 import { TRIBUNAIS_DJEN } from '@/lib/djen/tribunais';
 import { veBanco } from '@/lib/auth/perfis';
-
-const PAGE_SIZE = 200;
 
 type SearchParams = {
   lote?: string;
@@ -36,6 +40,18 @@ type SearchParams = {
   natureza?: string;
   esfera?: string;
   ordem?: string;
+  // Filtros novos do redesign (16/12/2026) e paginação.
+  uf?: string;
+  vmin?: string;
+  vmax?: string;
+  loa?: string;
+  nota?: string;
+  nome?: string;
+  obs?: string;
+  alerta?: string;
+  dono?: string;
+  pagina?: string;
+  por?: string;
 };
 
 export default async function ProspeccaoPage({
@@ -67,61 +83,94 @@ export default async function ProspeccaoPage({
     );
   }
 
-  // Broker abre na fila (só o que ainda pede ligação); admin e gestão abrem em
-  // "todos". O parâmetro na URL sempre vale — ver resolverVisao.
-  const visao = resolverVisao(sp.visao, role);
+  // Visão (aba): broker abre na fila, admin e gestão em "Para distribuir", o
+  // resto em "todos". O parâmetro na URL sempre vale — ver resolverVisao.
+  const visao = resolverVisao(sp.visao, role, { lote: sp.lote });
+  const filtros = lerFiltros((k) => {
+    const v = (sp as Record<string, string | string[] | undefined>)[k];
+    return Array.isArray(v) ? v[0] : v;
+  });
+  const { pagina, porPagina } = resolverPaginacao(sp.pagina, sp.por);
 
-  // Query com filtros. `nota` é a função nota_processo do banco (migration
+  // "Chegaram esta noite" = o lote da última noite em que o robô terminou.
+  const { data: coletaNoite } = await supabase
+    .from('diario_coletas')
+    .select('dia')
+    .eq('status', 'feito')
+    .order('dia', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ dia: string }>();
+  const loteNoite = coletaNoite ? `diario:${coletaNoite.dia}` : null;
+
+  const inicioHojeMs = new Date(`${hojeEmSaoPaulo()}T00:00:00-03:00`).getTime();
+  const opsRecorte = [
+    ...operacoesDaVisao(visao, { loteNoite }),
+    ...operacoesDoFiltro(filtros, { inicioHojeMs }),
+  ];
+
+  // Query paginada no servidor, com o total exato do recorte (antes cortava
+  // em 200 sem dizer). `nota` é a função nota_processo do banco (migration
   // 060), que o Supabase trata como uma coluna a mais: dá pra pedir e ordenar.
   const ordem = resolverOrdem(sp.ordem);
-  let query = supabase
-    .from('prospeccao_precatorios')
-    .select(
-      'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao, tipo_requisicao, natureza_credito, esfera, nota:nota_processo',
-    );
+  let query = aplicarOps(
+    supabase
+      .from('prospeccao_precatorios')
+      .select(
+        'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao, tipo_requisicao, natureza_credito, esfera, nota:nota_processo',
+        { count: 'exact' },
+      ),
+    opsRecorte,
+  );
   // "Melhores primeiro" (padrão): nota, e no empate o maior valor.
   if (ordem === 'melhores') query = query.order('nota_processo', { ascending: false });
   if (ordem !== 'recentes')
     query = query.order('valor_face', { ascending: false, nullsFirst: false });
-  // Os do Diário chegam sem valor: entre eles, os que chegaram por último primeiro.
-  query = query.order('created_at', { ascending: false }).limit(PAGE_SIZE);
-
-  if (visao === 'fila') query = query.in('status', STATUS_NA_FILA);
-  if (sp.lote) query = query.eq('fonte_lote', sp.lote);
-  if (sp.origem === 'diario') query = query.like('fonte_lote', 'diario:%');
-  if (sp.origem === 'planilha') query = query.not('fonte_lote', 'like', 'diario:%');
-  const DIA = 24 * 3600 * 1000;
-  const inicioHojeSP = new Date(`${hojeEmSaoPaulo()}T00:00:00-03:00`).getTime();
-  if (sp.chegou === 'hoje') query = query.gte('created_at', new Date(inicioHojeSP).toISOString());
-  if (sp.chegou === 'ontem')
-    query = query
-      .gte('created_at', new Date(inicioHojeSP - DIA).toISOString())
-      .lt('created_at', new Date(inicioHojeSP).toISOString());
-  if (sp.chegou === 'semana')
-    query = query.gte('created_at', new Date(inicioHojeSP - 6 * DIA).toISOString());
-  if (sp.status) query = query.eq('status', sp.status);
-  if (sp.tribunal) query = query.eq('tribunal', sp.tribunal);
-  if (sp.devedor) query = query.eq('ente_devedor_nome', sp.devedor);
-  // Tipo de ativo (pedido do Renato, 15/12). "sem" = ainda não classificado.
-  const filtroCampo = (coluna: string, valor: string | undefined, ok: readonly string[]) => {
-    if (valor === 'sem') query = query.is(coluna, null);
-    else if (valor && ok.includes(valor)) query = query.eq(coluna, valor);
-  };
-  filtroCampo('tipo_requisicao', sp.tipo, ['Precatório', 'RPV']);
-  filtroCampo('natureza_credito', sp.natureza, ['Alimentar', 'Comum']);
-  filtroCampo('esfera', sp.esfera, ['Federal', 'Estadual', 'Municipal']);
-  const faixa = FAIXAS_VALOR.find((f) => f.key === sp.faixa);
-  if (faixa?.key === 'sem') query = query.is('valor_face', null);
-  else if (faixa) {
-    if (faixa.min !== null) query = query.gte('valor_face', faixa.min);
-    if (faixa.max !== null) query = query.lt('valor_face', faixa.max);
+  // Os do Diário chegam sem valor: entre eles, os que chegaram por último
+  // primeiro. O id desempata, senão a mesma linha cai em duas páginas.
+  query = query.order('created_at', { ascending: false }).order('id');
+  const de = (pagina - 1) * porPagina;
+  const { data: rows, count, error: erroLista } = await query.range(de, de + porPagina - 1);
+  // Página depois da última (filtro mudou com ?pagina= na URL): volta pra 1.
+  if (erroLista?.code === 'PGRST103') {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp))
+      if (typeof v === 'string' && v && k !== 'pagina') p.set(k, v);
+    redirect(`/admin/prospeccao?${p.toString()}`);
   }
-  if (sp.q) {
-    const q = sp.q.replace(/\D/g, '');
-    if (q.length >= 3) query = query.ilike('numero_processo', `%${q}%`);
+  const totalRecorte = count ?? 0;
+
+  // Soma do recorte inteiro, não só da página. O PostgREST daqui não soma
+  // (agregação desligada), então lê só o valor das linhas com valor, em
+  // páginas de 1.000. Proposta de RPC em design/sql-proposto-filtros.sql.
+  let resumoRecorte: { comValor: number; soma: number } | null = null;
+  try {
+    const comValor = await lerTudo<{ valor_face: number }>('soma do recorte', (a, b) =>
+      aplicarOps(supabase.from('prospeccao_precatorios').select('id, valor_face'), opsRecorte)
+        .not('valor_face', 'is', null)
+        .order('id')
+        .range(a, b),
+    );
+    resumoRecorte = {
+      comValor: comValor.length,
+      soma: comValor.reduce((acc, r) => acc + Number(r.valor_face), 0),
+    };
+  } catch {
+    resumoRecorte = null;
   }
 
-  const { data: rows } = await query;
+  // Contagem de cada aba, só com o recorte da visão (sem os chips): é o
+  // tamanho da pergunta de trabalho, como na maquete.
+  const abas = visoesDoPerfil(role);
+  if (!abas.includes(visao)) abas.push(visao);
+  const visoes: { key: VisaoProspeccao; qtd: number | null }[] = await Promise.all(
+    abas.map(async (v) => {
+      const { count: n } = await aplicarOps(
+        supabase.from('prospeccao_precatorios').select('id', { count: 'exact', head: true }),
+        operacoesDaVisao(v, { loteNoite }),
+      );
+      return { key: v, qtd: n ?? null };
+    }),
+  );
 
   // Distribuir (só admin e gestão): quem pode receber credores e quantos
   // novos cada um já tem por dia, pra a janela avisar quem passa da meta.
@@ -193,7 +242,6 @@ export default async function ProspeccaoPage({
   };
   const { data: resumoBruto } = await supabase.rpc('resumo_banco_processos');
   const resumo = (resumoBruto ?? null) as Resumo | null;
-  const total = resumo?.total ?? 0;
   // O que o robô trouxe na última noite que ele rodou (diario_coletas).
   const { data: ultimaColeta } = await supabase
     .from('diario_coletas')
@@ -221,10 +269,9 @@ export default async function ProspeccaoPage({
       }
     : null;
 
-  const somaTotal = Number(resumo?.soma_valor ?? 0);
-
-  const tribunais = (resumo?.tribunais ?? []).map((t) => t.nome);
-  const devedores = (resumo?.devedores ?? []).map((d) => d.nome);
+  // Opções do "+ Filtro" com a contagem do banco inteiro (migration 058).
+  const tribunais = resumo?.tribunais ?? [];
+  const devedores = resumo?.devedores ?? [];
 
   const canImport = role === 'admin' || role === 'gestao';
   const aba = sp.aba === 'planilha' && canImport ? 'planilha' : 'diario';
@@ -238,64 +285,11 @@ export default async function ProspeccaoPage({
   // DJEN sempre disponível: a flag só preserva o formato da prop da tabela.
   const djenOn = true;
 
-  const pct = (n: number | null) =>
-    total ? `${Math.round(((n ?? 0) / total) * 100)}% do banco` : '—';
-  const numeros = [
-    {
-      label: 'Processos no banco',
-      valor: total ?? 0,
-      detalhe: somaTotal
-        ? `${somaTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 })} em ${(resumo?.com_valor ?? 0).toLocaleString('pt-BR')} com valor`
-        : 'nenhum com valor informado',
-      cor: 'text-neutral-900',
-    },
-    {
-      label: 'Novos na semana',
-      valor: resumo?.novos_7d ?? 0,
-      detalhe: 'entraram nos últimos 7 dias',
-      cor: 'text-sky-700',
-    },
-    {
-      // "Enriquecidos" deu 100% depois do robô (tudo chega com os dados do
-      // Diário). O que separa processo maduro é o ofício/RPV citado.
-      label: 'Com ofício ou RPV',
-      valor: resumo?.com_oficio ?? 0,
-      detalhe: pct(resumo?.com_oficio ?? 0),
-      cor: 'text-neutral-900',
-    },
-    {
-      label: 'Prontos pra contato',
-      valor: resumo?.prontos ?? 0,
-      detalhe: 'credor achado, sem alerta grave',
-      cor: 'text-green-700',
-    },
-  ];
-
   return (
     <div className="space-y-6">
       {/* Sem título: o nome da página já está no topo (pedido do Mateo em
-          03/12/2026). Primeiro o retrato do banco; depois as duas formas de
-          trazer processo (abas); embaixo, a lista. */}
-      <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-neutral-200 bg-white lg:grid-cols-4">
-        {numeros.map((n, idx) => (
-          <div
-            key={n.label}
-            className={cn(
-              'px-5 py-4',
-              idx > 0 && 'lg:border-l lg:border-neutral-100',
-              idx % 2 === 1 && 'border-l border-neutral-100',
-              idx >= 2 && 'border-t border-neutral-100 lg:border-t-0',
-            )}
-          >
-            <div className="text-xs font-medium text-neutral-500">{n.label}</div>
-            <div className={cn('mt-1 text-3xl font-semibold tabular-nums', n.cor)}>
-              {n.valor.toLocaleString('pt-BR')}
-            </div>
-            <div className="mt-0.5 text-xs text-neutral-400">{n.detalhe}</div>
-          </div>
-        ))}
-      </div>
-
+          03/12/2026). Os quatro cartões de número viraram as abas (visões)
+          em cima da lista (redesign de 16/12/2026). */}
       {noite && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-3 text-sm">
           <span className="font-semibold text-sky-900">
@@ -364,6 +358,11 @@ export default async function ProspeccaoPage({
         }}
         role={role}
         juditOn={djenOn}
+        visoes={visoes}
+        total={totalRecorte}
+        resumoRecorte={resumoRecorte}
+        pagina={pagina}
+        porPagina={porPagina}
       />
     </div>
   );
