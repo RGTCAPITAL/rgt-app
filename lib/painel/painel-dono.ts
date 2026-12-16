@@ -1,0 +1,436 @@
+/**
+ * Painel do dono, redesign de 16/12/2026: período, equipe, "Pede sua atenção"
+ * e "O que mudou". Puro: recebe o que a tela leu do banco e devolve o que
+ * desenhar. A tela só desenha (e os testes não precisam de banco).
+ */
+import { META_DIARIA } from '@/lib/prospeccao/distribuir';
+import { somarDias } from '@/lib/datas';
+import { ETAPAS_FLUXO } from '@/lib/workflow';
+
+/** Sempre com centavos: "R$ 412.380,44" (nunca "mil"/"mi"). */
+export function reais(v: number): string {
+  return v.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
+  });
+}
+
+// ───────── Período ─────────
+
+export const PERIODOS = [
+  { value: 'hoje', label: 'Hoje' },
+  { value: '7d', label: '7 dias' },
+  { value: '30d', label: '30 dias' },
+  { value: 'mes', label: 'Este mês' },
+] as const;
+
+export type Periodo = (typeof PERIODOS)[number]['value'];
+
+/** `?periodo=` da URL; qualquer coisa estranha vira "hoje". */
+export function lerPeriodo(v: string | string[] | undefined): Periodo {
+  const s = Array.isArray(v) ? v[0] : v;
+  return PERIODOS.some((p) => p.value === s) ? (s as Periodo) : 'hoje';
+}
+
+export function labelPeriodo(p: Periodo): string {
+  return PERIODOS.find((x) => x.value === p)?.label ?? 'Hoje';
+}
+
+/** Primeiro dia (YYYY-MM-DD) do período; todo período termina hoje. */
+export function inicioDoPeriodo(p: Periodo, hoje: string): string {
+  if (p === '7d') return somarDias(hoje, -6);
+  if (p === '30d') return somarDias(hoje, -29);
+  if (p === 'mes') return `${hoje.slice(0, 7)}-01`;
+  return hoje;
+}
+
+/**
+ * Meia-noite de um dia em São Paulo, como instante ISO. Brasil sem horário de
+ * verão desde 2019: o fuso é sempre -03:00.
+ */
+export function meiaNoiteSP(dia: string): string {
+  return new Date(`${dia}T00:00:00-03:00`).toISOString();
+}
+
+/** Dias de segunda a sexta entre `de` e `ate`, contando os dois. */
+export function diasUteis(de: string, ate: string): number {
+  let n = 0;
+  for (let d = de; d <= ate; d = somarDias(d, 1)) {
+    const semana = new Date(`${d}T00:00:00Z`).getUTCDay();
+    if (semana !== 0 && semana !== 6) n++;
+  }
+  return n;
+}
+
+/**
+ * Meta de credores trabalhados no período: 16 por dia útil (a meta do
+ * Distribuir). Hoje vale 16 mesmo no sábado: quem abriu o painel quer ver o
+ * dia de hoje contra a meta do dia.
+ */
+export function metaDoPeriodo(p: Periodo, hoje: string): number {
+  if (p === 'hoje') return META_DIARIA;
+  return META_DIARIA * Math.max(1, diasUteis(inicioDoPeriodo(p, hoje), hoje));
+}
+
+// ───────── Equipe ─────────
+
+/** Um movimento de alguém da equipe num credor (histórico ou WhatsApp). */
+export type Movimento = {
+  autor_id: string | null;
+  lead_id: string | null;
+  /** 'abriu' | 'etapa' | 'dados' | 'mensagem' (os outros tipos são da gestão). */
+  tipo: string;
+  created_at: string;
+};
+
+export type TrabalhoPessoa = {
+  /** Credores diferentes em que mexeu (abriu, mandou mensagem, mudou etapa ou dado). */
+  credores: number;
+  mensagens: number;
+  etapas: number;
+  /** Último movimento (ISO), no período. */
+  ultimo: string | null;
+};
+
+/** "recebeu" e "dono" são de quem distribui, não trabalho de quem atende. */
+const TIPOS_TRABALHO = new Set(['abriu', 'etapa', 'dados', 'mensagem']);
+
+/**
+ * Trabalho de cada pessoa a partir de `desde` (ISO), e quantos credores
+ * diferentes a equipe toda trabalhou.
+ */
+export function resumirTrabalho(
+  movimentos: readonly Movimento[],
+  desde: string,
+): { porPessoa: Record<string, TrabalhoPessoa>; credoresDaEquipe: number } {
+  const leads = new Map<string, Set<string>>();
+  const todos = new Set<string>();
+  const porPessoa: Record<string, TrabalhoPessoa> = {};
+  for (const m of movimentos) {
+    if (!m.autor_id || !TIPOS_TRABALHO.has(m.tipo)) continue;
+    if (new Date(m.created_at).getTime() < new Date(desde).getTime()) continue;
+    const p = (porPessoa[m.autor_id] ??= { credores: 0, mensagens: 0, etapas: 0, ultimo: null });
+    if (m.tipo === 'mensagem') p.mensagens++;
+    if (m.tipo === 'etapa') p.etapas++;
+    if (!p.ultimo || m.created_at > p.ultimo) p.ultimo = m.created_at;
+    if (m.lead_id) {
+      const s = leads.get(m.autor_id) ?? new Set<string>();
+      s.add(m.lead_id);
+      leads.set(m.autor_id, s);
+      todos.add(m.lead_id);
+    }
+  }
+  for (const [autor, s] of leads) porPessoa[autor].credores = s.size;
+  return { porPessoa, credoresDaEquipe: todos.size };
+}
+
+export type SituacaoPessoa = 'trabalhando' | 'parada' | 'sem-movimento';
+
+/** Mais de 1 hora sem mexer em nada hoje = parada. */
+const PARADA_MS = 60 * 60 * 1000;
+
+/** Bolinha do avatar: verde mexeu na última hora, âmbar parada, cinza nada hoje. */
+export function situacaoPessoa(ultimoHoje: string | null, agora: Date): SituacaoPessoa {
+  if (!ultimoHoje) return 'sem-movimento';
+  return agora.getTime() - new Date(ultimoHoje).getTime() > PARADA_MS ? 'parada' : 'trabalhando';
+}
+
+/** % da barra (0 a 100). */
+export function progresso(feitos: number, meta: number): number {
+  if (meta <= 0 || feitos <= 0) return 0;
+  return Math.min(100, Math.round((feitos / meta) * 100));
+}
+
+// ───────── Operações ─────────
+
+/** As 7 etapas do trilho (sem "Finalizada"). */
+export const TRILHO = ETAPAS_FLUXO.filter((e) => e.value !== 'finalizada');
+
+/**
+ * Prazo em dias por etapa: os mesmos limites que o painel já usava (aceite
+ * pendente > 7 dias, DD travada > 14 dias). Etapa sem prazo só mostra os dias.
+ */
+export const PRAZO_ETAPA: Record<string, number> = {
+  aceite: 7,
+  due_diligence_juridica: 14,
+  due_diligence_fiscal: 14,
+};
+
+export function diasDesde(iso: string, agora: Date): number {
+  return Math.max(0, Math.floor((agora.getTime() - new Date(iso).getTime()) / 86400000));
+}
+
+export function passouDoPrazo(etapa: string, dias: number): boolean {
+  const prazo = PRAZO_ETAPA[etapa];
+  return prazo !== undefined && dias > prazo;
+}
+
+// ───────── Pede sua atenção ─────────
+
+export type OpAberta = {
+  id: string;
+  numero_processo: string;
+  cedente_nome: string;
+  etapa_atual: string;
+  valor_total: number | string | null;
+  /** Quando entrou na etapa atual (etapas_operacao); sem histórico, o updated_at. */
+  desde: string;
+  dono: string | null;
+};
+
+export type ItemAtencao = {
+  chave: string;
+  tipo: 'dd' | 'aceite' | 'sem-dono';
+  titulo: string;
+  /** Pedaço do título em destaque ("16 dias"). */
+  destaque?: string;
+  detalhe: string;
+  valor: number | null;
+  acao: { texto: string; href: string };
+  /** Vermelho (passou muito do prazo) em vez de âmbar. */
+  grave: boolean;
+};
+
+/**
+ * O que pede decisão do dono, o mais parado primeiro: DD travada (> 14 dias),
+ * aceite sem resposta (> 7 dias) e credores sem dono esperando distribuição.
+ */
+export function montarAtencao(
+  ops: readonly OpAberta[],
+  semDono: { qtd: number; valor: number; maisAntigo: string | null },
+  agora: Date,
+): ItemAtencao[] {
+  const itens: (ItemAtencao & { dias: number })[] = [];
+  for (const op of ops) {
+    const dias = diasDesde(op.desde, agora);
+    if (!passouDoPrazo(op.etapa_atual, dias)) continue;
+    const dd = op.etapa_atual !== 'aceite';
+    itens.push({
+      chave: op.id,
+      tipo: dd ? 'dd' : 'aceite',
+      titulo: dd
+        ? `${op.etapa_atual === 'due_diligence_fiscal' ? 'DD Fiscal' : 'DD Jurídica'} parada há`
+        : 'Aceite sem resposta há',
+      destaque: `${dias} dias`,
+      detalhe: [op.cedente_nome, op.numero_processo, op.dono ? `com ${op.dono}` : null]
+        .filter(Boolean)
+        .join(' · '),
+      valor: Number(op.valor_total) || 0,
+      acao: { texto: dd ? 'Cobrar jurídico' : 'Pedir retorno', href: `/operacoes/${op.id}` },
+      grave: dd,
+      dias,
+    });
+  }
+  // O mais parado primeiro.
+  itens.sort((a, b) => b.dias - a.dias);
+
+  if (semDono.qtd > 0) {
+    const dias = semDono.maisAntigo ? diasDesde(semDono.maisAntigo, agora) : 0;
+    itens.push({
+      chave: 'sem-dono',
+      tipo: 'sem-dono',
+      titulo: `${semDono.qtd} ${semDono.qtd === 1 ? 'credor sem dono' : 'credores sem dono'}`,
+      destaque: dias > 0 ? `há ${dias} ${dias === 1 ? 'dia' : 'dias'}` : undefined,
+      detalhe:
+        semDono.valor > 0
+          ? `Somam ${reais(semDono.valor)} em processos · esperando alguém da equipe`
+          : 'Esperando alguém da equipe',
+      valor: null,
+      acao: { texto: 'Distribuir', href: '/crm?dono=sem-dono' },
+      grave: false,
+      dias,
+    });
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  return itens.map(({ dias, ...i }) => i);
+}
+
+// ───────── O que mudou ─────────
+
+export type EventoMudou = {
+  quando: string;
+  /** Quem fez (nome curto) ou o sistema. */
+  quem: string | null;
+  texto: string;
+  valor: number | null;
+  /** 'pago' = verde, 'equipe' = preto, 'sistema' = cinza. */
+  tom: 'pago' | 'equipe' | 'sistema';
+  /** Linha de baixo extra ("Cartório → Pagamento"). */
+  extra?: string;
+};
+
+const horaSP = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** "hoje, 11:05" · "ontem, 18:10" · "12/12, 09:00". */
+export function quandoCurto(iso: string, hoje: string): string {
+  const d = new Date(iso);
+  const dia = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+  const hora = horaSP.format(d);
+  if (dia === hoje) return `hoje, ${hora}`;
+  if (dia === somarDias(hoje, -1)) return `ontem, ${hora}`;
+  return `${dia.slice(8, 10)}/${dia.slice(5, 7)}, ${hora}`;
+}
+
+/** Primeiro nome, sem o cargo entre parênteses. */
+export function primeiroNome(nome: string | null | undefined): string | null {
+  const n = (nome ?? '')
+    .replace(/\(.*\)/, '')
+    .trim()
+    .split(/\s+/)[0];
+  return n || null;
+}
+
+export type AtividadeLida = {
+  tipo: string;
+  de: string | null;
+  para: string | null;
+  detalhe: string | null;
+  created_at: string;
+  autor: { nome: string | null } | null;
+  lead: { nome: string | null; valor_proposta_indicativa: number | string | null } | null;
+};
+
+export type PassoOperacaoLido = {
+  etapa: string;
+  entrou_em: string;
+  autorizado_por: { nome: string | null } | null;
+  operacao: { cedente_nome: string | null; valor_total: number | string | null } | null;
+};
+
+export type ColetaLida = { terminado_em: string | null; novos: number | null };
+
+export type Placar = { qtd: number; valor: number };
+
+/** Os três números do topo do "O que mudou", no período. */
+export function placarDoPeriodo(
+  atividades: readonly AtividadeLida[],
+  passos: readonly PassoOperacaoLido[],
+): { ganhos: Placar; pagas: Placar; propostas: Placar } {
+  const ganhos = { qtd: 0, valor: 0 };
+  const propostas = { qtd: 0, valor: 0 };
+  const pagas = { qtd: 0, valor: 0 };
+  for (const a of atividades) {
+    if (a.tipo !== 'etapa') continue;
+    const v = Number(a.lead?.valor_proposta_indicativa) || 0;
+    const alvo = a.para === 'ganho' ? ganhos : a.para === 'proposta_enviada' ? propostas : null;
+    if (!alvo) continue;
+    alvo.qtd++;
+    alvo.valor += v;
+  }
+  for (const p of passos) {
+    if (p.etapa !== 'finalizada') continue;
+    pagas.qtd++;
+    pagas.valor += Number(p.operacao?.valor_total) || 0;
+  }
+  return { ganhos, pagas, propostas };
+}
+
+const FRASE_ETAPA_LEAD: Record<string, string> = {
+  em_contato: 'começou a conversar com',
+  qualificado: 'qualificou',
+  proposta_enviada: 'enviou proposta a',
+  ganho: 'fechou com',
+  perdido: 'marcou como perdido',
+};
+
+/**
+ * Linha do tempo do período, mais novo primeiro: credor mudou de etapa,
+ * operação andou, gestão distribuiu, robô do Diário trouxe processos.
+ * "Abriu" e dados de contato ficam de fora: é barulho pro dono.
+ */
+export function montarMudancas(
+  atividades: readonly AtividadeLida[],
+  passos: readonly PassoOperacaoLido[],
+  coletas: readonly ColetaLida[],
+  limite = 8,
+): EventoMudou[] {
+  const eventos: EventoMudou[] = [];
+
+  // Distribuições: uma linha por pessoa que distribuiu, por dia.
+  const distrib = new Map<string, { quando: string; quem: string | null; qtd: number }>();
+
+  for (const a of atividades) {
+    const quem = primeiroNome(a.autor?.nome);
+    if (a.tipo === 'etapa' && a.para && FRASE_ETAPA_LEAD[a.para]) {
+      const credor = a.lead?.nome?.trim() || 'um credor';
+      const v = Number(a.lead?.valor_proposta_indicativa) || 0;
+      eventos.push({
+        quando: a.created_at,
+        quem: quem ?? 'Robô do WhatsApp',
+        texto: `${FRASE_ETAPA_LEAD[a.para]} ${credor}`,
+        valor: (a.para === 'proposta_enviada' || a.para === 'ganho') && v > 0 ? v : null,
+        tom: quem ? 'equipe' : 'sistema',
+      });
+    } else if (a.tipo === 'recebeu' && a.detalhe === 'distribuido') {
+      const chave = `${a.created_at.slice(0, 10)}|${quem ?? ''}`;
+      const d = distrib.get(chave);
+      if (d) {
+        d.qtd++;
+        if (a.created_at > d.quando) d.quando = a.created_at;
+      } else distrib.set(chave, { quando: a.created_at, quem, qtd: 1 });
+    }
+  }
+  for (const d of distrib.values()) {
+    eventos.push({
+      quando: d.quando,
+      quem: d.quem ?? 'Gestão',
+      texto: `distribuiu ${d.qtd} ${d.qtd === 1 ? 'credor' : 'credores'} pras pastas`,
+      valor: null,
+      tom: 'equipe',
+    });
+  }
+
+  for (const p of passos) {
+    const credor = p.operacao?.cedente_nome?.trim() || 'uma operação';
+    const label = ETAPAS_FLUXO.find((e) => e.value === p.etapa)?.label ?? p.etapa;
+    const pago = p.etapa === 'finalizada';
+    // A primeira etapa é a operação nascendo (o trigger grava ao criar).
+    const nova = p.etapa === 'precificacao';
+    eventos.push({
+      quando: p.entrou_em,
+      quem: pago ? 'Pagamento concluído' : nova ? 'Nova operação' : 'Operação andou',
+      texto: pago ? `a ${credor}` : `de ${credor}`,
+      valor: pago ? Number(p.operacao?.valor_total) || 0 : null,
+      tom: pago ? 'pago' : 'equipe',
+      extra:
+        pago || nova
+          ? undefined
+          : `→ ${label}${p.autorizado_por?.nome ? ` · por ${primeiroNome(p.autorizado_por.nome)}` : ''}`,
+    });
+  }
+
+  // Robô: uma linha por noite (soma dos tribunais).
+  const noites = new Map<string, { quando: string; novos: number }>();
+  for (const c of coletas) {
+    if (!c.terminado_em) continue;
+    const dia = c.terminado_em.slice(0, 10);
+    const n = noites.get(dia) ?? { quando: c.terminado_em, novos: 0 };
+    n.novos += c.novos ?? 0;
+    if (c.terminado_em > n.quando) n.quando = c.terminado_em;
+    noites.set(dia, n);
+  }
+  for (const n of noites.values()) {
+    eventos.push({
+      quando: n.quando,
+      quem: 'Robô do Diário',
+      texto:
+        n.novos > 0
+          ? `trouxe ${n.novos.toLocaleString('pt-BR')} ${n.novos === 1 ? 'processo novo' : 'processos novos'}`
+          : 'rodou e não achou processo novo',
+      valor: null,
+      tom: 'sistema',
+    });
+  }
+
+  return eventos.sort((a, b) => b.quando.localeCompare(a.quando)).slice(0, limite);
+}
