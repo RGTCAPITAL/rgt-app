@@ -6,8 +6,13 @@ import { calcularOperacao } from '@/lib/precificacao/calcular-operacao';
 import type { Esfera } from '@/lib/precificacao/regimes';
 import type { Serie } from '@/lib/indices/series';
 import Link from 'next/link';
-import { FolderOpen } from 'lucide-react';
-import { buttonVariants } from '@/components/ui/button';
+import { Circle, CircleCheck, Clock, FolderOpen, Lock } from 'lucide-react';
+import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
+import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
+import { PRAZO_ETAPA } from '@/lib/operacoes/filtros-operacoes';
+import { BLOCOS, itensDoBloco, situacaoBloco } from '@/lib/documentos/blocos';
+import { cn } from '@/lib/utils';
+import { LinhaDoTempo } from './linha-do-tempo';
 import { AcoesEtapa } from './acoes-etapa';
 import { PainelProposta } from './painel-proposta';
 import { PainelEtapa, type ParecerView } from './painel-etapa';
@@ -25,11 +30,9 @@ import {
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { montarTextoProposta } from '@/lib/precificacao/proposta';
 import { ToastNovaOperacao } from './toast-auto-hide';
-import { ProgressoTimeline } from './progresso-timeline';
 import { labelEtapa } from '@/lib/workflow';
-import { TIPOS_ATIVO, ESPECIES } from '../nova/schemas';
+import { TIPOS_ATIVO, ESPECIES, NATUREZAS } from '../nova/schemas';
 import { fmtDataBR } from '@/lib/formatters';
-import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 type Operacao = {
@@ -101,15 +104,6 @@ function fmtCPF(cpf: string): string {
 
 function labelTipo(v: string): string {
   return TIPOS_ATIVO.find((t) => t.value === v)?.label ?? v;
-}
-
-function classesEtapa(etapa: string): string {
-  if (etapa === 'finalizada')
-    return 'border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100';
-  if (etapa === 'cancelada') return 'border-transparent bg-red-100 text-red-800 hover:bg-red-100';
-  if (etapa === 'pagamento')
-    return 'border-transparent bg-blue-100 text-blue-800 hover:bg-blue-100';
-  return 'border-transparent bg-neutral-100 text-neutral-800 hover:bg-neutral-100';
 }
 
 export default async function OperacaoDetalhePage({
@@ -417,58 +411,170 @@ export default async function OperacaoDetalhePage({
       })
     : null;
 
+  // Topo e linha do tempo (redesign operacao-1): quanto tempo está na etapa,
+  // contra o prazo de referência dela.
+  const agoraMs = Date.now();
+  const entradaAtual = (historico ?? []).find((h) => h.etapa === op.etapa_atual && !h.saiu_em);
+  const diasEtapa = Math.max(
+    0,
+    Math.floor((agoraMs - Date.parse(entradaAtual?.entrou_em ?? op.updated_at)) / 86400000),
+  );
+  const prazoEtapa = PRAZO_ETAPA[op.etapa_atual];
+  const terminal = ['finalizada', 'cancelada'].includes(op.etapa_atual);
+  const posAceite = !['precificacao', 'aceite'].includes(op.etapa_atual) && !terminal;
+
+  // Pendências: tarefas abertas + blocos de documento que já são cobrados.
+  const tiposComArquivo = new Set((documentos ?? []).map((d) => d.tipo));
+  const ctxDocs = {
+    tipoAtivo: op.tipo,
+    estadoCivil: op.cedente_estado_civil,
+    dataNascimento: op.cedente_data_nascimento,
+    hojeIso: hojeEmSaoPaulo(),
+  };
+  const blocosDocs = BLOCOS.map((b) => ({
+    ...b,
+    sit: situacaoBloco(itensDoBloco(b.key, ctxDocs), tiposComArquivo),
+  }));
+  const tarefasAbertas = (tarefas ?? []).filter((t) =>
+    ['pendente', 'em_andamento'].includes(t.status),
+  );
+  const hojeIso = hojeEmSaoPaulo();
+
+  const valorTopo = valorAtualizado.liquido ?? op.valor_total;
+  const rotuloValorTopo =
+    valorAtualizado.liquido !== null
+      ? `Líquido cedível${valorAtualizado.competencia ? ` · ${valorAtualizado.competencia.slice(5, 7)}/${valorAtualizado.competencia.slice(0, 4)}` : ''}`
+      : 'Valor do ofício';
+
   return (
     <div className="mx-auto max-w-6xl">
       {sp.nova === '1' && <ToastNovaOperacao />}
 
-      {/* Cabeçalho enxuto: quem é, em que etapa, quanto vale hoje e o próximo
-          passo. Processo, CPF e devedor moram no cartão "Dados", à direita. */}
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">
-              {op.cedente_nome}
-            </h1>
-            <Badge className={classesEtapa(op.etapa_atual)}>{labelEtapa(op.etapa_atual)}</Badge>
-            {!['precificacao', 'aceite', 'finalizada', 'cancelada'].includes(op.etapa_atual) && (
-              <span className="text-sm text-neutral-500">
-                {comQuemView.ehVoce ? (
-                  <strong className="text-sky-700">Com você</strong>
-                ) : (
-                  <>
-                    Com: <strong className="text-neutral-900">{comQuemView.nome}</strong>
-                    {comQuemView.perfil && ` (${comQuemView.perfil})`}
-                  </>
-                )}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-neutral-500">
-            {labelTipo(op.tipo)} · <span className="capitalize">{op.esfera}</span> ·{' '}
-            {op.ente_devedor?.nome ?? op.tribunal}
-            {op.loa ? ` · LOA ${op.loa}` : ''}
-          </p>
-        </div>
-        <div className="flex items-end gap-6">
-          <div className="text-right">
-            <div className="text-xs text-neutral-500">
-              {valorAtualizado.liquido !== null
-                ? `Líquido cedível${valorAtualizado.competencia ? ` · ${valorAtualizado.competencia.slice(5, 7)}/${valorAtualizado.competencia.slice(0, 4)}` : ''}`
-                : 'Valor do ofício'}
+      {/* Topo na cor de Operações: quem é, quanto vale, o processo. */}
+      <SectionHero
+        tom="operacoes"
+        voltarHref="/operacoes"
+        kicker={
+          <span>
+            {labelTipo(op.tipo)} ·{' '}
+            {NATUREZAS.find((n) => n.value === op.natureza)?.label ?? op.natureza} ·{' '}
+            <span className="capitalize">{op.esfera}</span>
+          </span>
+        }
+        title={caixaTitulo(op.cedente_nome)}
+        lado={
+          <div className="flex overflow-hidden rounded-xl border border-white/15 bg-white/10">
+            <div className="px-5 py-3">
+              <div className="text-[11px] font-medium tracking-wide whitespace-nowrap text-white/75 uppercase">
+                {rotuloValorTopo}
+              </div>
+              <div className="mt-0.5 text-xl font-semibold whitespace-nowrap tabular-nums">
+                {fmtBRL(valorTopo)}
+              </div>
             </div>
-            <div className="text-2xl font-semibold text-neutral-900 tabular-nums">
-              {fmtBRL(valorAtualizado.liquido ?? op.valor_total)}
+            <div className="border-l border-white/15 px-5 py-3">
+              <div className="text-[11px] font-medium tracking-wide whitespace-nowrap text-white/75 uppercase">
+                {op.preco_aceito ? 'Preço aceito pelo credor' : 'Preço proposto'}
+              </div>
+              <div className="mt-0.5 text-xl font-semibold whitespace-nowrap tabular-nums">
+                {op.preco_proposto !== null ? fmtBRL(op.preco_proposto) : '—'}
+              </div>
+              {op.preco_proposto !== null && valorAtualizado.liquido ? (
+                <div className="text-[11px] text-white/75 tabular-nums">
+                  {((op.preco_proposto / valorAtualizado.liquido) * 100).toLocaleString('pt-BR', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                  % do líquido
+                </div>
+              ) : null}
             </div>
           </div>
-          <Link
-            href={`/operacoes/${op.id}/documentos`}
-            className={buttonVariants({
-              className: 'h-10 bg-sky-600 px-4 text-sm font-semibold text-white hover:bg-sky-700',
-            })}
-          >
+        }
+        action={
+          <Link href={`/operacoes/${op.id}/documentos`} className={classeBotaoTopo('operacoes')}>
             <FolderOpen className="size-4" />
-            Ver documentos
+            Documentos
+            <span className="tabular-nums opacity-70">{(documentos ?? []).length}</span>
           </Link>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-white/85">
+          <span className="font-mono text-[13px]">{op.numero_processo}</span>
+          <span>{devedorCurto(op.ente_devedor?.nome) || '—'}</span>
+          <span>{op.tribunal.split(' - ')[0]}</span>
+          {op.loa ? (
+            <span>
+              LOA <strong className="font-semibold text-white">{op.loa}</strong>
+            </span>
+          ) : null}
+        </div>
+      </SectionHero>
+
+      <LinhaDoTempo
+        etapaAtual={op.etapa_atual}
+        historico={historico ?? []}
+        precoAceito={op.preco_aceito}
+        agoraMs={agoraMs}
+      >
+        {!terminal && (
+          <div className="flex items-center gap-3">
+            <span className="flex size-8 items-center justify-center rounded-full bg-neutral-900 text-[11px] font-semibold text-white">
+              {iniciais(comQuemView.nome)}
+            </span>
+            <div className="leading-tight">
+              <div className="text-[11px] text-neutral-500">Está com</div>
+              <div className="text-sm font-semibold text-neutral-900">
+                {comQuemView.ehVoce ? 'Você' : comQuemView.nome}
+                {comQuemView.perfil && (
+                  <span className="font-normal text-neutral-500"> · {comQuemView.perfil}</span>
+                )}
+                <span className="font-normal text-neutral-500">
+                  {' '}
+                  ·{' '}
+                  {diasEtapa === 0
+                    ? 'desde hoje'
+                    : `há ${diasEtapa} ${diasEtapa === 1 ? 'dia' : 'dias'}`}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+        {!terminal && (
+          <div className="leading-tight">
+            <div className="text-[11px] text-neutral-500">Etapa atual</div>
+            <div className="text-sm font-semibold text-neutral-900">
+              {labelEtapa(op.etapa_atual)}
+            </div>
+          </div>
+        )}
+        {terminal && (
+          <div className="text-sm text-neutral-700">
+            {op.etapa_atual === 'finalizada'
+              ? 'Operação finalizada e paga.'
+              : 'Operação encerrada. O histórico e os pareceres ficam abaixo.'}
+          </div>
+        )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {prazoEtapa !== undefined && (
+            <span
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium',
+                diasEtapa > prazoEtapa
+                  ? 'border-red-200 bg-red-50 text-red-700'
+                  : prazoEtapa - diasEtapa <= 2
+                    ? 'border-amber-200 bg-amber-50 text-amber-800'
+                    : 'border-neutral-200 bg-white text-neutral-600',
+              )}
+            >
+              <Clock className="size-3.5" />
+              {diasEtapa > prazoEtapa
+                ? `Prazo passou há ${diasEtapa - prazoEtapa} ${diasEtapa - prazoEtapa === 1 ? 'dia' : 'dias'}`
+                : prazoEtapa === diasEtapa
+                  ? 'Prazo vence hoje'
+                  : `Prazo vence em ${prazoEtapa - diasEtapa} ${prazoEtapa - diasEtapa === 1 ? 'dia' : 'dias'}`}
+            </span>
+          )}
           <AcoesEtapa
             operacaoId={op.id}
             etapaAtual={op.etapa_atual}
@@ -477,79 +583,92 @@ export default async function OperacaoDetalhePage({
             precoProposto={op.preco_proposto}
           />
         </div>
-      </header>
-
-      {etapaProposta && desagio && (
-        <div className="mb-6">
-          <PainelProposta
-            operacaoId={op.id}
-            etapa={etapaProposta}
-            liquido={calculo.cascata?.liquidoDisponivel ?? null}
-            erroConta={valorAtualizado.erro}
-            preco={{
-              atual: op.preco_proposto,
-              justificativa: op.preco_justificativa,
-              aceito: op.preco_aceito,
-              definidoEm: op.preco_proposto_em,
-              definidoPor: op.definidor?.nome ?? null,
-            }}
-            podeEditar={['admin', 'gestao', 'broker', 'comercial'].includes(role)}
-            verTeto={['admin', 'gestao'].includes(role)}
-            loa={op.loa}
-            desagio={desagio}
-            proposta={{
-              texto,
-              telefone: telefoneLead,
-              motivoBloqueio:
-                op.preco_proposto === null
-                  ? 'Defina o preço acima pra gerar a proposta.'
-                  : pronto
-                    ? null
-                    : 'A conta da operação não fechou; veja a memória de cálculo.',
-            }}
-          />
-        </div>
-      )}
-
-      {mostrarPainelEtapa && fluxo.ok && (
-        <div className="mb-6">
-          <PainelEtapa
-            operacaoId={op.id}
-            etapa={op.etapa_atual}
-            comQuem={comQuemView}
-            acoes={acoesFluxo}
-            advogados={pessoas
-              .filter((u) => u.perfil?.slug === 'juridico')
-              // Estagiários também têm perfil jurídico; o advogado vem primeiro.
-              .sort(
-                (a, b) =>
-                  Number(/estagi/i.test(a.nome ?? '')) - Number(/estagi/i.test(b.nome ?? '')),
-              )
-              .map((u) => ({ id: u.id, nome: u.nome ?? '—' }))}
-            analistas={pessoas
-              .filter((u) => u.perfil?.slug === 'admin')
-              .map((u) => ({ id: u.id, nome: u.nome ?? '—' }))}
-            juridicoAtualId={fluxo.ctx.juridicoId}
-            pareceres={pareceresView}
-            pedidoAberto={pedidoAberto}
-            resumo={resumoInvestimento}
-            cartorio={{
-              em: op.cartorio_em,
-              nome: op.cartorio_nome,
-              endereco: op.cartorio_endereco,
-            }}
-            documentos={{
-              cedenteCompleto: fluxo.ctx.cedenteCompleto,
-              certidoesCompletas: fluxo.ctx.certidoesCompletas,
-            }}
-          />
-        </div>
-      )}
+      </LinhaDoTempo>
 
       {/* Lado a lado só a partir de xl: em lg o menu lateral já ocupa 224px e
           sobravam ~720 pra conteúdo + 320 de coluna — vazava 41px (medido). */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div>
+        <div className="min-w-0 space-y-6">
+          {/* O que fazer agora nesta etapa. */}
+          <section>
+            <div className="mb-2 text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">
+              Agora · {labelEtapa(op.etapa_atual)}
+            </div>
+            <div className="space-y-4">
+              {O_QUE_FAZER[op.etapa_atual] && (
+                <p className="text-sm text-neutral-600">{O_QUE_FAZER[op.etapa_atual]}</p>
+              )}
+              {op.etapa_atual === 'aceite' && op.preco_aceito !== true && (
+                <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <Lock className="mt-0.5 size-3.5 shrink-0" />A due diligence só começa depois que
+                  o credor aceitar o preço. Registre a resposta dele no cartão da proposta.
+                </p>
+              )}
+              {etapaProposta && desagio && (
+                <PainelProposta
+                  operacaoId={op.id}
+                  etapa={etapaProposta}
+                  liquido={calculo.cascata?.liquidoDisponivel ?? null}
+                  erroConta={valorAtualizado.erro}
+                  preco={{
+                    atual: op.preco_proposto,
+                    justificativa: op.preco_justificativa,
+                    aceito: op.preco_aceito,
+                    definidoEm: op.preco_proposto_em,
+                    definidoPor: op.definidor?.nome ?? null,
+                  }}
+                  podeEditar={['admin', 'gestao', 'broker', 'comercial'].includes(role)}
+                  verTeto={['admin', 'gestao'].includes(role)}
+                  loa={op.loa}
+                  desagio={desagio}
+                  proposta={{
+                    texto,
+                    telefone: telefoneLead,
+                    motivoBloqueio:
+                      op.preco_proposto === null
+                        ? 'Defina o preço acima pra gerar a proposta.'
+                        : pronto
+                          ? null
+                          : 'A conta da operação não fechou; veja a memória de cálculo.',
+                  }}
+                />
+              )}
+
+              {mostrarPainelEtapa && fluxo.ok && (
+                <PainelEtapa
+                  operacaoId={op.id}
+                  etapa={op.etapa_atual}
+                  comQuem={comQuemView}
+                  acoes={acoesFluxo}
+                  advogados={pessoas
+                    .filter((u) => u.perfil?.slug === 'juridico')
+                    // Estagiários também têm perfil jurídico; o advogado vem primeiro.
+                    .sort(
+                      (a, b) =>
+                        Number(/estagi/i.test(a.nome ?? '')) - Number(/estagi/i.test(b.nome ?? '')),
+                    )
+                    .map((u) => ({ id: u.id, nome: u.nome ?? '—' }))}
+                  analistas={pessoas
+                    .filter((u) => u.perfil?.slug === 'admin')
+                    .map((u) => ({ id: u.id, nome: u.nome ?? '—' }))}
+                  juridicoAtualId={fluxo.ctx.juridicoId}
+                  pareceres={pareceresView}
+                  pedidoAberto={pedidoAberto}
+                  resumo={resumoInvestimento}
+                  cartorio={{
+                    em: op.cartorio_em,
+                    nome: op.cartorio_nome,
+                    endereco: op.cartorio_endereco,
+                  }}
+                  documentos={{
+                    cedenteCompleto: fluxo.ctx.cedenteCompleto,
+                    certidoesCompletas: fluxo.ctx.certidoesCompletas,
+                  }}
+                />
+              )}
+            </div>
+          </section>
+
           <DetalheTabs
             operacaoId={op.id}
             tipoAtivo={op.tipo}
@@ -594,7 +713,88 @@ export default async function OperacaoDetalhePage({
         </div>
 
         <aside className="space-y-4">
-          <ProgressoTimeline etapaAtual={op.etapa_atual} historico={historico ?? []} />
+          <Card size="sm">
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between text-sm font-semibold text-neutral-900">
+                Pendências
+                <span className="text-xs font-normal text-neutral-400">
+                  {tarefasAbertas.length} {tarefasAbertas.length === 1 ? 'aberta' : 'abertas'}
+                </span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {tarefasAbertas.length === 0 ? (
+                <p className="text-sm text-neutral-500">Nenhuma tarefa aberta.</p>
+              ) : (
+                <ul className="space-y-2.5">
+                  {tarefasAbertas.slice(0, 6).map((t) => {
+                    const atrasada = t.prazo !== null && t.prazo < hojeIso;
+                    return (
+                      <li key={t.id} className="text-sm leading-tight">
+                        <div className="text-neutral-900">{t.titulo}</div>
+                        <div className="mt-0.5 text-xs text-neutral-500">
+                          {t.destinatario?.nome ?? t.destinatario_perfil ?? 'Sem responsável'}
+                          {t.prazo && (
+                            <span className={cn(atrasada && 'font-medium text-red-700')}>
+                              {' '}
+                              · {atrasada ? 'venceu' : 'vence'} {fmtDataBR(t.prazo)}
+                            </span>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                  {tarefasAbertas.length > 6 && (
+                    <li className="text-xs text-neutral-500">
+                      e mais {tarefasAbertas.length - 6} na aba Tarefas
+                    </li>
+                  )}
+                </ul>
+              )}
+              <div className="space-y-1.5 border-t border-neutral-100 pt-3">
+                {blocosDocs.map((b) => {
+                  // Bloco 1 é da precificação; o 2 a partir do aceite; o 3 da DD Fiscal.
+                  const cobrado =
+                    b.key === 'processo' ||
+                    (b.key === 'cedente' && (posAceite || terminal)) ||
+                    (b.key === 'certidoes' &&
+                      !['precificacao', 'aceite', 'due_diligence_juridica'].includes(
+                        op.etapa_atual,
+                      ));
+                  const falta = cobrado && !b.sit.completo;
+                  return (
+                    <Link
+                      key={b.key}
+                      href={`/operacoes/${op.id}/documentos`}
+                      className="flex items-center justify-between gap-2 rounded-md px-1 py-0.5 text-sm hover:bg-neutral-50"
+                    >
+                      <span className="flex items-center gap-2 text-neutral-700">
+                        {b.sit.completo ? (
+                          <CircleCheck className="size-3.5 text-emerald-600" />
+                        ) : (
+                          <Circle
+                            className={cn(
+                              'size-3.5',
+                              falta ? 'text-amber-500' : 'text-neutral-300',
+                            )}
+                          />
+                        )}
+                        {b.titulo}
+                      </span>
+                      <span
+                        className={cn(
+                          'text-xs tabular-nums',
+                          falta ? 'font-medium text-amber-700' : 'text-neutral-400',
+                        )}
+                      >
+                        {b.sit.enviados} de {b.sit.total}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
 
           <Card size="sm">
             <CardHeader>
@@ -632,6 +832,27 @@ export default async function OperacaoDetalhePage({
       </div>
     </div>
   );
+}
+
+/** Uma frase do que a etapa pede, em cima dos cartões de ação. */
+const O_QUE_FAZER: Record<string, string> = {
+  precificacao:
+    'Conferir a conta, definir o preço pelo deságio da LOA e mandar a proposta ao credor.',
+  aceite: 'Esperar a resposta do credor e registrar se ele aceitou ou recusou o preço.',
+  due_diligence_juridica:
+    'O advogado lê os autos e dá o parecer; enquanto isso, juntar os documentos do cedente.',
+  due_diligence_fiscal: 'Juntar as certidões e o Serasa do cedente e mandar para a análise.',
+  analise_investimento: 'Decidir a compra com o resumo do orçamento, do jurídico e do fiscal.',
+  cartorio: 'Marcar o cartório e assinar a escritura de cessão.',
+  pagamento: 'Pagar o cedente e anexar o comprovante para finalizar.',
+};
+
+function iniciais(nome: string): string {
+  const p = nome
+    .replace(/\(.*?\)/g, '')
+    .trim()
+    .split(/\s+/);
+  return ((p[0]?.[0] ?? '') + (p.length > 1 ? (p[p.length - 1]?.[0] ?? '') : '')).toUpperCase();
 }
 
 function SideItem({ label, value }: { label: string; value: React.ReactNode }) {
