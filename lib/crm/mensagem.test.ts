@@ -63,6 +63,9 @@ describe('primeiroNome', () => {
   it('mantém o nome inteiro quando o primeiro é inicial', () => {
     // "J. Silva" viraria "Olá J." — pior que o nome completo
     expect(primeiroNome('J. Silva')).toBe('J. Silva');
+    expect(primeiroNome('ALERRANDRO CARDOZO FERREIRA')).toBe('Alerrandro');
+    expect(primeiroNome('JOSÉ DA SILVA')).toBe('José');
+    expect(primeiroNome('McDonald Souza')).toBe('McDonald');
     expect(primeiroNome('A B Costa')).toBe('A B Costa');
   });
 

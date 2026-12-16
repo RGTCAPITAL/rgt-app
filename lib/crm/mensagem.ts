@@ -46,7 +46,11 @@ export function primeiroNome(nomeCompleto: string): string {
   if (!limpo) return '';
   const primeiro = limpo.split(/\s+/)[0] ?? '';
   // Nome de uma letra só costuma ser inicial — aí o nome inteiro é melhor.
-  return primeiro.length <= 2 ? limpo : primeiro;
+  const nome = primeiro.length <= 2 ? limpo : primeiro;
+  // Nome vindo do Diário chega em maiúsculas: "Olá ALERRANDRO" soa robô.
+  return nome === nome.toUpperCase() && /\p{L}{2}/u.test(nome)
+    ? nome.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())
+    : nome;
 }
 
 /**

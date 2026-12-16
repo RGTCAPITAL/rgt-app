@@ -29,7 +29,7 @@ import {
 import { cn } from '@/lib/utils';
 import { labelStatus } from '@/lib/leads';
 import { fmtTelefone } from '@/lib/formatters';
-import { devedorCurto } from '@/lib/prospeccao/devedor-curto';
+import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import {
   escolherModelo,
   linkWhatsAppComTexto,
@@ -385,7 +385,7 @@ export function TelaHoje({
               </div>
             </div>
             <h2 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-950">
-              {foco.nome}
+              {caixaTitulo(foco.nome)}
             </h2>
             <p className="mt-1 flex items-start gap-1.5 text-sm text-neutral-500">
               <Sparkles className="mt-0.5 size-3.5 shrink-0 text-neutral-400" />
@@ -757,7 +757,7 @@ function GrupoLista({
                       feito ? 'text-neutral-400 line-through' : 'text-neutral-900',
                     )}
                   >
-                    {it.nome}
+                    {caixaTitulo(it.nome)}
                   </span>
                   {sub && <span className="block truncate text-xs text-neutral-500">{sub}</span>}
                 </span>
