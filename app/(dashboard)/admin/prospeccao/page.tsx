@@ -6,7 +6,6 @@ import { createClient } from '@/lib/supabase/server';
 // O batch de enriquecimento sempre roda; se um processo não tiver publicação
 // desde set/2024, o item vira `not_found` — o broker sabe que precisa buscar
 // por outro caminho.
-import { cn } from '@/lib/utils';
 import { hojeEmSaoPaulo, proximoDiaUtil, somarDias } from '@/lib/datas';
 import { resolverOrdem } from '@/lib/prospeccao/nota';
 import { lerTudo } from '@/lib/regras/executar';
