@@ -3,12 +3,17 @@ import {
   GRUPO_TEXTO,
   GRUPOS_EM_ORDEM,
   ORDEM_GRUPO,
+  STATUS_DA_VISAO,
   STATUS_NA_FILA,
+  VISOES,
+  alertaDaVisao,
   grupoFila,
   ordenarParaFila,
   proximoPasso,
   resolverVisao,
   resumoGrupos,
+  statusCabeNaVisao,
+  visoesDoPerfil,
 } from './fila';
 
 // Nomes fictícios: o repo é público. O formato imita o que o batch grava.
@@ -47,19 +52,64 @@ describe('resolverVisao', () => {
     expect(resolverVisao('todos', 'broker')).toBe('todos');
     expect(resolverVisao('fila', undefined)).toBe('fila');
     expect(resolverVisao('todos', undefined)).toBe('todos');
+    expect(resolverVisao('distribuir', 'juridico')).toBe('distribuir');
+    expect(resolverVisao('noite', 'gestao')).toBe('noite');
+    expect(resolverVisao('conferir', 'broker')).toBe('conferir');
+    expect(resolverVisao('distribuidos', 'admin')).toBe('distribuidos');
   });
 
-  it('sem parâmetro: broker cai na fila, o resto em todos', () => {
+  it('"broker" é o nome antigo da fila e continua valendo', () => {
+    expect(resolverVisao('broker', 'admin')).toBe('fila');
+    expect(resolverVisao('broker', 'gestao')).toBe('fila');
+  });
+
+  it('sem parâmetro: broker na fila, gestão em Para distribuir, o resto em todos', () => {
     expect(resolverVisao(undefined, 'broker')).toBe('fila');
-    expect(resolverVisao(undefined, 'admin')).toBe('todos');
-    expect(resolverVisao(undefined, 'gestao')).toBe('todos');
+    expect(resolverVisao(undefined, 'admin')).toBe('distribuir');
+    expect(resolverVisao(undefined, 'gestao')).toBe('distribuir');
+    expect(resolverVisao(undefined, 'juridico')).toBe('todos');
     expect(resolverVisao(undefined, undefined)).toBe('todos');
+  });
+
+  it('link do lote ("Noite de DD/MM") sem visão abre em todos, menos pro broker', () => {
+    expect(resolverVisao(undefined, 'gestao', { lote: 'diario:2026-12-15' })).toBe('todos');
+    expect(resolverVisao(undefined, 'admin', { lote: 'diario:2026-12-15' })).toBe('todos');
+    expect(resolverVisao(undefined, 'broker', { lote: 'diario:2026-12-15' })).toBe('fila');
+    expect(resolverVisao('distribuir', 'gestao', { lote: 'x' })).toBe('distribuir');
   });
 
   it('valor desconhecido na URL é tratado como ausente', () => {
     expect(resolverVisao('qualquer', 'broker')).toBe('fila');
     expect(resolverVisao('', 'broker')).toBe('fila');
-    expect(resolverVisao('FILA', 'admin')).toBe('todos');
+    expect(resolverVisao('FILA', 'admin')).toBe('distribuir');
+    expect(resolverVisao('FILA', 'juridico')).toBe('todos');
+  });
+});
+
+describe('visões', () => {
+  it('cada perfil tem no máximo 6 abas, e a primeira é a padrão dele', () => {
+    for (const role of ['admin', 'gestao', 'broker', 'juridico']) {
+      const abas = visoesDoPerfil(role);
+      expect(abas.length).toBeLessThanOrEqual(6);
+      expect(abas[0]).toBe(resolverVisao(undefined, role));
+    }
+  });
+
+  it('status e alerta de cada visão', () => {
+    expect(STATUS_DA_VISAO.distribuir).toEqual(STATUS_NA_FILA);
+    expect(STATUS_DA_VISAO.distribuidos).toEqual(['lead_criado']);
+    expect(STATUS_DA_VISAO.todos).toBeNull();
+    expect(alertaDaVisao('distribuir')).toBe('sem');
+    expect(alertaDaVisao('conferir')).toBe('com');
+    expect(alertaDaVisao('fila')).toBeNull();
+  });
+
+  it('status fora da visão é reconhecido (pra desativar no filtro)', () => {
+    expect(statusCabeNaVisao('distribuir', 'descartado')).toBe(false);
+    expect(statusCabeNaVisao('distribuir', 'enriquecido')).toBe(true);
+    expect(statusCabeNaVisao('todos', 'descartado')).toBe(true);
+    expect(statusCabeNaVisao('distribuidos', 'enriquecido')).toBe(false);
+    expect(Object.keys(VISOES)).toHaveLength(6);
   });
 });
 
