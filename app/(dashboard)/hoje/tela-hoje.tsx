@@ -201,18 +201,20 @@ export function TelaHoje({
   const ir = (id: string | null) => router.replace(href(id), { scroll: false });
 
   // Histórico do credor em foco. abrirCredor também registra o "abriu" (uma
-  // vez por pessoa por dia), como quando se abre o card no CRM.
+  // vez por pessoa por dia), como quando se abre o card no CRM — mas só na
+  // própria pasta: gestão vendo a pasta de alguém (?pessoa=) só lê.
   const focoId = foco?.id ?? null;
+  const registrarAbertura = !pessoaParam;
   useEffect(() => {
     if (!focoId) return;
     let vivo = true;
-    abrirCredor(focoId).then((r) => {
+    abrirCredor(focoId, registrarAbertura).then((r) => {
       if (vivo) setHistorico({ lead: focoId, itens: r.ok ? r.itens : [] });
     });
     return () => {
       vivo = false;
     };
-  }, [focoId]);
+  }, [focoId, registrarAbertura]);
 
   // Mensagem pronta: o modelo mais completo que os dados sustentam, ou o que
   // ele escolheu no seletor. Só entram no seletor modelos sem buraco.

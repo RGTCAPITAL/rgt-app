@@ -22,6 +22,9 @@ import {
  */
 export async function abrirCredor(
   leadId: string,
+  /** false = só ler o histórico, sem gravar o "abriu" (gestão olhando a
+   *  pasta de outra pessoa na tela Hoje não conta como trabalho dela). */
+  registrar = true,
 ): Promise<{ ok: true; itens: ItemHistorico[] } | { ok: false; error: string }> {
   const supabase = await createClient();
   const {
@@ -33,7 +36,7 @@ export async function abrirCredor(
   if (!lead) return { ok: false, error: 'Credor não encontrado.' };
 
   // Registrar não pode impedir de ver: se falhar, segue mostrando o histórico.
-  await supabase.rpc('registrar_abertura_lead', { p_lead: leadId });
+  if (registrar) await supabase.rpc('registrar_abertura_lead', { p_lead: leadId });
 
   const [atv, msg, tar] = await Promise.all([
     supabase
