@@ -276,9 +276,9 @@ export default async function DashboardPage() {
       <SectionHero
         title={primeiroNome ? `Olá, ${primeiroNome}` : 'Bem-vindo'}
         subtitle="O que está rolando hoje, do Banco de processos ao pagamento."
-        tom="azul"
+        tom="inicio"
         action={
-          <Link href="/operacoes/nova" className={classeBotaoTopo('azul')}>
+          <Link href="/operacoes/nova" className={classeBotaoTopo('inicio')}>
             <Plus className="size-4" />
             Nova operação
           </Link>
@@ -511,10 +511,10 @@ function Header({
     <SectionHero
       title={primeiroNome ? `Olá, ${primeiroNome}` : 'Bem-vindo'}
       subtitle={`Painel ${perfilLabel}`}
-      tom="azul"
+      tom="inicio"
       action={
         cta ? (
-          <Link href="/operacoes/nova" className={classeBotaoTopo('azul')}>
+          <Link href="/operacoes/nova" className={classeBotaoTopo('inicio')}>
             <Plus className="size-4" />
             Nova operação
           </Link>

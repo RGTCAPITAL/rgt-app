@@ -216,9 +216,9 @@ export default async function OperacoesPage({
       <SectionHero
         title="Operações"
         subtitle="Todas as operações, do cadastro ao pagamento."
-        tom="verde"
+        tom="operacoes"
         action={
-          <Link href="/operacoes/nova" className={classeBotaoTopo('verde')}>
+          <Link href="/operacoes/nova" className={classeBotaoTopo('operacoes')}>
             <Plus className="size-4" />
             Nova operação
           </Link>

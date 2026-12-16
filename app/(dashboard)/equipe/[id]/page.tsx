@@ -247,10 +247,10 @@ export default async function ResumoFuncionarioPage({
       <SectionHero
         title={nome}
         subtitle={subtitulo}
-        tom="azul"
+        tom="crm"
         action={
           mostraCredores ? (
-            <Link href={`/crm?dono=${id}`} className={classeBotaoTopo('azul')}>
+            <Link href={`/crm?dono=${id}`} className={classeBotaoTopo('crm')}>
               Abrir pasta no CRM
               <ArrowRight className="size-4" />
             </Link>

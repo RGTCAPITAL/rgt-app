@@ -107,12 +107,14 @@ function iniciais(nome: string | null): string {
     .join('');
 }
 
-/** 187430 vira "R$ 187,4 mil" — card não comporta valor por extenso. */
-function fmtBRLCompacto(v: number | null): string {
+/**
+ * Valor do card com centavos: "R$ 187.430,55". Nada de "R$ 187,4 mil" —
+ * regra da casa: valor de precatório nunca aparece arredondado (16/12/2026).
+ */
+const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+function fmtBRLCard(v: number | null): string {
   if (v === null) return '—';
-  if (v >= 1_000_000) return 'R$ ' + (v / 1_000_000).toFixed(1).replace('.', ',') + ' mi';
-  if (v >= 1_000) return 'R$ ' + (v / 1_000).toFixed(0) + ' mil';
-  return 'R$ ' + v.toFixed(0);
+  return BRL.format(v);
 }
 
 /**
@@ -601,9 +603,7 @@ export function Kanban({
                               {lead.valor_proposta_indicativa !== null ? 'Proposta' : 'Processo'}
                             </span>
                             <span className="text-sm font-semibold text-neutral-900 tabular-nums">
-                              {fmtBRLCompacto(
-                                lead.valor_proposta_indicativa ?? lead.valor_processo,
-                              )}
+                              {fmtBRLCard(lead.valor_proposta_indicativa ?? lead.valor_processo)}
                             </span>
                           </div>
                         )}

@@ -111,7 +111,7 @@ export default async function TarefasPage({
       <SectionHero
         title="Central de tarefas"
         subtitle="O que cada operação está esperando de alguém."
-        tom="violeta"
+        tom="ardosia"
       />
 
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">

@@ -184,7 +184,7 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
       <SectionHero
         title="Buscar processo por nome"
         subtitle="Busca no Diário do CNJ, com os devedores públicos primeiro."
-        tom="ceu"
+        tom="banco"
       />
 
       <Card className="mt-6">

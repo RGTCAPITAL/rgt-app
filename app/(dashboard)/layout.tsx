@@ -22,9 +22,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const [{ data: meuPerfil }, { data: notifs }] = await Promise.all([
     supabase
       .from('usuarios')
-      .select('ativo, perfil:perfis(slug)')
+      .select('ativo, nome, perfil:perfis(slug, nome)')
       .eq('id', user.id)
-      .single<{ ativo: boolean; perfil: { slug: string } | null }>(),
+      .single<{
+        ativo: boolean;
+        nome: string | null;
+        perfil: { slug: string; nome: string | null } | null;
+      }>(),
     supabase
       .from('notificacoes')
       .select('id, tipo, titulo, descricao, link, lida_em, created_at')
@@ -65,7 +69,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <SidebarNav perfil={perfil} />
         </div>
         <div className="border-t border-neutral-200 pt-3">
-          <UserMenu email={user.email ?? ''} />
+          <UserMenu
+            email={user.email ?? ''}
+            nome={meuPerfil?.nome ?? null}
+            perfilNome={meuPerfil?.perfil?.nome ?? null}
+          />
         </div>
       </aside>
       {/* min-w-0: sem ele, item de flex não encolhe abaixo do conteúdo, e uma
