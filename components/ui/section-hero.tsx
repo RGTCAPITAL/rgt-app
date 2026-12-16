@@ -40,7 +40,9 @@ export function SectionHero({
         TOPO[tom],
       )}
     >
-      <div className={cn('flex min-w-0 items-center gap-4', lado && 'flex-1')}>
+      {/* Com conteúdo embaixo (ex.: pastas do CRM), o texto ocupa a largura que
+          sobra e a ação fica à direita, em vez de descer de linha. */}
+      <div className={cn('flex min-w-0 items-center gap-4', (lado || children) && 'flex-1')}>
         {voltarHref && (
           <Link
             href={voltarHref}
@@ -50,7 +52,7 @@ export function SectionHero({
             <ArrowLeft className="size-5" />
           </Link>
         )}
-        <div className="min-w-0">
+        <div className={cn('min-w-0', children && 'flex-1')}>
           {kicker && <div className="mb-1 text-xs font-medium text-white/80">{kicker}</div>}
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-white/85 sm:text-base">{subtitle}</p>}
