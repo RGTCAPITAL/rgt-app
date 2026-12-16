@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Inbox, Sparkles, Users } from 'lucide-react';
+import { Inbox, Sparkles } from 'lucide-react';
 import {
   credores,
   fraseResumoDia,
@@ -12,47 +12,95 @@ import { CARTAO_VIVO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 
 /**
- * Visão do Renato e da gestão: "Todos" + um cartão por funcionário. Clicar
- * mostra a pasta daquela pessoa (o mesmo filtro ?dono= que o CRM já tinha).
+ * Visão do Renato e da gestão: as pastas como pílulas dentro da faixa do topo
+ * (redesign de 16/12/2026, maquete crm-1). "Todas", "Sem dono" e uma por
+ * funcionário; clicar abre a pasta daquela pessoa (o mesmo ?dono= de antes).
+ * Cada pessoa mostra "hoje X de Y": credores que abriu hoje, dos que tem na
+ * pasta pra trabalhar (novos de hoje + em conversa). Abaixo de 25%, âmbar.
  */
-export function PastasFuncionarios({
+export function PastasHero({
   pastas,
   resumoHoje,
   selecionada,
-  origem,
+  hrefDe,
 }: {
   pastas: Pasta[];
   /** id do usuário → o que fez hoje. */
   resumoHoje: Record<string, ResumoDia>;
   selecionada: string;
-  origem?: string;
+  hrefDe: (chave: string) => string;
 }) {
-  function href(chave: string) {
-    const q = new URLSearchParams();
-    if (chave !== 'todos') q.set('dono', chave);
-    if (origem) q.set('origem', origem);
-    const s = q.toString();
-    return s ? `/crm?${s}` : '/crm';
-  }
-
+  // "Sem dono" logo depois de "Todas": é o que a gestão tem que distribuir.
+  const ordem = [
+    ...pastas.filter((p) => p.chave === 'todos'),
+    ...pastas.filter((p) => p.chave === 'sem-dono'),
+    ...pastas.filter((p) => p.chave !== 'todos' && p.chave !== 'sem-dono'),
+  ];
   return (
-    <nav aria-label="Pastas por funcionário" className="mb-4">
-      <div className="mb-2 flex items-center gap-2 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
-        <Users className="size-3.5" />
-        Pastas
-      </div>
-      <div className="flex gap-3 overflow-x-auto pb-2">
-        {pastas.map((p) => (
-          <CartaoPasta
+    <nav aria-label="Pastas por funcionário" className="flex gap-2 overflow-x-auto pb-0.5">
+      {ordem.map((p) => {
+        const ativa = p.chave === selecionada;
+        const pessoa = p.chave !== 'todos' && p.chave !== 'sem-dono';
+        const total = p.novos + p.emConversa;
+        const feitos = Math.min(resumoHoje[p.chave]?.abertos ?? 0, total);
+        const pct = total ? feitos / total : 0;
+        const linha =
+          p.chave === 'todos'
+            ? 'toda a equipe'
+            : p.chave === 'sem-dono'
+              ? 'esperando distribuir'
+              : total
+                ? `hoje ${feitos} de ${total}`
+                : 'nada pra hoje';
+        return (
+          <Link
             key={p.chave}
-            pasta={p}
-            resumoHoje={resumoHoje[p.chave]}
-            href={href(p.chave)}
-            ativa={p.chave === selecionada}
-            className="w-44 shrink-0"
-          />
-        ))}
-      </div>
+            href={hrefDe(p.chave)}
+            aria-current={ativa ? 'page' : undefined}
+            title={p.nome}
+            className={cn(
+              'flex w-[150px] shrink-0 flex-col rounded-lg border px-3 py-2 transition',
+              ativa
+                ? 'border-white bg-white text-neutral-900'
+                : 'border-white/15 bg-white/10 text-white hover:bg-white/15',
+            )}
+          >
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="truncate text-[13px] font-semibold">
+                {separarCargo(p.nome).nome}
+              </span>
+              <span className="text-[13px] font-semibold tabular-nums">{p.ativos}</span>
+            </span>
+            <span
+              className={cn(
+                'mt-0.5 truncate text-[11px]',
+                ativa ? 'text-neutral-500' : 'text-white/75',
+                p.chave === 'sem-dono' &&
+                  p.ativos > 0 &&
+                  (ativa ? 'text-amber-700' : 'text-amber-200'),
+              )}
+            >
+              {linha}
+            </span>
+            {pessoa && total > 0 && (
+              <span
+                className={cn(
+                  'mt-1.5 h-1 overflow-hidden rounded-full',
+                  ativa ? 'bg-neutral-200' : 'bg-white/20',
+                )}
+              >
+                <span
+                  className={cn(
+                    'block h-full rounded-full',
+                    pct < 0.25 ? 'bg-amber-400' : ativa ? 'bg-neutral-900' : 'bg-white',
+                  )}
+                  style={{ width: `${Math.max(pct * 100, 4)}%` }}
+                />
+              </span>
+            )}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
