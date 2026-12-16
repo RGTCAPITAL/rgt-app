@@ -1,491 +1,696 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import {
-  Search,
-  FileText,
-  ArrowLeft,
-  ArrowRight,
-  Plus,
-  Briefcase,
-  Clock,
-  TrendingUp,
-  CheckCircle,
-  XCircle,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileUp, Plus } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { SeloExemplo } from '@/components/ui/selo-exemplo';
-import { ESFERAS, TIPOS_ATIVO } from './nova/schemas';
-import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { ESFERAS, NATUREZAS, TIPOS_ATIVO } from './nova/schemas';
 import { buttonVariants } from '@/components/ui/button';
-import { SectionHero, KpiTile, classeBotaoTopo } from '@/components/ui/section-hero';
-import { TEXTO } from '@/components/ui/tons';
+import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 import { cn } from '@/lib/utils';
 import { veSoOSeu } from '@/lib/auth/perfis';
+import { hojeEmSaoPaulo } from '@/lib/datas';
+import { itensDoBloco, situacaoBloco } from '@/lib/documentos/blocos';
+import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
+import {
+  ETAPAS_TODAS,
+  PRAZO_ETAPA,
+  aplicarFiltrosOp,
+  contarVisoes,
+  diasNaEtapa,
+  docsPendentes,
+  esperando,
+  filtrosAtivosOp,
+  lerFiltrosOperacoes,
+  montarFunil,
+  montarGruposOp,
+  ordenarOp,
+  resumoTopo,
+  rotuloEtapa,
+  sinalPrazo,
+  tribunalCurto,
+  type Agora,
+  type OperacaoFiltravel,
+} from '@/lib/operacoes/filtros-operacoes';
+import { BarraOperacoes, VisoesOperacoes } from './barra-operacoes';
 
-const ETAPAS = [
-  { value: 'precificacao', label: 'Precificação' },
-  { value: 'aceite', label: 'Aceite' },
-  { value: 'due_diligence_juridica', label: 'DD Jurídica' },
-  { value: 'due_diligence_fiscal', label: 'DD Fiscal' },
-  { value: 'analise_investimento', label: 'Análise de investimento' },
-  { value: 'cartorio', label: 'Cartório' },
-  { value: 'pagamento', label: 'Pagamento' },
-  { value: 'finalizada', label: 'Finalizada' },
-  { value: 'cancelada', label: 'Cancelada' },
-] as const;
-
-const PAGE_SIZE = 25;
-
-type SearchParams = {
-  etapa?: string;
-  esfera?: string;
-  tipo?: string;
-  q?: string;
-  page?: string;
-};
+const PAGE_SIZE = 50;
 
 type OperacaoRow = {
   id: string;
   numero_processo: string;
   cedente_nome: string;
+  cedente_cpf: string | null;
+  cedente_estado_civil: string | null;
+  cedente_data_nascimento: string | null;
   tribunal: string;
   esfera: string;
   tipo: string;
+  natureza: string;
   valor_total: number;
+  preco_proposto: number | null;
+  preco_aceito: boolean | null;
+  loa: number | null;
   etapa_atual: string;
   is_exemplo: boolean;
+  created_at: string;
   updated_at: string;
-  dono: { nome: string | null } | null;
+  dono_id: string | null;
+  juridico_id: string | null;
+  responsavel_atual_id: string | null;
+  ente_devedor: { nome: string } | null;
 };
 
-function fmtBRL(v: number): string {
-  return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-}
+type Linha = OperacaoFiltravel & { is_exemplo: boolean };
 
-function fmtData(iso: string): string {
-  return new Date(iso).toLocaleDateString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: '2-digit',
+const fmtBRL = (v: number) =>
+  Number(v).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
   });
-}
+const fmtNum = (n: number) => n.toLocaleString('pt-BR');
 
-function labelEtapa(v: string): string {
-  return ETAPAS.find((e) => e.value === v)?.label ?? v;
-}
-
-function labelTipo(v: string): string {
-  return TIPOS_ATIVO.find((t) => t.value === v)?.label ?? v;
-}
-
-/** Cores por etapa. Como Badge shadcn cobre só primary/secondary/destructive,
- *  aplicamos classes explícitas para os estados customizados. */
-function classesEtapa(etapa: string): string {
-  if (etapa === 'finalizada')
-    return 'border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100';
-  if (etapa === 'cancelada') return 'border-transparent bg-red-100 text-red-800 hover:bg-red-100';
-  if (etapa === 'pagamento')
-    return 'border-transparent bg-blue-100 text-blue-800 hover:bg-blue-100';
-  return 'border-transparent bg-neutral-100 text-neutral-700 hover:bg-neutral-100';
+function iniciais(nome: string): string {
+  const p = nome
+    .replace(/\(.*?\)/g, '')
+    .trim()
+    .split(/\s+/);
+  return ((p[0]?.[0] ?? '') + (p.length > 1 ? (p[p.length - 1]?.[0] ?? '') : '')).toUpperCase();
 }
 
 export default async function OperacoesPage({
   searchParams,
 }: {
-  searchParams: Promise<SearchParams>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
+  const sp = await searchParams;
+  const get = (k: string) => {
+    const v = sp[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const filtros = lerFiltrosOperacoes(get);
+
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
-  const { data: usuario } = await supabase
-    .from('usuarios')
-    .select('perfil:perfis(slug, permissoes)')
-    .eq('id', user.id)
-    .single<{ perfil: { slug: string; permissoes: Record<string, unknown> | null } | null }>();
+  const [{ data: usuario }, { data: opsBrutas, error }, { data: pessoasBrutas }] =
+    await Promise.all([
+      supabase
+        .from('usuarios')
+        .select('perfil:perfis(slug, permissoes)')
+        .eq('id', user.id)
+        .single<{ perfil: { slug: string; permissoes: Record<string, unknown> | null } | null }>(),
+      // São poucas operações: a lista carrega todas (a RLS já recorta o que a
+      // pessoa vê) e filtra em memória, pra cada opção do filtro ter contagem.
+      supabase
+        .from('operacoes')
+        .select(
+          `id, numero_processo, cedente_nome, cedente_cpf, cedente_estado_civil, cedente_data_nascimento,
+           tribunal, esfera, tipo, natureza, valor_total, preco_proposto, preco_aceito, loa,
+           etapa_atual, is_exemplo, created_at, updated_at, dono_id, juridico_id, responsavel_atual_id,
+           ente_devedor:entes_devedores(nome)`,
+        )
+        .order('updated_at', { ascending: false })
+        .limit(2000)
+        .returns<OperacaoRow[]>(),
+      supabase.from('usuarios').select('id, nome').returns<{ id: string; nome: string | null }[]>(),
+    ]);
+
   const podeMunicipal = Boolean(usuario?.perfil?.permissoes?.['pode_esfera_municipal']);
   const esferasVisiveis = podeMunicipal ? ESFERAS : ESFERAS.filter((e) => e.value !== 'municipal');
   // Quem só vê as suas não precisa da coluna Dono.
   const isBroker = veSoOSeu(usuario?.perfil?.slug);
 
-  const page = Math.max(1, parseInt(params.page ?? '1', 10) || 1);
-  const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
-
-  let query = supabase
-    .from('operacoes')
-    .select(
-      'id, numero_processo, cedente_nome, tribunal, esfera, tipo, valor_total, etapa_atual, updated_at, is_exemplo, dono:usuarios!operacoes_dono_id_fkey(nome)',
-      { count: 'exact' },
-    )
-    .order('updated_at', { ascending: false })
-    .range(from, to);
-
-  if (params.etapa) query = query.eq('etapa_atual', params.etapa);
-  if (params.esfera) query = query.eq('esfera', params.esfera);
-  if (params.tipo) query = query.eq('tipo', params.tipo);
-  if (params.q) {
-    const busca = params.q
-      .trim()
-      .replace(/[,()*=%_\\"']/g, '')
-      .slice(0, 100);
-    if (busca) {
-      query = query.or(`numero_processo.ilike.%${busca}%,cedente_nome.ilike.%${busca}%`);
-    }
-  }
-
-  const { data: operacoes, count, error } = await query.returns<OperacaoRow[]>();
-
-  const totalPaginas = count ? Math.max(1, Math.ceil(count / PAGE_SIZE)) : 1;
-  const temFiltro = Boolean(params.etapa || params.esfera || params.tipo || params.q);
-
-  // Queries agregadas pros KPIs + Resumo Financeiro (rodam em paralelo)
-  const [
-    { count: totalCount },
-    { count: pendentesCount },
-    { count: emAndamentoCount },
-    { count: concluidasCount },
-    { count: canceladasCount },
-    { data: pipelineData },
-    { data: aceitasData },
-  ] = await Promise.all([
-    supabase.from('operacoes').select('id', { count: 'exact', head: true }),
-    supabase
-      .from('operacoes')
-      .select('id', { count: 'exact', head: true })
-      .eq('etapa_atual', 'precificacao'),
-    supabase
-      .from('operacoes')
-      .select('id', { count: 'exact', head: true })
-      .in('etapa_atual', [
-        'aceite',
-        'due_diligence_juridica',
-        'due_diligence_fiscal',
-        'analise_investimento',
-        'cartorio',
-        'pagamento',
-      ]),
-    supabase
-      .from('operacoes')
-      .select('id', { count: 'exact', head: true })
-      .eq('etapa_atual', 'finalizada'),
-    supabase
-      .from('operacoes')
-      .select('id', { count: 'exact', head: true })
-      .eq('etapa_atual', 'cancelada'),
-    supabase
-      .from('operacoes')
-      .select('valor_total')
-      .not('etapa_atual', 'in', '(finalizada,cancelada)')
-      .returns<{ valor_total: number }[]>(),
-    supabase
-      .from('operacoes')
-      .select('valor_total')
-      .eq('preco_aceito', true)
-      .returns<{ valor_total: number }[]>(),
+  const ops = opsBrutas ?? [];
+  const ids = ops.map((o) => o.id);
+  const [{ data: etapas }, { data: docs }, { count: qualificados }] = await Promise.all([
+    ids.length
+      ? supabase
+          .from('etapas_operacao')
+          .select('operacao_id, etapa, entrou_em, saiu_em')
+          .in('operacao_id', ids)
+          .order('entrou_em')
+          .returns<
+            { operacao_id: string; etapa: string; entrou_em: string; saiu_em: string | null }[]
+          >()
+      : Promise.resolve({ data: [] }),
+    ids.length
+      ? supabase
+          .from('documentos')
+          .select('operacao_id, tipo')
+          .in('operacao_id', ids)
+          .returns<{ operacao_id: string; tipo: string }[]>()
+      : Promise.resolve({ data: [] }),
+    // Só pra lista vazia: quantos credores do CRM já podem virar operação.
+    ids.length
+      ? Promise.resolve({ count: null })
+      : supabase
+          .from('leads')
+          .select('id', { count: 'exact', head: true })
+          .in('status', ['qualificado', 'proposta_enviada']),
   ]);
 
-  const volumePipeline = (pipelineData ?? []).reduce(
-    (acc, o) => acc + Number(o.valor_total || 0),
-    0,
-  );
-  const volumeAceito = (aceitasData ?? []).reduce((acc, o) => acc + Number(o.valor_total || 0), 0);
-  const taxaSucesso =
-    totalCount && totalCount > 0 ? ((concluidasCount ?? 0) / totalCount) * 100 : 0;
+  const hoje = hojeEmSaoPaulo();
+  const agora: Agora = { ms: Date.now(), hoje, userId: user.id };
+  const pessoas = (pessoasBrutas ?? []).map((p) => ({ id: p.id, nome: p.nome ?? 'Sem nome' }));
+  const nomeDe = (id: string | null) => (id ? pessoas.find((p) => p.id === id)?.nome : null);
 
-  const fmtBRLShort = (v: number) =>
-    v.toLocaleString('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
-      minimumFractionDigits: 2,
-    });
+  type EtapaLinha = {
+    operacao_id: string;
+    etapa: string;
+    entrou_em: string;
+    saiu_em: string | null;
+  };
+  const etapasPorOp = new Map<string, EtapaLinha[]>();
+  for (const e of (etapas ?? []) as EtapaLinha[]) {
+    const l = etapasPorOp.get(e.operacao_id) ?? [];
+    l.push(e);
+    etapasPorOp.set(e.operacao_id, l);
+  }
+  const docsPorOp = new Map<string, Set<string>>();
+  for (const d of (docs ?? []) as { operacao_id: string; tipo: string }[]) {
+    const s = docsPorOp.get(d.operacao_id) ?? new Set<string>();
+    s.add(d.tipo);
+    docsPorOp.set(d.operacao_id, s);
+  }
+
+  const linhas: Linha[] = ops.map((o) => {
+    const hist = etapasPorOp.get(o.id) ?? [];
+    const atual = [...hist].reverse().find((h) => h.etapa === o.etapa_atual && !h.saiu_em);
+    const tipos = docsPorOp.get(o.id) ?? new Set<string>();
+    const ctx = {
+      tipoAtivo: o.tipo,
+      estadoCivil: o.cedente_estado_civil,
+      dataNascimento: o.cedente_data_nascimento,
+      hojeIso: hoje,
+    };
+    const sit = (b: 'cedente' | 'certidoes') => {
+      const s = situacaoBloco(itensDoBloco(b, ctx), tipos);
+      return { enviados: s.enviados, total: s.total, completo: s.completo };
+    };
+    return {
+      id: o.id,
+      numero_processo: o.numero_processo,
+      cedente_nome: o.cedente_nome,
+      cpf: (o.cedente_cpf ?? '').replace(/\D/g, ''),
+      tribunal: o.tribunal ?? '',
+      esfera: o.esfera,
+      tipo: o.tipo,
+      natureza: o.natureza,
+      valor_total: Number(o.valor_total || 0),
+      preco_proposto: o.preco_proposto,
+      preco_aceito: o.preco_aceito,
+      loa: o.loa,
+      etapa_atual: o.etapa_atual,
+      created_at: o.created_at,
+      dono_id: o.dono_id,
+      juridico_id: o.juridico_id,
+      com_quem_id: o.responsavel_atual_id ?? o.dono_id,
+      // Sem histórico da etapa (operação antiga), conta da última mudança.
+      entrou_na_etapa: atual?.entrou_em ?? o.updated_at,
+      aceita_em: hist.find((h) => h.etapa === 'due_diligence_juridica')?.entrou_em ?? null,
+      paga_em: hist.find((h) => h.etapa === 'finalizada')?.entrou_em ?? null,
+      devedor: o.ente_devedor?.nome ?? null,
+      docs_cedente: sit('cedente'),
+      docs_certidoes: sit('certidoes'),
+      is_exemplo: o.is_exemplo,
+    };
+  });
+
+  const resumo = resumoTopo(linhas, agora);
+  const funil = montarFunil(linhas, agora);
+  const contagens = contarVisoes(linhas, filtros, agora);
+  const grupos = montarGruposOp({
+    ops: linhas,
+    filtros,
+    agora,
+    pessoas,
+    tipos: TIPOS_ATIVO,
+    esferas: esferasVisiveis,
+    rotuloNatureza: (v) => NATUREZAS.find((n) => n.value === v)?.label ?? v,
+  });
+  const ativos = filtrosAtivosOp(filtros);
+  const filtradas = ordenarOp(aplicarFiltrosOp(linhas, filtros, agora), filtros.ordem, agora);
+  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / PAGE_SIZE));
+  const page = Math.min(filtros.page, totalPaginas);
+  const pagina = filtradas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const semNenhuma = !error && linhas.length === 0;
+
+  // Link do funil: marca só aquela etapa (tirar = clicar de novo).
+  const hrefEtapa = (etapa: string) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) if (typeof v === 'string') p.set(k, v);
+    p.delete('page');
+    p.delete('visao');
+    if (filtros.etapa.length === 1 && filtros.etapa[0] === etapa) p.delete('etapa');
+    else p.set('etapa', etapa);
+    const qs = p.toString();
+    return qs ? `/operacoes?${qs}` : '/operacoes';
+  };
+
+  const botaoNova = (
+    <Link href="/operacoes/nova" className={classeBotaoTopo('operacoes')}>
+      <Plus className="size-4" />
+      Nova operação
+    </Link>
+  );
+
+  if (semNenhuma) {
+    return (
+      <div>
+        <SectionHero
+          title="Operações"
+          subtitle="Do aceite do credor ao pagamento."
+          tom="operacoes"
+          action={botaoNova}
+        />
+        <EstadoVazio qualificados={qualificados ?? 0} />
+      </div>
+    );
+  }
 
   return (
     <div>
       <SectionHero
         title="Operações"
-        subtitle="Todas as operações, do cadastro ao pagamento."
-        tom="operacoes"
-        action={
-          <Link href="/operacoes/nova" className={classeBotaoTopo('operacoes')}>
-            <Plus className="size-4" />
-            Nova operação
-          </Link>
+        subtitle={
+          resumo.comVoce > 0
+            ? `Do aceite do credor ao pagamento. ${fmtNum(resumo.comVoce)} ${resumo.comVoce === 1 ? 'está' : 'estão'} com você.`
+            : 'Do aceite do credor ao pagamento.'
         }
+        tom="operacoes"
+        lado={
+          <div className="flex overflow-hidden rounded-xl border border-white/15 bg-white/10">
+            <NumeroTopo rotulo="Em andamento" valor={fmtNum(resumo.emAndamento)} />
+            <NumeroTopo rotulo="Em carteira · ofícios" valor={fmtBRL(resumo.carteira)} />
+            <NumeroTopo
+              rotulo="Paradas"
+              valor={fmtNum(resumo.paradas)}
+              sub={resumo.paradas > 0 ? 'passaram do prazo' : 'nenhuma fora do prazo'}
+            />
+          </div>
+        }
+        action={botaoNova}
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-5">
-        <KpiTile
-          label="Total de operações"
-          value={String(totalCount ?? 0)}
-          icon={Briefcase}
-          tom="azul"
-        />
-        <KpiTile label="Pendentes" value={String(pendentesCount ?? 0)} icon={Clock} tom="ambar" />
-        <KpiTile
-          label="Em andamento"
-          value={String(emAndamentoCount ?? 0)}
-          icon={TrendingUp}
-          tom="violeta"
-        />
-        <KpiTile
-          label="Concluídas"
-          value={String(concluidasCount ?? 0)}
-          icon={CheckCircle}
-          tom="verde"
-        />
-        <KpiTile
-          label="Recusadas"
-          value={String(canceladasCount ?? 0)}
-          icon={XCircle}
-          tom="vermelho"
-        />
+      {/* Funil das 7 etapas: clicar marca a etapa (o mesmo `?etapa=` de antes). */}
+      <div className="mb-6 grid grid-cols-2 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm sm:grid-cols-4 xl:grid-cols-7">
+        {funil.map((e) => {
+          const marcada = filtros.etapa.includes(e.etapa);
+          const maior = Math.max(1, ...funil.map((x) => x.qtd));
+          return (
+            <Link
+              key={e.etapa}
+              href={hrefEtapa(e.etapa)}
+              scroll={false}
+              className={cn(
+                'border-neutral-100 p-4 transition-colors not-last:border-r hover:bg-neutral-50',
+                marcada && 'bg-neutral-50 ring-1 ring-neutral-900 ring-inset',
+              )}
+            >
+              <div className="truncate text-[13px] text-neutral-600">{e.rotulo}</div>
+              <div className="mt-1 flex items-center gap-2">
+                <span className="text-2xl font-semibold text-neutral-900 tabular-nums">
+                  {fmtNum(e.qtd)}
+                </span>
+                {e.paradas > 0 && (
+                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
+                    {fmtNum(e.paradas)} {e.paradas === 1 ? 'parada' : 'paradas'}
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 h-1 rounded-full bg-neutral-100">
+                <div
+                  className="h-1 rounded-full bg-neutral-900"
+                  style={{ width: `${(e.qtd / maior) * 100}%` }}
+                />
+              </div>
+              <div className="mt-2 truncate text-xs text-neutral-700 tabular-nums">
+                {fmtBRL(e.valor)}
+              </div>
+              <div className="text-[11px] text-neutral-400">
+                valor dos ofícios · prazo {PRAZO_ETAPA[e.etapa]}d
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
-      <div className="mb-6 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm">
-        <h2 className="mb-4 text-sm font-semibold text-neutral-900">Resumo financeiro</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div>
-            <div className="text-xs font-medium text-neutral-600">Volume total em pipeline</div>
-            <div className={`mt-2 text-3xl font-bold tabular-nums ${TEXTO.verde}`}>
-              {fmtBRLShort(volumePipeline)}
-            </div>
-            <div className="mt-1 text-xs text-neutral-500">
-              {(pipelineData ?? []).length} operação
-              {(pipelineData ?? []).length === 1 ? '' : 'ões'} em pipeline
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-neutral-600">Volume aceito</div>
-            <div className={`mt-2 text-3xl font-bold tabular-nums ${TEXTO.azul}`}>
-              {fmtBRLShort(volumeAceito)}
-            </div>
-            <div className="mt-1 text-xs text-neutral-500">
-              {(aceitasData ?? []).length} propostas aceitas
-            </div>
-          </div>
-          <div>
-            <div className="text-xs font-medium text-neutral-600">Taxa de sucesso</div>
-            <div className="mt-2 flex items-baseline gap-1">
-              <span className={`text-3xl font-bold tabular-nums ${TEXTO.violeta}`}>
-                {taxaSucesso.toFixed(1)}%
-              </span>
-              <span className="text-sm text-neutral-500">conclusão</span>
-            </div>
-            <div className="mt-1 text-xs text-neutral-500">
-              {concluidasCount ?? 0} de {totalCount ?? 0} operações
-            </div>
-          </div>
-        </div>
+      <div className="space-y-3">
+        <VisoesOperacoes visao={filtros.visao} contagens={contagens} />
+        <BarraOperacoes grupos={grupos} filtros={filtros} ativos={ativos} />
       </div>
-
-      <form
-        className="mt-6 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm"
-        method="get"
-      >
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-neutral-700">Buscar</span>
-            <div className="relative">
-              <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-neutral-400" />
-              <input
-                type="text"
-                name="q"
-                defaultValue={params.q ?? ''}
-                placeholder="Nº processo ou nome do cedente"
-                className="h-9 w-72 rounded-md border border-neutral-200 bg-white pr-3 pl-8 text-sm text-neutral-900 outline-none focus:border-neutral-900"
-              />
-            </div>
-          </label>
-          <FiltroSelect label="Etapa" name="etapa" defaultValue={params.etapa ?? ''}>
-            <option value="">Todas</option>
-            {ETAPAS.map((e) => (
-              <option key={e.value} value={e.value}>
-                {e.label}
-              </option>
-            ))}
-          </FiltroSelect>
-          <FiltroSelect label="Esfera" name="esfera" defaultValue={params.esfera ?? ''}>
-            <option value="">Todas</option>
-            {esferasVisiveis.map((e) => (
-              <option key={e.value} value={e.value}>
-                {e.label}
-              </option>
-            ))}
-          </FiltroSelect>
-          <FiltroSelect label="Tipo" name="tipo" defaultValue={params.tipo ?? ''}>
-            <option value="">Todos</option>
-            {TIPOS_ATIVO.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </FiltroSelect>
-          <div className="flex gap-2">
-            <button type="submit" className={cn(buttonVariants({ variant: 'default' }))}>
-              Filtrar
-            </button>
-            {temFiltro && (
-              <Link href="/operacoes" className={cn(buttonVariants({ variant: 'outline' }))}>
-                Limpar
-              </Link>
-            )}
-          </div>
-        </div>
-      </form>
 
       {error && (
-        <div className="mt-6 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           Erro ao carregar operações: {error.message}
         </div>
       )}
 
-      {!error && operacoes && operacoes.length === 0 && (
-        <div className="mt-6 flex flex-col items-center gap-3 rounded-lg border border-dashed border-neutral-300 bg-white p-12 text-center shadow-sm">
-          <div className="flex size-12 items-center justify-center rounded-full bg-neutral-100">
-            <FileText className="size-6 text-neutral-500" />
-          </div>
-          <p className="text-sm text-neutral-600">
-            {temFiltro
-              ? 'Nenhuma operação encontrada com esses filtros.'
-              : 'Nenhuma operação cadastrada ainda.'}
-          </p>
-          {!temFiltro && (
-            <Link
-              href="/operacoes/nova"
-              className={cn(buttonVariants({ variant: 'default', size: 'lg' }), 'mt-2')}
-            >
-              <Plus className="size-4" />
-              Cadastrar a primeira
-            </Link>
+      {!error && filtradas.length === 0 && (
+        <div className="mt-4 rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-sm text-neutral-600">
+          Nenhuma operação nesta visão
+          {ativos.length > 0 ? ' com esses filtros' : ''}.
+          {ativos.length > 0 && (
+            <>
+              {' '}
+              <Link href="/operacoes" className="font-medium text-neutral-900 underline">
+                Ver todas em andamento
+              </Link>
+            </>
           )}
         </div>
       )}
 
-      {!error && operacoes && operacoes.length > 0 && (
-        <div className="mt-6 overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-neutral-50 hover:bg-neutral-50">
-                <TableHead>Nº processo</TableHead>
-                <TableHead>Cedente</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Esfera</TableHead>
-                <TableHead>Tribunal</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead>Etapa</TableHead>
-                {!isBroker && <TableHead>Dono</TableHead>}
-                <TableHead>Atualizado</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {operacoes.map((op) => (
-                <TableRow key={op.id}>
-                  <TableCell className="py-3">
-                    <Link
-                      href={`/operacoes/${op.id}`}
-                      className="font-medium text-neutral-900 hover:underline"
-                    >
-                      {op.numero_processo}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="py-3 text-neutral-700">
-                    <span className="inline-flex items-center gap-1.5">
-                      {op.cedente_nome}
-                      {op.is_exemplo && <SeloExemplo />}
-                    </span>
-                  </TableCell>
-                  <TableCell className="py-3 text-neutral-700">{labelTipo(op.tipo)}</TableCell>
-                  <TableCell className="py-3 text-neutral-700 capitalize">{op.esfera}</TableCell>
-                  <TableCell
-                    className="max-w-[220px] truncate py-3 text-neutral-700"
-                    title={op.tribunal}
-                  >
-                    {op.tribunal}
-                  </TableCell>
-                  <TableCell className="py-3 text-right font-medium text-neutral-900">
-                    {fmtBRL(op.valor_total)}
-                  </TableCell>
-                  <TableCell className="py-3">
-                    <Badge className={classesEtapa(op.etapa_atual)}>
-                      {labelEtapa(op.etapa_atual)}
-                    </Badge>
-                  </TableCell>
-                  {!isBroker && (
-                    <TableCell className="py-3 text-neutral-700">{op.dono?.nome ?? '—'}</TableCell>
-                  )}
-                  <TableCell className="py-3 text-neutral-500">{fmtData(op.updated_at)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+      {!error && filtradas.length > 0 && (
+        <TabelaOperacoes linhas={pagina} agora={agora} nomeDe={nomeDe} isBroker={isBroker} />
+      )}
 
-          {totalPaginas > 1 && (
-            <div className="flex items-center justify-between border-t border-neutral-200 px-4 py-3 text-sm text-neutral-600">
-              <span>
-                Página {page} de {totalPaginas}
-              </span>
-              <div className="flex gap-2">
-                <PageLink params={params} page={page - 1} disabled={page === 1}>
-                  <ArrowLeft className="size-3.5" />
-                  Anterior
-                </PageLink>
-                <PageLink params={params} page={page + 1} disabled={page === totalPaginas}>
-                  Próxima
-                  <ArrowRight className="size-3.5" />
-                </PageLink>
-              </div>
-            </div>
-          )}
+      {totalPaginas > 1 && (
+        <div className="mt-3 flex items-center justify-between text-sm text-neutral-600">
+          <span>
+            Página {page} de {totalPaginas} · {fmtNum(filtradas.length)} operações
+          </span>
+          <div className="flex gap-2">
+            <PageLink sp={sp} page={page - 1} disabled={page === 1}>
+              <ArrowLeft className="size-3.5" />
+              Anterior
+            </PageLink>
+            <PageLink sp={sp} page={page + 1} disabled={page === totalPaginas}>
+              Próxima
+              <ArrowRight className="size-3.5" />
+            </PageLink>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-function FiltroSelect({
-  label,
-  name,
-  defaultValue,
-  children,
-}: {
-  label: string;
-  name: string;
-  defaultValue: string;
-  children: React.ReactNode;
-}) {
+function NumeroTopo({ rotulo, valor, sub }: { rotulo: string; valor: string; sub?: string }) {
   return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-neutral-700">{label}</span>
-      <select
-        name={name}
-        defaultValue={defaultValue}
-        className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-neutral-900"
-      >
-        {children}
-      </select>
-    </label>
+    <div className="border-white/15 px-5 py-3 not-last:border-r">
+      <div className="text-[11px] font-medium tracking-wide whitespace-nowrap text-white/75 uppercase">
+        {rotulo}
+      </div>
+      <div className="mt-0.5 text-xl font-semibold whitespace-nowrap tabular-nums">{valor}</div>
+      {sub && <div className="text-[11px] text-white/75">{sub}</div>}
+    </div>
+  );
+}
+
+function TabelaOperacoes({
+  linhas,
+  agora,
+  nomeDe,
+  isBroker,
+}: {
+  linhas: Linha[];
+  agora: Agora;
+  nomeDe: (id: string | null) => string | null | undefined;
+  isBroker: boolean;
+}) {
+  // Agrupado por etapa, como na maquete; cabeçalho de grupo com soma.
+  const grupos = ETAPAS_TODAS.map((e) => ({
+    etapa: e.value,
+    linhas: linhas.filter((l) => l.etapa_atual === e.value),
+  })).filter((g) => g.linhas.length > 0);
+  const colunas = isBroker ? 6 : 7;
+
+  return (
+    <div className="mt-4 overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
+      <table className="w-full min-w-[960px] text-sm">
+        <thead>
+          <tr className="border-b border-neutral-200 text-left text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
+            <th className="px-4 py-2.5 font-semibold">Credor · processo</th>
+            <th className="px-3 py-2.5 font-semibold">Devedor</th>
+            <th className="px-3 py-2.5 font-semibold">Com quem</th>
+            <th className="px-3 py-2.5 font-semibold">Na etapa</th>
+            <th className="px-3 py-2.5 font-semibold">Falta</th>
+            {!isBroker && <th className="px-3 py-2.5 font-semibold">Dono</th>}
+            <th className="px-4 py-2.5 text-right font-semibold">Valor · preço</th>
+          </tr>
+        </thead>
+        {grupos.map((g) => {
+          const soma = g.linhas.reduce((s, l) => s + l.valor_total, 0);
+          const prazo = PRAZO_ETAPA[g.etapa];
+          return (
+            <tbody key={g.etapa} className="border-b border-neutral-100 last:border-b-0">
+              <tr className="bg-neutral-50/70">
+                <td colSpan={colunas - 1} className="px-4 py-2 text-[13px]">
+                  <span className="font-semibold text-neutral-900">{rotuloEtapa(g.etapa)}</span>
+                  <span className="ml-2 text-neutral-400 tabular-nums">{g.linhas.length}</span>
+                  {prazo !== undefined && (
+                    <span className="ml-2 text-xs text-neutral-400">· prazo {prazo} dias</span>
+                  )}
+                </td>
+                <td className="px-4 py-2 text-right text-[13px] text-neutral-500 tabular-nums">
+                  {fmtBRL(soma)}
+                </td>
+              </tr>
+              {g.linhas.map((l) => (
+                <LinhaOperacao key={l.id} l={l} agora={agora} nomeDe={nomeDe} isBroker={isBroker} />
+              ))}
+            </tbody>
+          );
+        })}
+      </table>
+    </div>
+  );
+}
+
+function LinhaOperacao({
+  l,
+  agora,
+  nomeDe,
+  isBroker,
+}: {
+  l: Linha;
+  agora: Agora;
+  nomeDe: (id: string | null) => string | null | undefined;
+  isBroker: boolean;
+}) {
+  const href = `/operacoes/${l.id}`;
+  const dias = diasNaEtapa(l, agora);
+  const prazo = PRAZO_ETAPA[l.etapa_atual];
+  const sinal = sinalPrazo(l, agora);
+  const ehVoce = l.com_quem_id === agora.userId;
+  const comQuem = nomeDe(l.com_quem_id) ?? '—';
+  const pend = docsPendentes(l);
+  const esp = esperando(l);
+  const devedor = devedorCurto(l.devedor);
+
+  let falta: { titulo: string; sub?: string; alerta?: boolean } | null = null;
+  if (esp === 'credor') falta = { titulo: 'Esperando o credor', sub: 'proposta sem aceite' };
+  else if (l.etapa_atual === 'precificacao') falta = { titulo: 'Definir o preço' };
+  else if (pend.includes('cedente'))
+    falta = {
+      titulo: 'Documentos do cedente',
+      sub: `${l.docs_cedente.enviados} de ${l.docs_cedente.total}`,
+      alerta: true,
+    };
+  else if (pend.includes('certidoes'))
+    falta = {
+      titulo: 'Certidões e Serasa',
+      sub: `${l.docs_certidoes.enviados} de ${l.docs_certidoes.total}`,
+      alerta: true,
+    };
+  else if (l.etapa_atual === 'finalizada') falta = { titulo: 'Paga' };
+  else if (l.etapa_atual === 'cancelada') falta = { titulo: 'Encerrada' };
+
+  return (
+    <tr className="group border-t border-neutral-100 hover:bg-neutral-50/60">
+      <td className="max-w-[320px] px-4 py-2.5">
+        <Link href={href} className="block">
+          <span className="flex items-center gap-1.5">
+            <span className="truncate font-medium text-neutral-900 group-hover:underline">
+              {caixaTitulo(l.cedente_nome)}
+            </span>
+            {l.is_exemplo && <SeloExemplo />}
+          </span>
+          <span className="block font-mono text-[11.5px] text-neutral-500">
+            {l.numero_processo}
+          </span>
+        </Link>
+      </td>
+      <td className="max-w-[200px] px-3 py-2.5">
+        <div className="truncate text-neutral-800" title={l.devedor ?? undefined}>
+          {devedor || '—'}
+        </div>
+        <div className="text-[11.5px] text-neutral-400">{tribunalCurto(l.tribunal)}</div>
+      </td>
+      <td className="px-3 py-2.5">
+        {l.etapa_atual === 'finalizada' || l.etapa_atual === 'cancelada' ? (
+          <span className="text-neutral-400">—</span>
+        ) : (
+          <span className="inline-flex items-center gap-2 whitespace-nowrap">
+            <span
+              className={cn(
+                'flex size-6 items-center justify-center rounded-full text-[10px] font-semibold',
+                ehVoce ? 'bg-neutral-200 text-neutral-700' : 'bg-neutral-900 text-white',
+              )}
+            >
+              {iniciais(comQuem)}
+            </span>
+            <span className="max-w-[140px] truncate text-neutral-800">
+              {ehVoce ? 'Você' : comQuem}
+            </span>
+          </span>
+        )}
+      </td>
+      <td className="px-3 py-2.5 whitespace-nowrap">
+        {prazo === undefined ? (
+          <span className="text-neutral-400">—</span>
+        ) : (
+          <div className="w-24">
+            <div className="flex items-baseline gap-1 text-[13px] tabular-nums">
+              <span
+                className={cn(
+                  'font-semibold',
+                  sinal === 'estourado' ? 'text-red-700' : 'text-neutral-900',
+                )}
+              >
+                {dias}d
+              </span>
+              <span className="text-neutral-400">/ {prazo}d</span>
+            </div>
+            <div className="mt-1 h-1 rounded-full bg-neutral-100">
+              <div
+                className={cn(
+                  'h-1 rounded-full',
+                  sinal === 'estourado'
+                    ? 'bg-red-600'
+                    : sinal === 'vence'
+                      ? 'bg-amber-500'
+                      : 'bg-neutral-400',
+                )}
+                style={{ width: `${Math.min(100, (dias / prazo) * 100)}%` }}
+              />
+            </div>
+            {sinal === 'estourado' && (
+              <span className="mt-1 inline-block rounded bg-red-50 px-1.5 text-[11px] font-medium text-red-700">
+                {dias - prazo}d de atraso
+              </span>
+            )}
+          </div>
+        )}
+      </td>
+      <td className="max-w-[200px] px-3 py-2.5">
+        {falta ? (
+          <>
+            <div className="truncate text-neutral-800">{falta.titulo}</div>
+            {falta.sub && (
+              <div
+                className={cn(
+                  'text-[11.5px]',
+                  falta.alerta ? 'text-amber-700' : 'text-neutral-400',
+                )}
+              >
+                {falta.sub}
+              </div>
+            )}
+          </>
+        ) : (
+          <span className="text-neutral-400">—</span>
+        )}
+      </td>
+      {!isBroker && (
+        <td className="max-w-[140px] truncate px-3 py-2.5 text-neutral-700">
+          {nomeDe(l.dono_id) ?? '—'}
+        </td>
+      )}
+      <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
+        <div className="font-medium text-neutral-900">{fmtBRL(l.valor_total)}</div>
+        {l.preco_proposto !== null && (
+          <div className="text-[11.5px] text-neutral-500">
+            {l.preco_aceito ? 'aceito ' : 'proposto '}
+            {fmtBRL(l.preco_proposto)}
+          </div>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/** Lista vazia: explica de onde vem uma operação (hoje são poucas ou nenhuma). */
+function EstadoVazio({ qualificados }: { qualificados: number }) {
+  const passos = [
+    {
+      titulo: 'Credor qualificado no CRM',
+      texto:
+        'No cartão do credor, clique em “Operação”. Os dados do processo vêm junto, sem redigitar.',
+    },
+    {
+      titulo: 'Preço e proposta',
+      texto: 'A plataforma atualiza o valor, calcula o líquido cedível e sugere o preço pela LOA.',
+    },
+    {
+      titulo: 'Jurídico → fiscal → compra',
+      texto:
+        'Só depois do aceite do credor começa a due diligence; cada pessoa recebe a tarefa na hora certa, até o pagamento.',
+    },
+  ];
+  return (
+    <div className="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm sm:p-10">
+      <div className="text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">
+        Ainda não há operações
+      </div>
+      <h2 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-900">
+        Uma operação nasce quando o credor topa conversar sobre a venda
+      </h2>
+      <p className="mt-2 max-w-2xl text-sm text-neutral-600">
+        Aqui você acompanha cada compra do começo ao fim: quanto vale, em que etapa está, com quem
+        está e o que falta. Cada etapa passa a bola sozinha para a próxima pessoa.
+      </p>
+      <ol className="mt-8 grid gap-4 md:grid-cols-3">
+        {passos.map((p, i) => (
+          <li key={p.titulo} className="rounded-xl border border-neutral-200 p-5">
+            <span className="flex size-7 items-center justify-center rounded-full bg-neutral-900 text-xs font-semibold text-white">
+              {i + 1}
+            </span>
+            <div className="mt-3 text-sm font-semibold text-neutral-900">{p.titulo}</div>
+            <p className="mt-1 text-sm text-neutral-600">{p.texto}</p>
+            {i === 0 && qualificados > 0 && (
+              <Link
+                href="/crm?etapa=qualificado,proposta_enviada"
+                className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-neutral-900 underline-offset-2 hover:underline"
+              >
+                {fmtNum(qualificados)}{' '}
+                {qualificados === 1
+                  ? 'credor qualificado esperando'
+                  : 'credores qualificados esperando'}
+                <ArrowRight className="size-3.5" />
+              </Link>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        <Link href="/operacoes/nova" className={cn(buttonVariants({ size: 'lg' }))}>
+          <FileUp className="size-4" />
+          Cadastrar a partir do ofício
+        </Link>
+        <Link href="/crm" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}>
+          Ir para o CRM
+        </Link>
+        <span className="text-xs text-neutral-400">
+          Tem o PDF do ofício? A plataforma lê e preenche para você.
+        </span>
+      </div>
+    </div>
   );
 }
 
 function PageLink({
-  params,
+  sp,
   page,
   disabled,
   children,
 }: {
-  params: SearchParams;
+  sp: Record<string, string | string[] | undefined>;
   page: number;
   disabled: boolean;
   children: React.ReactNode;
@@ -503,10 +708,7 @@ function PageLink({
     );
   }
   const search = new URLSearchParams();
-  if (params.q) search.set('q', params.q);
-  if (params.etapa) search.set('etapa', params.etapa);
-  if (params.esfera) search.set('esfera', params.esfera);
-  if (params.tipo) search.set('tipo', params.tipo);
+  for (const [k, v] of Object.entries(sp)) if (typeof v === 'string') search.set(k, v);
   search.set('page', String(page));
   return (
     <Link
