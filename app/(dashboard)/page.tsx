@@ -1,15 +1,10 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
-  ArrowRight,
   Briefcase,
-  ChevronRight,
-  Database,
-  TrendingUp,
-  Wallet,
-  Users,
   AlertTriangle,
   CircleDollarSign,
+  TrendingUp,
   Sparkles,
   Plus,
   Inbox,
@@ -17,28 +12,62 @@ import {
 import { createClient } from '@/lib/supabase/server';
 import { labelEtapa } from '@/lib/workflow';
 import { hojeEmSaoPaulo } from '@/lib/datas';
-import { lerTudo } from '@/lib/regras/executar';
-import { contar, credores } from '@/lib/crm/pastas';
+import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
+import { contar } from '@/lib/crm/pastas';
 import { lerLinhasPastas, pastasDaEquipe } from '@/lib/crm/carregar-pastas';
+import { operacoesPorEtapa, totalAberto } from '@/lib/painel/painel';
 import {
-  credoresPorEtapa,
-  larguraBarra,
-  operacoesPorEtapa,
-  totalAberto,
-  type LinhaOperacao,
-} from '@/lib/painel/painel';
+  diasDesde,
+  inicioDoPeriodo,
+  lerPeriodo,
+  meiaNoiteSP,
+  metaDoPeriodo,
+  montarAtencao,
+  montarMudancas,
+  passouDoPrazo,
+  placarDoPeriodo,
+  quandoCurto,
+  reais,
+  resumirTrabalho,
+  situacaoPessoa,
+  type AtividadeLida,
+  type ColetaLida,
+  type Movimento,
+  type OpAberta,
+  type PassoOperacaoLido,
+} from '@/lib/painel/painel-dono';
 import { TIPOS_ATIVO } from './operacoes/nova/schemas';
-import { CartaoPasta } from './crm/pastas';
+import {
+  EquipeHoje,
+  HeroInicio,
+  ICONES_REGUA,
+  OQueMudou,
+  OperacoesAndamento,
+  PedeAtencao,
+  ReguaDoFluxo,
+  type LinhaEquipe,
+  type LinhaOpTabela,
+} from './_painel/painel-dono';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { KpiTile, SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
-import type { Tom } from '@/components/ui/tons';
-import { Barra, Secao } from '@/components/ui/secao';
 import { cn } from '@/lib/utils';
 
 type UsuarioComPerfil = {
   nome: string | null;
   perfis: { slug: string; nome: string } | null;
+};
+
+/** Operação aberta como o painel do dono lê. */
+type OpLida = {
+  id: string;
+  numero_processo: string;
+  cedente_nome: string;
+  tipo: string;
+  etapa_atual: string;
+  valor_total: number | string | null;
+  updated_at: string;
+  dono: { nome: string | null } | null;
 };
 
 type OpResumo = {
@@ -78,7 +107,11 @@ function classesEtapa(etapa: string): string {
   return 'border-transparent bg-neutral-100 text-neutral-700 hover:bg-neutral-100';
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ periodo?: string | string[] }>;
+}) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -217,229 +250,302 @@ export default async function DashboardPage() {
 
   // ===== ADMIN / GESTÃO: painel do dono =====
   // Do Banco de processos ao pagamento numa tela só: o Renato "tem que ver
-  // tudo o que está rolando" (Mateo, 07/12/2026, a partir da reunião de 03/12).
-  const seteDiasAtras = new Date(Date.now() - 7 * 86400000).toISOString();
-  const quatorzeDiasAtras = new Date(Date.now() - 14 * 86400000).toISOString();
-  const hoje = hojeEmSaoPaulo();
+  // tudo o que está rolando" (reunião de 03/12). Redesign de 16/12: o que pede
+  // decisão no topo, régua única do fluxo, equipe e "o que mudou" no período.
+  const agora = new Date();
+  const hoje = hojeEmSaoPaulo(agora);
+  const periodo = lerPeriodo((await searchParams).periodo);
+  const inicio = meiaNoiteSP(inicioDoPeriodo(periodo, hoje));
+  const inicioHoje = meiaNoiteSP(hoje);
+  const seteDiasAtras = new Date(agora.getTime() - 7 * 86400000).toISOString();
 
-  const [linhasCredores, linhasOps, banco, bancoSemana, aceitePendente, ddTravada] =
-    await Promise.all([
-      lerLinhasPastas(supabase),
-      // Etapa e valor de toda operação: a faixa e a lista por etapa saem da
-      // mesma leitura, então os números sempre batem entre si.
-      lerTudo<LinhaOperacao>('operacoes', (de, ate) =>
-        supabase.from('operacoes').select('etapa_atual, valor_total').order('id').range(de, ate),
-      ),
-      supabase.from('prospeccao_precatorios').select('id', { count: 'exact', head: true }),
-      supabase
-        .from('prospeccao_precatorios')
-        .select('id', { count: 'exact', head: true })
-        .gte('created_at', seteDiasAtras),
+  const [
+    linhasCredores,
+    opsAbertas,
+    banco,
+    bancoSemana,
+    leadsExtras,
+    atividades,
+    mensagens,
+    passos,
+    coletas,
+    ultimaColeta,
+  ] = await Promise.all([
+    lerLinhasPastas(supabase),
+    lerTudo<OpLida>('operacoes', (de, ate) =>
       supabase
         .from('operacoes')
         .select(
-          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
+          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
         )
-        .eq('etapa_atual', 'aceite')
-        .lt('updated_at', seteDiasAtras)
-        .order('updated_at', { ascending: true })
-        .returns<OpResumo[]>(),
+        .not('etapa_atual', 'in', '(finalizada,cancelada)')
+        .order('id')
+        .range(de, ate),
+    ),
+    supabase.from('prospeccao_precatorios').select('id', { count: 'exact', head: true }),
+    supabase
+      .from('prospeccao_precatorios')
+      .select('id', { count: 'exact', head: true })
+      .gte('created_at', seteDiasAtras),
+    // Valores que as pastas não trazem: soma das propostas enviadas e dos
+    // processos dos credores sem dono.
+    lerTudo<{
+      dono_id: string | null;
+      status: string;
+      valor_processo: number | string | null;
+      valor_proposta_indicativa: number | string | null;
+      created_at: string;
+    }>('leads (valores)', (de, ate) =>
       supabase
-        .from('operacoes')
-        .select(
-          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
-        )
-        .in('etapa_atual', ['due_diligence_juridica', 'due_diligence_fiscal'])
-        .lt('updated_at', quatorzeDiasAtras)
-        .order('updated_at', { ascending: true })
-        .returns<OpResumo[]>(),
-    ]);
-  const { pastas, resumoHoje } = await pastasDaEquipe(supabase, linhasCredores, hoje);
+        .from('leads')
+        .select('dono_id, status, valor_processo, valor_proposta_indicativa, created_at')
+        .neq('status', 'perdido')
+        .or('dono_id.is.null,status.eq.proposta_enviada')
+        .order('id')
+        .range(de, ate),
+    ),
+    // Daqui pra baixo é o período: se falhar, a seção só fica vazia.
+    supabase
+      .from('lead_atividades')
+      .select(
+        'tipo, de, para, detalhe, created_at, lead_id, autor_id, autor:usuarios(nome), lead:leads(nome, valor_proposta_indicativa)',
+      )
+      .gte('created_at', inicio)
+      .order('created_at', { ascending: false })
+      .limit(5000)
+      .returns<(AtividadeLida & { lead_id: string; autor_id: string | null })[]>(),
+    supabase
+      .from('whatsapp_mensagens')
+      .select('autor_id, lead_id, created_at')
+      .eq('direcao', 'saida')
+      .not('autor_id', 'is', null)
+      .gte('created_at', inicio)
+      .limit(5000)
+      .returns<{ autor_id: string; lead_id: string | null; created_at: string }[]>(),
+    supabase
+      .from('etapas_operacao')
+      .select(
+        'etapa, entrou_em, autorizado_por:usuarios(nome), operacao:operacoes(cedente_nome, valor_total)',
+      )
+      .gte('entrou_em', inicio)
+      .order('entrou_em', { ascending: false })
+      .limit(500)
+      .returns<PassoOperacaoLido[]>(),
+    supabase
+      .from('diario_coletas')
+      .select('terminado_em, novos')
+      .eq('status', 'feito')
+      .gte('terminado_em', inicio)
+      .limit(2000)
+      .returns<ColetaLida[]>(),
+    supabase
+      .from('diario_coletas')
+      .select('terminado_em')
+      .eq('status', 'feito')
+      .order('terminado_em', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ terminado_em: string | null }>(),
+  ]);
 
-  const etapasOps = operacoesPorEtapa(linhasOps);
+  // Quando cada operação aberta entrou na etapa em que está (dias na etapa).
+  const idsAbertas = opsAbertas.map((o) => o.id);
+  const entradas = idsAbertas.length
+    ? await lerEmLotes<{ operacao_id: string; entrou_em: string }>(
+        'etapas_operacao (atual)',
+        idsAbertas,
+        (lote, de, ate) =>
+          supabase
+            .from('etapas_operacao')
+            .select('operacao_id, entrou_em')
+            .in('operacao_id', lote)
+            .is('saiu_em', null)
+            .order('id')
+            .range(de, ate),
+      )
+    : [];
+  const entrouEm = new Map(entradas.map((e) => [e.operacao_id, e.entrou_em]));
+
+  const { pastas } = await pastasDaEquipe(supabase, linhasCredores, hoje);
+
+  // ── Régua (agora) ──
+  const etapasOps = operacoesPorEtapa(opsAbertas);
   const aberto = totalAberto(etapasOps);
   const pagar = etapasOps.find((e) => e.etapa === 'pagamento') ?? { qtd: 0, valor: 0 };
-  const maiorValorOps = Math.max(0, ...etapasOps.map((e) => e.valor));
-
-  const etapasCredores = credoresPorEtapa(linhasCredores);
-  const maiorEtapaCredores = Math.max(0, ...etapasCredores.map((e) => e.qtd));
-  const credoresAtivos = contar(linhasCredores, hoje).ativos;
-  const semDono = pastas.find((p) => p.chave === 'sem-dono')?.ativos ?? 0;
-  const equipe = pastas.filter((p) => p.chave !== 'todos' && p.chave !== 'sem-dono');
-
-  const filaAtencao = [...(aceitePendente.data ?? []), ...(ddTravada.data ?? [])].sort((a, b) =>
-    a.updated_at.localeCompare(b.updated_at),
+  const comDono = contar(
+    linhasCredores.filter((l) => l.dono_id),
+    hoje,
   );
+  const emConversa = linhasCredores.filter(
+    (l) => l.status === 'em_contato' || l.status === 'qualificado',
+  ).length;
+  const propostas = leadsExtras.filter((l) => l.status === 'proposta_enviada');
+  const valorPropostas = propostas.reduce(
+    (s, l) => s + (Number(l.valor_proposta_indicativa) || 0),
+    0,
+  );
+  const semDonoLinhas = leadsExtras.filter((l) => !l.dono_id);
+  const semDono = {
+    qtd: semDonoLinhas.length,
+    valor: semDonoLinhas.reduce((s, l) => s + (Number(l.valor_processo) || 0), 0),
+    maisAntigo: semDonoLinhas.reduce<string | null>(
+      (m, l) => (!m || l.created_at < m ? l.created_at : m),
+      null,
+    ),
+  };
+
+  // ── Atenção (agora) ──
+  const ops: OpAberta[] = opsAbertas.map((o) => ({
+    id: o.id,
+    numero_processo: o.numero_processo,
+    cedente_nome: o.cedente_nome,
+    etapa_atual: o.etapa_atual,
+    valor_total: o.valor_total,
+    desde: entrouEm.get(o.id) ?? o.updated_at,
+    dono: o.dono?.nome ?? null,
+  }));
+  const atencao = montarAtencao(ops, semDono, agora);
+  const ultimoRobo = ultimaColeta.data?.terminado_em ?? null;
+  const roboAtrasado = !ultimoRobo || diasDesde(ultimoRobo, agora) >= 2;
+  const rodape = {
+    texto: ultimoRobo
+      ? `Robô do Diário rodou por último ${quandoCurto(ultimoRobo, hoje)}${roboAtrasado ? ' · está parado há mais de um dia' : ''}`
+      : 'O robô do Diário ainda não rodou nenhuma vez',
+    alerta: roboAtrasado,
+  };
+
+  // ── Operações (agora): as mais paradas primeiro ──
+  const linhasTabela: LinhaOpTabela[] = opsAbertas
+    .map((o) => ({
+      id: o.id,
+      credor: o.cedente_nome,
+      detalhe: [o.numero_processo, TIPOS_ATIVO.find((t) => t.value === o.tipo)?.label]
+        .filter(Boolean)
+        .join(' · '),
+      etapa: o.etapa_atual,
+      etapaLabel: labelEtapa(o.etapa_atual),
+      dias: diasDesde(entrouEm.get(o.id) ?? o.updated_at, agora),
+      valor: Number(o.valor_total) || 0,
+    }))
+    .sort(
+      (a, b) =>
+        Number(passouDoPrazo(b.etapa, b.dias)) - Number(passouDoPrazo(a.etapa, a.dias)) ||
+        b.dias - a.dias,
+    )
+    .slice(0, 8);
+
+  // ── Equipe e o que mudou (período) ──
+  const listaAtividades = atividades.data ?? [];
+  const movimentos: Movimento[] = [
+    ...listaAtividades.map((a) => ({
+      autor_id: a.autor_id,
+      lead_id: a.lead_id,
+      tipo: a.tipo,
+      created_at: a.created_at,
+    })),
+    ...(mensagens.data ?? []).map((m) => ({ ...m, tipo: 'mensagem' })),
+  ];
+  const noPeriodo = resumirTrabalho(movimentos, inicio);
+  const deHoje = resumirTrabalho(movimentos, inicioHoje);
+  const meta = metaDoPeriodo(periodo, hoje);
+  const horaSP = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const equipe: LinhaEquipe[] = pastas
+    .filter((p) => p.chave !== 'todos' && p.chave !== 'sem-dono')
+    .map((p) => {
+      const t = noPeriodo.porPessoa[p.chave];
+      const ultimoHoje = deHoje.porPessoa[p.chave]?.ultimo ?? null;
+      return {
+        id: p.chave,
+        nome: p.nome,
+        naPasta: p.ativos,
+        feitos: t?.credores ?? 0,
+        meta,
+        mensagens: t?.mensagens ?? 0,
+        etapas: t?.etapas ?? 0,
+        situacao: situacaoPessoa(ultimoHoje, agora),
+        ultimoHoje: ultimoHoje ? horaSP.format(new Date(ultimoHoje)) : null,
+      };
+    })
+    // Quem trabalhou mais no período primeiro; pasta vazia por último.
+    .sort((a, b) => b.feitos - a.feitos || b.naPasta - a.naPasta);
+
+  const listaPassos = passos.data ?? [];
+  const placar = placarDoPeriodo(listaAtividades, listaPassos);
+  const mudancas = montarMudancas(listaAtividades, listaPassos, coletas.data ?? []);
 
   return (
     <div>
-      <SectionHero
-        title={primeiroNome ? `Olá, ${primeiroNome}` : 'Bem-vindo'}
-        subtitle="O que está rolando hoje, do Banco de processos ao pagamento."
-        tom="inicio"
-        action={
-          <Link href="/operacoes/nova" className={classeBotaoTopo('inicio')}>
-            <Plus className="size-4" />
-            Nova operação
-          </Link>
-        }
+      <HeroInicio
+        primeiroNome={primeiroNome}
+        agora={agora}
+        pendencias={atencao.length}
+        trabalhados={deHoje.credoresDaEquipe}
+        nasPastas={comDono.ativos}
+        periodo={periodo}
       />
 
-      <FaixaDoFluxo
-        blocos={[
+      <ReguaDoFluxo
+        passos={[
           {
             titulo: 'Banco de processos',
-            valor: num(banco.count ?? 0),
-            sub: `${num(bancoSemana.count ?? 0)} novos na semana`,
+            valor: banco.count ?? 0,
+            sub: bancoSemana.count ? `+${num(bancoSemana.count)} na semana` : 'nada novo na semana',
+            subTom: bancoSemana.count ? 'bom' : undefined,
             href: '/admin/prospeccao',
-            icon: Database,
-            tom: 'ceu',
+            icon: ICONES_REGUA.banco,
           },
           {
-            titulo: 'Credores',
-            valor: num(credoresAtivos),
-            sub: semDono > 0 ? `${num(semDono)} sem dono` : 'todos com dono',
-            alerta: semDono > 0,
+            titulo: 'Nas pastas',
+            valor: comDono.ativos,
+            sub: semDono.qtd > 0 ? `+${num(semDono.qtd)} sem dono` : 'todos com dono',
+            subTom: semDono.qtd > 0 ? 'alerta' : undefined,
+            href: semDono.qtd > 0 ? '/crm?dono=sem-dono' : '/crm',
+            icon: ICONES_REGUA.pastas,
+          },
+          {
+            titulo: 'Em conversa',
+            valor: emConversa,
+            sub: `${num(comDono.novos)} ${comDono.novos === 1 ? 'novo esperando' : 'novos esperando'}`,
             href: '/crm',
-            icon: Users,
-            tom: 'indigo',
+            icon: ICONES_REGUA.conversa,
+          },
+          {
+            titulo: 'Proposta enviada',
+            valor: propostas.length,
+            sub: reais(valorPropostas),
+            href: '/crm',
+            icon: ICONES_REGUA.proposta,
           },
           {
             titulo: 'Operações abertas',
-            valor: num(aberto.qtd),
-            sub: fmtBRL(aberto.valor),
+            valor: aberto.qtd,
+            sub: reais(aberto.valor),
             href: '/operacoes',
-            icon: Briefcase,
-            tom: 'verde',
+            icon: ICONES_REGUA.operacoes,
           },
           {
             titulo: 'Prontas pra pagar',
-            valor: num(pagar.qtd),
-            sub: fmtBRL(pagar.valor),
+            valor: pagar.qtd,
+            sub: reais(pagar.valor),
             href: '/operacoes?etapa=pagamento',
-            icon: Wallet,
-            tom: 'verde',
+            icon: ICONES_REGUA.pagar,
           },
         ]}
       />
 
-      <Secao
-        titulo="Equipe hoje"
-        descricao="Credores de cada um e o que fez hoje. Clique pra ver o resumo da pessoa."
-        link={{ href: '/crm', texto: 'Abrir CRM' }}
-      >
-        {semDono > 0 && (
-          <Link
-            href="/crm?dono=sem-dono"
-            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 transition-colors hover:bg-amber-100"
-          >
-            <span className="flex items-center gap-2">
-              <Inbox className="size-4 shrink-0" />
-              <span>
-                <strong>{credores(semDono)} sem dono</strong>, esperando alguém da equipe
-              </span>
-            </span>
-            <span className="flex items-center gap-1 font-medium">
-              Ver credores
-              <ArrowRight className="size-3.5" />
-            </span>
-          </Link>
-        )}
-        {equipe.length === 0 ? (
-          <p className="text-sm text-neutral-500">Ninguém na equipe recebe credores ainda.</p>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {equipe.map((p) => (
-              <CartaoPasta
-                key={p.chave}
-                pasta={p}
-                resumoHoje={resumoHoje[p.chave]}
-                href={`/equipe/${p.chave}`}
-              />
-            ))}
-          </div>
-        )}
-      </Secao>
-
-      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <Secao
-          className="mt-0"
-          titulo="Credores por etapa"
-          descricao={`${credores(credoresAtivos)} no funil do CRM`}
-          link={{ href: '/crm', texto: 'Abrir CRM' }}
-        >
-          <Card className="gap-0 py-0">
-            <div className="divide-y divide-neutral-100">
-              {etapasCredores.map((e) => (
-                <div key={e.status} className="px-4 py-2.5">
-                  <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className={e.qtd ? 'text-neutral-800' : 'text-neutral-400'}>
-                      {e.label}
-                    </span>
-                    <span
-                      className={cn(
-                        'font-semibold tabular-nums',
-                        e.qtd ? 'text-neutral-900' : 'text-neutral-400',
-                      )}
-                    >
-                      {num(e.qtd)}
-                    </span>
-                  </div>
-                  <Barra largura={larguraBarra(e.qtd, maiorEtapaCredores)} cor="bg-sky-500" />
-                </div>
-              ))}
-            </div>
-          </Card>
-        </Secao>
-
-        <Secao
-          className="mt-0"
-          titulo="Operações por etapa"
-          descricao={`${num(aberto.qtd)} em andamento · ${fmtBRL(aberto.valor)}`}
-          link={{ href: '/operacoes', texto: 'Abrir operações' }}
-        >
-          <Card className="gap-0 py-0">
-            <div className="divide-y divide-neutral-100">
-              {etapasOps.map((e) => (
-                <Link
-                  key={e.etapa}
-                  href={`/operacoes?etapa=${e.etapa}`}
-                  className="block px-4 py-2.5 transition-colors hover:bg-neutral-50"
-                >
-                  <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className={e.qtd ? 'text-neutral-800' : 'text-neutral-400'}>
-                      {e.label}
-                      <span className="ml-1.5 text-xs text-neutral-400 tabular-nums">
-                        {e.qtd === 1 ? '1 operação' : `${num(e.qtd)} operações`}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        'font-semibold tabular-nums',
-                        e.qtd ? 'text-neutral-900' : 'text-neutral-400',
-                      )}
-                    >
-                      {fmtBRL(e.valor)}
-                    </span>
-                  </div>
-                  <Barra largura={larguraBarra(e.valor, maiorValorOps)} cor="bg-green-600" />
-                </Link>
-              ))}
-            </div>
-          </Card>
-        </Secao>
+      <div className="mt-6 grid grid-cols-1 gap-7 lg:grid-cols-12 lg:gap-6">
+        <div className="min-w-0 lg:col-span-7">
+          <PedeAtencao itens={atencao} rodape={rodape} />
+          <OperacoesAndamento linhas={linhasTabela} total={aberto} />
+        </div>
+        <aside className="min-w-0 space-y-7 lg:col-span-5">
+          <EquipeHoje pessoas={equipe} periodo={periodo} />
+          <OQueMudou periodo={periodo} placar={placar} eventos={mudancas} hoje={hoje} />
+        </aside>
       </div>
-
-      {filaAtencao.length > 0 && (
-        <SectionOps
-          titulo="Precisa de atenção"
-          icon={AlertTriangle}
-          descricao="Aceite pendente há mais de 7 dias · DD travada há mais de 14 dias"
-          ops={filaAtencao}
-          vazio=""
-          color="amber"
-        />
-      )}
     </div>
   );
 }
@@ -451,52 +557,6 @@ function num(n: number): string {
 }
 
 type LucideIcon = React.ComponentType<{ className?: string }>;
-
-/**
- * Banco → Credores → Operações → Pagar: o caminho do dinheiro, da esquerda
- * pra direita. No celular, um bloco embaixo do outro.
- */
-function FaixaDoFluxo({
-  blocos,
-}: {
-  blocos: {
-    titulo: string;
-    valor: string;
-    sub: string;
-    href: string;
-    icon: LucideIcon;
-    tom: Tom;
-    /** Sub em âmbar: tem coisa esperando alguém. */
-    alerta?: boolean;
-  }[];
-}) {
-  return (
-    <nav
-      aria-label="Do Banco de processos ao pagamento"
-      className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
-    >
-      {blocos.map((b, i) => (
-        <div key={b.titulo} className="relative">
-          <KpiTile
-            label={b.titulo}
-            value={b.valor}
-            sub={b.sub}
-            subAlerta={b.alerta}
-            icon={b.icon}
-            tom={b.tom}
-            href={b.href}
-          />
-          {i < blocos.length - 1 && (
-            <ChevronRight
-              aria-hidden
-              className="absolute top-1/2 -right-4 z-10 hidden size-5 -translate-y-1/2 rounded-full bg-white text-neutral-400 ring-1 ring-neutral-200 lg:block"
-            />
-          )}
-        </div>
-      ))}
-    </nav>
-  );
-}
 
 function Header({
   primeiroNome,
