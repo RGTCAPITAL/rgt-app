@@ -7,7 +7,7 @@
  * devedor, valor, ano de pagamento, nome do credor). Os pesos são o ponto de
  * partida; o Renato ajusta depois.
  *
- * ⚠️ A ordenação roda no banco, na função `nota_processo` (migration 060),
+ * ⚠️ A ordenação roda no banco, na função `nota_processo` (migrations 060 e 065),
  * porque são ~10 mil linhas e o Supabase não ordena por conta feita no app.
  * Esta versão em TypeScript existe pra explicar a nota na tela ("por que 85?").
  * Mudou um peso aqui, muda lá também (nova migration), senão a ordem e a nota
@@ -36,9 +36,10 @@ export type Nota = {
   sinais: Sinal[];
 };
 
-/** Pesos iniciais (07/12/2026). Mesmos números da função `nota_processo` no banco. */
+/** Pesos revistos em 17/12/2026 (RPV pro fim da fila). Mesmos números da função `nota_processo`. */
 export const PESOS = {
   precatorioExpedido: 25,
+  oficioSemTipo: 10,
   nomeDoCredor: 20,
   devedorFederal: 15,
   devedorEstadual: 10,
@@ -52,7 +53,9 @@ export const PESOS = {
   suspenso: -10,
   regimeEspecial: -10,
   credorFaleceu: -5,
-  provavelRpv: -5,
+  rpv: -60,
+  devedorMunicipal: -60,
+  provavelRpv: -20,
 } as const;
 
 const temTexto = (s: string | null) => Boolean(s?.trim());
@@ -72,11 +75,17 @@ export function notaProcesso(row: LinhaNota, anoAtual: number): Nota {
     if (cond) sinais.push({ texto, pontos });
   };
 
-  const expedido = flags.includes('X1') || row.tipo_requisicao === 'Precatório';
-  add(expedido, 'Precatório já expedido', PESOS.precatorioExpedido);
+  const tipo = row.tipo_requisicao;
+  add(tipo === 'Precatório', 'Precatório já expedido', PESOS.precatorioExpedido);
+  add(
+    !tipo && flags.includes('X1'),
+    'Pagamento já pedido, falta saber se é precatório ou RPV',
+    PESOS.oficioSemTipo,
+  );
   add(temTexto(row.cedente_nome_provavel), 'Nome do credor achado', PESOS.nomeDoCredor);
   add(row.esfera === 'Federal', 'Devedor federal', PESOS.devedorFederal);
   add(row.esfera === 'Estadual', 'Devedor estadual', PESOS.devedorEstadual);
+  add(row.esfera === 'Municipal', 'Dívida de município', PESOS.devedorMunicipal);
 
   const v = row.valor_face;
   add(v !== null && v >= 100_000, 'Valor acima de R$ 100 mil', PESOS.valorAcima100mil);
@@ -97,10 +106,12 @@ export function notaProcesso(row: LinhaNota, anoAtual: number): Nota {
   add(flags.includes('5'), 'Processo suspenso', PESOS.suspenso);
   add(flags.includes('6'), 'Regime especial de pagamento', PESOS.regimeEspecial);
   add(flags.includes('7'), 'Credor faleceu', PESOS.credorFaleceu);
-  // X4 = "RPV ou conversão em precatório". Sem o ofício (X1), o mais provável
-  // é RPV: valor pequeno (abaixo de 60 salários mínimos) e paga em 60 dias.
+  // A RGT não compra RPV: valor pequeno e o credor recebe em 60 dias. Vai pro
+  // fim da fila, não some. X4 = o texto cita RPV: num precatório costuma ser só
+  // a parte do advogado, então só pesa quando o tipo não é conhecido.
+  add(tipo === 'RPV', 'É RPV: valor pequeno, paga rápido', PESOS.rpv);
   add(
-    flags.includes('X4') && !flags.includes('X1'),
+    !tipo && flags.includes('X4') && !flags.includes('X1'),
     'Provável RPV (valor pequeno)',
     PESOS.provavelRpv,
   );

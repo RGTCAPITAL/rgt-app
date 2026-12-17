@@ -1,0 +1,37 @@
+import { buscarPorCnj } from '@/lib/djen/client';
+import { normalizarCnj } from '@/lib/djen/mappers';
+import { analisarProcesso, MODELO_TRIAGEM, type Leitura } from './analisar';
+import { montarPublicacoes } from './freios';
+import { MODELO_PRIMEIRA, primeiraLeitura } from './primeira-leitura';
+
+/**
+ * A sequência de leitura de um processo: IA barata tira o óbvio, IA forte lê o
+ * resto e só ela pode dizer "vale ligar". É o mesmo caminho pro botão da tela
+ * e pra fila automática.
+ *
+ * `direto` pula a IA barata: quem pede pra ler de novo quer a leitura completa.
+ */
+export async function lerProcesso(
+  numero: string,
+  hoje: string,
+  consultarTribunal: (cnj: string) => Promise<string>,
+  direto: boolean,
+): Promise<Leitura & { modelo: string }> {
+  let custoAntes = 0;
+  if (!direto) {
+    try {
+      const pubs = await buscarPorCnj(normalizarCnj(numero));
+      if (pubs.length > 0) {
+        const p = await primeiraLeitura(montarPublicacoes(pubs));
+        custoAntes = p.custoUsd;
+        if (p.tira)
+          return { ok: true, resultado: p.tira, custoUsd: custoAntes, modelo: MODELO_PRIMEIRA };
+      }
+    } catch (e) {
+      // Diário fora do ar: a leitura completa tenta de novo e avisa se falhar.
+      console.error('[triagem] primeira leitura não começou:', e);
+    }
+  }
+  const leitura = await analisarProcesso(numero, hoje, consultarTribunal);
+  return { ...leitura, custoUsd: custoAntes + leitura.custoUsd, modelo: MODELO_TRIAGEM };
+}

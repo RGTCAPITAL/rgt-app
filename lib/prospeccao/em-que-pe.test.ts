@@ -22,6 +22,18 @@ describe('emQuePe', () => {
     ]);
   });
 
+  it('RPV nunca aparece como coisa boa; citar RPV não é ser RPV', () => {
+    const e = (tipo_requisicao: string, red_flags: string[]) =>
+      emQuePe({ red_flags, judit_status: 'ok', tipo_requisicao });
+    expect(e('RPV', ['X1', 'X4', '9'])).toEqual({
+      frase: 'É RPV: valor pequeno, paga rápido',
+      tom: 'atencao',
+      outras: ['Ação ganha, sem recurso'],
+    });
+    expect(e('RPV', ['1', 'X4']).tom).toBe('ruim');
+    expect(e('Precatório', ['X4']).tom).toBe('neutro');
+  });
+
   it('boilerplate (X5, X7) não vira frase', () => {
     expect(r(['X5', 'X7']).frase).toBe('Sem novidade no Diário');
   });

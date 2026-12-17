@@ -50,6 +50,39 @@ export function processoMaduro(pubs: readonly Publicacao[], redFlags: readonly s
   return pubs.some((p) => RE_TEXTO_MADURO.test(normal(p.texto)));
 }
 
+/** "EXECUTADO: ...", "Réu(s): ...", "Ente devedor: ...": o texto diz quem deve. */
+const RE_ROTULO_DEVEDOR =
+  /\b(?:EXECUTAD[OA]|REQUERID[OA]|REU|RECLAMAD[OA]|DEVEDORA?|ENTE DEVEDOR|ENTIDADE DEVEDORA)(?:\(?A?S?\)?)?\s*:\s*([^:;|\n]{4,90})/g;
+/** Só vale se o ente vem logo depois do rótulo, e não um nome de pessoa antes. */
+const RE_COMECA_ENTE =
+  /^(?:[OA] )?(?:MUNICIPIO|PREFEITURA|CAMARA MUNICIPAL|FAZENDA|ESTADO D|GOVERNO|UNIAO|INSS|INSTITUTO|FUNDO|CAIXA|SERVICO|FUNDACAO|AUTARQUIA|UNIVERSIDADE|DEPARTAMENTO)/;
+
+const RE_FIM_DO_NOME =
+  /\s(?:ADVOGAD|PROCURADOR|REPRESENTANTE|CPF|CNPJ|SENTENCA|DECISAO|DESPACHO|ATO ORD|CERTIDAO|INTIMACAO|RELATORIO|VISTOS|TRATA|E OUTR)|\(|\d/;
+
+/** Devedor escrito com rótulo no texto. Com dois, vale o que a RGT compra. */
+function devedorRotulado(texto: string): DevedorClassificado | null {
+  let achado: DevedorClassificado | null = null;
+  for (const m of texto.matchAll(RE_ROTULO_DEVEDOR)) {
+    const nomes = m[1]!.split(RE_FIM_DO_NOME)[0]!.trim();
+    if (!RE_COMECA_ENTE.test(nomes)) continue;
+    for (const nome of nomes.split(/,| E (?=[A-Z])/)) {
+      const c = classificarDevedor(nome.trim());
+      if (c.comprado) return c;
+      if (c.classe === 'municipal') achado ??= c;
+    }
+  }
+  return achado;
+}
+
+/**
+ * "ESTADO DO MARANHÃO PODER JUDICIÁRIO" é o papel timbrado do tribunal, não o
+ * devedor. Medido em 17/12/2026: fazia processo de prefeitura virar estadual.
+ */
+const RE_TIMBRE =
+  /^[A-Z ]{0,25}?\s*[-–,.]?\s*(?:PODER|TRIBUNAL|COMARCA|JUIZO|JUIZADO|VARA|\d+ ?[AO]? VARA|GABINETE|DIRETORIA|SECRETARIA|FORUM|NUCLEO|CENTRAL|UNIDADE|CARTORIO)\b/;
+const RE_ANTES_TIMBRE = /(?:TRIBUNAL DE JUSTICA|JUSTICA|JUDICIARIO|DIARIO|OAB|COMARCA)[^.]{0,12}$/;
+
 /** O devedor provável do processo: ente público intimado, senão o que o texto cita. */
 export function devedorDoProcesso(pubs: readonly Publicacao[]): DevedorClassificado | null {
   for (const p of pubs) {
@@ -58,13 +91,22 @@ export function devedorDoProcesso(pubs: readonly Publicacao[]): DevedorClassific
       if (c.classe !== 'privado') return c;
     }
   }
-  const texto = normal(pubs.map((p) => p.texto).join(' '));
+  const texto = normal(pubs.map((p) => p.texto).join(' '))
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&NBSP;/g, ' ')
+    .replace(/\s+/g, ' ');
+  const rotulado = devedorRotulado(texto);
+  if (rotulado) return rotulado;
   if (/INSTITUTO NACIONAL DO SEGURO SOCIAL|\bINSS\b/.test(texto)) {
     return classificarDevedor('INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS');
   }
   if (/UNIAO FEDERAL|FAZENDA NACIONAL/.test(texto)) return classificarDevedor('UNIÃO FEDERAL');
-  const estado = texto.match(/\bESTADO D[OEA] ([A-Z]+(?: [A-Z]+)?)/);
-  if (estado) return classificarDevedor(`ESTADO DE ${estado[1]}`);
+  for (const m of texto.matchAll(/\bESTADO D[OEA] ([A-Z]+(?: [A-Z]+)?)/g)) {
+    const depois = texto.slice(m.index + 'ESTADO DE '.length, m.index + 80);
+    const antes = texto.slice(Math.max(0, m.index - 40), m.index);
+    if (RE_TIMBRE.test(depois) || RE_ANTES_TIMBRE.test(antes)) continue;
+    return classificarDevedor(`ESTADO DE ${m[1]}`);
+  }
   return null;
 }
 
@@ -109,7 +151,11 @@ export function triarProcesso(
   if (devedor && !devedor.comprado) return { entra: false, motivo: 'devedor_nao_comprado' };
   if (!devedor) {
     const classes = normal(pubs.map((p) => p.classe.nome).join(' '));
-    if (!RE_CLASSE_FAZENDA.test(classes)) return { entra: false, motivo: 'sem_sinal_de_fazenda' };
+    // Citar um Estado, mesmo só no timbre, não prova devedor, mas também não é
+    // motivo pra perder o processo: entra sem devedor e fica no fim da fila.
+    const citaEstado = pubs.some((p) => /\bESTADO D[OEA] /.test(normal(p.texto)));
+    if (!RE_CLASSE_FAZENDA.test(classes) && !citaEstado)
+      return { entra: false, motivo: 'sem_sinal_de_fazenda' };
   }
 
   const recente = pubs[0];

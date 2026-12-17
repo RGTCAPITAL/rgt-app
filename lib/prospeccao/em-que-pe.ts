@@ -31,7 +31,7 @@ const FRASES: { codigos: readonly string[]; frase: string; tom: TomSituacao }[] 
   { codigos: ['5'], frase: 'Processo suspenso: vai demorar', tom: 'atencao' },
   { codigos: ['10'], frase: 'Ainda tem recurso', tom: 'atencao' },
   { codigos: ['X1'], frase: 'Juiz mandou expedir o precatório', tom: 'bom' },
-  { codigos: ['X4'], frase: 'É RPV: paga rápido', tom: 'bom' },
+  { codigos: ['X4'], frase: 'Cita RPV: conferir o tipo', tom: 'neutro' },
   { codigos: ['9'], frase: 'Ação ganha, sem recurso', tom: 'bom' },
   { codigos: ['8a'], frase: 'Devedor com bloqueio: pressão pra pagar', tom: 'bom' },
   { codigos: ['6'], frase: 'Regime especial de pagamento', tom: 'neutro' },
@@ -45,8 +45,20 @@ const MAX_OUTRAS = 2;
 export function emQuePe(row: {
   red_flags: readonly string[];
   judit_status: string;
+  tipo_requisicao?: string | null;
 }): SituacaoProcesso {
   const achadas = FRASES.filter((f) => f.codigos.some((c) => row.red_flags.includes(c)));
+  // RPV a RGT não compra: só perde pra alerta que já descarta (vendido, pago).
+  if (row.tipo_requisicao === 'RPV' && achadas[0]?.tom !== 'ruim') {
+    return {
+      frase: 'É RPV: valor pequeno, paga rápido',
+      tom: 'atencao',
+      outras: achadas
+        .filter((f) => !f.codigos.includes('X4') && !f.codigos.includes('X1'))
+        .slice(0, MAX_OUTRAS)
+        .map((f) => f.frase),
+    };
+  }
   if (achadas.length > 0) {
     const [principal, ...resto] = achadas;
     return {

@@ -5,7 +5,7 @@ import { exigirPerfil } from '@/lib/auth/roles';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { iaConfigurada } from '@/lib/ia/client';
 import { createServiceClient } from '@/lib/supabase/service';
-import { analisarProcesso, MODELO_TRIAGEM } from '@/lib/triagem/analisar';
+import { lerProcesso } from '@/lib/triagem/ler';
 import { consultarTribunal } from '@/lib/triagem/tribunal';
 import { DECISAO_TEXTO } from '@/lib/triagem/schema';
 
@@ -45,17 +45,23 @@ export async function triarProcesso(
   if (gasto >= LIMITE_USD_DIA)
     return { ok: false, error: `O limite de US$ ${LIMITE_USD_DIA} por dia da IA foi atingido.` };
 
-  const leitura = await analisarProcesso(
+  const { count: jaLido } = await sb
+    .from('processo_triagens')
+    .select('id', { count: 'exact', head: true })
+    .eq('prospeccao_id', processo.id)
+    .is('erro', null);
+  const leitura = await lerProcesso(
     processo.numero_processo,
     hoje.split('-').reverse().join('/'),
     (cnj) => consultarTribunal(sb, cnj, auth.userId, inicioDoDia),
+    (jaLido ?? 0) > 0,
   );
   const { error: erroGravar } = await sb.from('processo_triagens').insert({
     prospeccao_id: processo.id,
     decisao: leitura.ok ? leitura.resultado.decisao : null,
     resultado: leitura.ok ? leitura.resultado : null,
     erro: leitura.ok ? null : leitura.erro,
-    modelo: MODELO_TRIAGEM,
+    modelo: leitura.modelo,
     custo_usd: leitura.custoUsd,
     criado_por: auth.userId,
   });

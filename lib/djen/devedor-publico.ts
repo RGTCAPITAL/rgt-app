@@ -62,6 +62,12 @@ const REGRAS: Regra[] = [
   { classe: 'municipal', motivo: 'câmara municipal', re: /C[ÂA]MARA MUNICIPAL/ },
   { classe: 'municipal', motivo: 'fazenda municipal', re: /FAZENDA (P[ÚU]BLICA )?MUNICIPAL/ },
 
+  {
+    classe: 'municipal',
+    motivo: 'instituto ou fundo municipal',
+    re: /\b(INSTITUTO|FUNDO|CAIXA|SERVI[ÇC]O|FUNDA[ÇC][ÃA]O|AUTARQUIA)\b.*\bMUNIC[ÍI]P/,
+  },
+
   // --- Federal -----------------------------------------------------------
   // "UNIÃO FEDERAL (AGU)" é como o TRT19 escreve. Exige limite de palavra pra
   // não casar com "UNIÃO DOS PALMARES", que é município de Alagoas e apareceu
@@ -84,8 +90,8 @@ const REGRAS: Regra[] = [
   // --- Estadual ----------------------------------------------------------
   // "ESTADO DE ALAGOAS" / "ESTADO DO RIO". Casa só com a preposição pra não
   // pegar "ESTADO DE CONSERVAÇÃO" num texto qualquer.
-  { classe: 'estadual', motivo: 'Estado', re: /\bESTADO D[OE]\s+[A-ZÀ-Ú]/ },
-  { classe: 'estadual', motivo: 'governo estadual', re: /GOVERNO D[OE] ESTADO/ },
+  { classe: 'estadual', motivo: 'Estado', re: /\bESTADO D[OEA]\s+[A-ZÀ-Ú]/ },
+  { classe: 'estadual', motivo: 'governo estadual', re: /GOVERNO D[OEA] ESTADO/ },
   { classe: 'estadual', motivo: 'fazenda estadual', re: /FAZENDA (P[ÚU]BLICA )?ESTADUAL/ },
   {
     classe: 'estadual',

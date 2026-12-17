@@ -723,6 +723,7 @@ export function ProspeccaoTable({
                           <SituacaoCelula
                             flags={flags}
                             djenStatus={r.judit_status}
+                            tipo={r.tipo_requisicao}
                             ano={r.vencimento_ano}
                           />
                         </TableCell>
@@ -905,13 +906,15 @@ const TOM_PONTO: Record<TomSituacao, string> = {
 function SituacaoCelula({
   flags,
   djenStatus,
+  tipo,
   ano,
 }: {
   flags: string[];
   djenStatus: string;
+  tipo: string | null;
   ano: number | null;
 }) {
-  const s = emQuePe({ red_flags: flags, judit_status: djenStatus });
+  const s = emQuePe({ red_flags: flags, judit_status: djenStatus, tipo_requisicao: tipo });
   const detalhes = flags.map((f) => infoRedFlag(f).descricaoHumana);
   // Duas linhas no máximo (linha densa): a frase principal e, embaixo, o
   // segundo alerta ou o ano da LOA. O resto fica no tooltip e no painel.

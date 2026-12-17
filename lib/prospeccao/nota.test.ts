@@ -19,6 +19,7 @@ describe('notaProcesso', () => {
     const n = notaProcesso(
       L({
         red_flags: ['X1', '9'],
+        tipo_requisicao: 'Precatório',
         esfera: 'Federal',
         cedente_nome_provavel: 'Fulano de Tal',
         advogado_nome: 'Beltrano',
@@ -64,17 +65,47 @@ describe('notaProcesso', () => {
   it('sinais ruins descontam, e a nota nunca fica negativa', () => {
     expect(notaProcesso(L({ red_flags: ['10', '5', '6', '7'] }), ANO).nota).toBe(0);
     const n = notaProcesso(
-      L({ red_flags: ['X1', '10'], esfera: 'Federal', cedente_nome_provavel: 'Fulano' }),
+      L({
+        red_flags: ['10'],
+        tipo_requisicao: 'Precatório',
+        esfera: 'Federal',
+        cedente_nome_provavel: 'Fulano',
+      }),
       ANO,
     );
     expect(n.nota).toBe(50); // 25 + 20 + 15 − 10
   });
 
-  it('RPV só desconta quando não há ofício de precatório', () => {
+  it('RPV vai pro fim da fila, mesmo federal, com nome e ofício', () => {
+    const n = notaProcesso(
+      L({
+        red_flags: ['X1', 'X4', '9'],
+        tipo_requisicao: 'RPV',
+        esfera: 'Federal',
+        cedente_nome_provavel: 'Fulano',
+        advogado_nome: 'Beltrano',
+      }),
+      ANO,
+    );
+    expect(n).toMatchObject({ nota: 0, bloqueado: false });
+  });
+
+  it('dívida de município também vai pro fim', () => {
+    const n = notaProcesso(
+      L({ tipo_requisicao: 'Precatório', esfera: 'Municipal', cedente_nome_provavel: 'Fulano' }),
+      ANO,
+    );
+    expect(n.nota).toBe(0);
+  });
+
+  it('citar RPV só desconta quando o tipo não é conhecido', () => {
     expect(notaProcesso(L({ red_flags: ['X4'] }), ANO).sinais).toEqual([
-      { texto: 'Provável RPV (valor pequeno)', pontos: -5 },
+      { texto: 'Provável RPV (valor pequeno)', pontos: -20 },
     ]);
-    expect(notaProcesso(L({ red_flags: ['X4', 'X1'] }), ANO).nota).toBe(25);
+    expect(notaProcesso(L({ red_flags: ['X4'], tipo_requisicao: 'Precatório' }), ANO).nota).toBe(
+      25,
+    );
+    expect(notaProcesso(L({ red_flags: ['X4', 'X1'] }), ANO).nota).toBe(10);
   });
 
   it('faixas de valor e de ano não se somam entre si', () => {
