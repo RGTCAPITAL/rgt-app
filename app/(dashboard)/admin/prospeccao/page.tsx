@@ -21,7 +21,11 @@ import { ProspeccaoTable } from './client-table';
 import { ReconsolidarDialog } from './reconsolidar-dialog';
 import { FaixaNoite, PastasAmanha } from './topo-banco';
 import { veBanco } from '@/lib/auth/perfis';
+import type { TriagemDaTela } from '@/lib/triagem/schema';
 import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
+
+/** A análise da IA roda numa server action desta página e leva até ~1 min. */
+export const maxDuration = 300;
 
 type SearchParams = {
   lote?: string;
@@ -140,6 +144,24 @@ export default async function ProspeccaoPage({
     redirect(`/admin/prospeccao?${p.toString()}`);
   }
   const totalRecorte = count ?? 0;
+
+  // A leitura mais nova da IA de cada processo da página. `null` = quem está
+  // olhando não vê a análise, ou a tabela ainda não existe no banco: a tela
+  // esconde a seção em vez de mostrar um botão que não funciona.
+  let triagens: Record<string, TriagemDaTela> | null = null;
+  if (role === 'admin' || role === 'gestao' || role === 'juridico') {
+    const { data: lidas, error: erroTriagens } = await supabase
+      .from('processo_triagens')
+      .select('prospeccao_id, decisao, resultado, created_at')
+      .in(
+        'prospeccao_id',
+        (rows ?? []).map((r) => r.id),
+      )
+      .not('decisao', 'is', null)
+      .order('created_at', { ascending: true })
+      .returns<TriagemDaTela[]>();
+    if (!erroTriagens) triagens = Object.fromEntries(lidas.map((t) => [t.prospeccao_id, t]));
+  }
 
   // Soma do recorte inteiro, não só da página. O PostgREST daqui não soma
   // (agregação desligada), então lê só o valor das linhas com valor, em
@@ -307,6 +329,7 @@ export default async function ProspeccaoPage({
 
       <ProspeccaoTable
         rows={rows ?? []}
+        triagens={triagens}
         ordem={ordem}
         anoAtual={Number(hoje.slice(0, 4))}
         equipe={equipe}

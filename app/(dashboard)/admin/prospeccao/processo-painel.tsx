@@ -24,10 +24,14 @@ import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { cn } from '@/lib/utils';
 import { NOTA_CLS } from './nota-cls';
 import { ObservacaoCelula } from './observacao-celula';
+import type { TriagemDaTela } from '@/lib/triagem/schema';
+import { TriagemSecao } from './triagem-secao';
 import type { LinhaBanco } from './client-table';
 
 type Props = {
   row: LinhaBanco;
+  /** Última leitura da IA por processo; null = não mostra a análise. */
+  triagens: Record<string, TriagemDaTela> | null;
   /** Posição (1-based) na lista da tela e o total, pro "2 de 200". */
   posicao: number;
   total: number;
@@ -74,6 +78,7 @@ function dataCurta(iso: string): string {
  */
 export function ProcessoPainel({
   row,
+  triagens,
   posicao,
   total,
   anoAtual,
@@ -252,6 +257,15 @@ export function ProcessoPainel({
                 </div>
               </div>
             </section>
+
+            {triagens && (
+              <TriagemSecao
+                key={row.id}
+                prospeccaoId={row.id}
+                triagem={triagens[row.id]}
+                podeAnalisar={podeDistribuir}
+              />
+            )}
 
             {/* Por que a nota */}
             <section className="border-t border-neutral-200 px-6 py-5">

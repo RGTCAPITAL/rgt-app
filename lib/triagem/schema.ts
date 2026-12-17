@@ -1,0 +1,78 @@
+import { z } from 'zod';
+
+/** O que a IA de triagem devolve sobre um processo. Puro: a tela também usa. */
+
+export const DECISOES = ['BOM', 'DESCARTAR', 'ACOMPANHAR', 'CONFERIR'] as const;
+export type Decisao = (typeof DECISOES)[number];
+
+/** `.describe()` vai junto pro modelo, na definição da ferramenta. */
+export const decisaoIASchema = z.strictObject({
+  decisao: z.enum(DECISOES),
+  confianca: z.enum(['alta', 'media', 'baixa']),
+  motivo_em_uma_frase: z.string(),
+  fase: z.string(),
+  tipo: z.enum(['precatorio', 'rpv', 'direito_creditorio', 'nao_e_credito', 'indefinido']),
+  credor: z.string(),
+  outros_credores: z.array(z.string()),
+  devedor: z.string(),
+  esfera: z.enum(['federal', 'estadual', 'municipal', 'privada', 'indefinida']),
+  duvidas: z.array(
+    z.strictObject({ pergunta: z.string(), como_resolveu: z.string(), resposta: z.string() }),
+  ),
+  provas: z.array(z.strictObject({ trecho: z.string(), data: z.string() })),
+  pendencias: z.array(z.string()),
+  quem_resolve: z.enum(['nada', 'esperar', 'judit', 'juridico', 'regra_da_rgt']),
+  gancho_para_ligacao: z
+    .string()
+    .describe(
+      'Só para BOM: em uma frase, o que o estagiário deve saber antes de ligar. Vazio nos outros.',
+    ),
+  valor_do_credor: z
+    .number()
+    .describe('Valor em reais do credor principal citado no texto. 0 se não aparece.'),
+});
+export type DecisaoIA = z.infer<typeof decisaoIASchema>;
+
+/** Depois dos freios do app: cada prova diz se o trecho existe mesmo no texto lido. */
+export type ResultadoTriagem = Omit<DecisaoIA, 'provas'> & {
+  provas: { trecho: string; data: string; confere: boolean }[];
+};
+
+/** A leitura como a tela recebe. */
+export type TriagemDaTela = {
+  prospeccao_id: string;
+  decisao: Decisao;
+  resultado: ResultadoTriagem;
+  created_at: string;
+};
+
+export const DECISAO_TEXTO: Record<Decisao, { rotulo: string; explica: string; cls: string }> = {
+  BOM: {
+    rotulo: 'Vale ligar',
+    explica: 'Crédito que a RGT compra, sem sinal de venda, pagamento ou bloqueio.',
+    cls: 'bg-green-100 text-green-800',
+  },
+  ACOMPANHAR: {
+    rotulo: 'Acompanhar',
+    explica: 'Ainda está cedo. Reler quando sair publicação nova.',
+    cls: 'bg-blue-100 text-blue-800',
+  },
+  CONFERIR: {
+    rotulo: 'Conferir',
+    explica: 'Ficou uma dúvida que precisa de mais informação.',
+    cls: 'bg-amber-100 text-amber-900',
+  },
+  DESCARTAR: {
+    rotulo: 'Não serve',
+    explica: 'Há um motivo escrito no processo que impede a compra.',
+    cls: 'bg-neutral-200 text-neutral-700',
+  },
+};
+
+export const QUEM_RESOLVE_TEXTO: Record<DecisaoIA['quem_resolve'], string | null> = {
+  nada: null,
+  esperar: 'Esperar a próxima publicação',
+  judit: 'Consulta na Judit',
+  juridico: 'Jurídico',
+  regra_da_rgt: 'Decisão da gestão',
+};

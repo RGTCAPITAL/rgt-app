@@ -55,6 +55,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { FiltrosBarra, Paginacao, ResumoRecorte, VisoesBanco } from './filtros-barra';
+import { DECISAO_TEXTO, type TriagemDaTela } from '@/lib/triagem/schema';
 import { filtrosAtivos, lerFiltros } from '@/lib/prospeccao/filtros-banco';
 
 type Row = {
@@ -89,6 +90,8 @@ export type LinhaBanco = Row;
 
 type Props = {
   rows: Row[];
+  /** Última leitura da IA por processo; null = não mostra a análise. */
+  triagens: Record<string, TriagemDaTela> | null;
   ordem: Ordem;
   anoAtual: number;
   /** Quem pode receber credores (só vem pra admin e gestão). */
@@ -176,6 +179,7 @@ function fmtBRL(v: number | null): string {
 
 export function ProspeccaoTable({
   rows,
+  triagens,
   ordem,
   anoAtual,
   equipe,
@@ -646,6 +650,15 @@ export function ProspeccaoTable({
                                 {textoSemCedente(r.judit_status)}
                               </span>
                             )}
+                            {triagens?.[r.id] && (
+                              <span
+                                title={triagens[r.id]!.resultado.motivo_em_uma_frase}
+                                className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${DECISAO_TEXTO[triagens[r.id]!.decisao].cls}`}
+                              >
+                                <Sparkles className="size-3" />
+                                {DECISAO_TEXTO[triagens[r.id]!.decisao].rotulo}
+                              </span>
+                            )}
                             {/* Situação só quando foge do normal ("Disponível"). */}
                             {s && r.status !== 'enriquecido' && (
                               <span
@@ -788,6 +801,7 @@ export function ProspeccaoTable({
       {painelRow && (
         <ProcessoPainel
           row={painelRow}
+          triagens={triagens}
           posicao={painelIdx + 1}
           total={linhas.length}
           anoAtual={anoAtual}
