@@ -54,7 +54,7 @@ export function TriagemSecao({
       {!triagem || !r ? (
         <p className="text-neutral-500">
           {lendo
-            ? 'Leva até um minuto. Você pode continuar olhando o processo.'
+            ? 'Leva de um a três minutos. Você pode continuar olhando o processo.'
             : 'A IA ainda não leu este processo.'}
         </p>
       ) : (

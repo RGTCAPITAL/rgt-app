@@ -3,13 +3,13 @@ import { z } from 'zod';
 import { getCliente } from '@/lib/ia/client';
 import { buscarPorCnj } from '@/lib/djen/client';
 import { normalizarCnj } from '@/lib/djen/mappers';
-import { aplicarFreios, montarPublicacoes } from './freios';
+import { aplicarFreios, bomComDuvidaQueMata, montarPublicacoes } from './freios';
 import { INSTRUCOES_TRIAGEM } from './instrucoes';
 import { decisaoIASchema, type ResultadoTriagem } from './schema';
 
 /**
  * A IA de triagem: lê as publicações, vai atrás do processo de origem quando
- * precisa e registra uma decisão com provas. Só servidor; cada leitura custa
+ * precisa, consulta o tribunal quando a dúvida pede e registra uma decisão. Só servidor; cada leitura custa
  * cerca de US$ 0,10, então quem chama confere perfil e limite antes.
  */
 
@@ -26,6 +26,18 @@ const FERRAMENTAS: Anthropic.Tool[] = [
     name: 'ler_publicacoes',
     description:
       'Grátis. Lê as publicações do Diário de Justiça de um processo pelo número (20 dígitos).',
+    strict: true,
+    input_schema: {
+      type: 'object',
+      properties: { numero: { type: 'string' } },
+      required: ['numero'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'consultar_tribunal',
+    description:
+      'PAGA, uma por processo. Busca o cadastro do processo no tribunal: partes, devedor, classe e andamentos. Só para dúvida que o Diário não resolveu e que muda a decisão.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -57,10 +69,16 @@ function custo(u: Anthropic.Usage): number {
 }
 
 /** Nunca lança: o que já foi gasto precisa voltar pra quem grava, mesmo no erro. */
-export async function analisarProcesso(numero: string, hoje: string): Promise<Leitura> {
+export async function analisarProcesso(
+  numero: string,
+  hoje: string,
+  consultarTribunal: (cnj: string) => Promise<string>,
+): Promise<Leitura> {
   const cnj = normalizarCnj(numero);
   const lidos: string[] = [];
   let custoUsd = 0;
+  let consultou = false;
+  let avisou = false;
 
   try {
     if (cnj.length !== 20) return { ok: false, erro: 'Número de processo inválido.', custoUsd };
@@ -109,12 +127,39 @@ export async function analisarProcesso(numero: string, hoje: string): Promise<Le
           const texto = montarPublicacoes(await buscarPorCnj(n));
           lidos.push(texto);
           responder(texto);
+        } else if (p.name === 'consultar_tribunal') {
+          const n = normalizarCnj(String((p.input as { numero?: unknown }).numero ?? ''));
+          if (lidos.length === 0) {
+            responder('Leia as publicações antes de gastar uma consulta.', true);
+          } else if (consultou) {
+            responder('Limite de uma consulta por processo.', true);
+          } else if (
+            n !== cnj &&
+            !(n.length === 20 && normalizarCnj(lidos.join(' ')).includes(n))
+          ) {
+            // Número que não é deste processo nem foi citado no texto: seria
+            // pagar por um processo que a IA inventou.
+            responder('Esse número não aparece no que você leu.', true);
+          } else {
+            consultou = true;
+            const texto = await consultarTribunal(n);
+            lidos.push(texto);
+            responder(texto);
+          }
         } else if (p.name === 'registrar_decisao') {
           if (lidos.length === 0) {
             responder('Leia as publicações antes de decidir.', true);
             continue;
           }
           const d = decisaoIASchema.safeParse(p.input);
+          if (d.success && bomComDuvidaQueMata(d.data) && !avisou) {
+            avisou = true;
+            responder(
+              'Você marcou BOM, mas uma pendência diz que pode não servir. Resolva essa dúvida com as ferramentas. Se não der, é CONFERIR.',
+              true,
+            );
+            continue;
+          }
           if (d.success)
             return { ok: true, resultado: aplicarFreios(d.data, lidos.join('\n')), custoUsd };
           responder('Decisão fora do formato. Registre de novo.', true);

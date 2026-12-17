@@ -6,6 +6,7 @@ import { hojeEmSaoPaulo } from '@/lib/datas';
 import { iaConfigurada } from '@/lib/ia/client';
 import { createServiceClient } from '@/lib/supabase/service';
 import { analisarProcesso, MODELO_TRIAGEM } from '@/lib/triagem/analisar';
+import { consultarTribunal } from '@/lib/triagem/tribunal';
 import { DECISAO_TEXTO } from '@/lib/triagem/schema';
 
 /** Teto de gasto da triagem por dia, somando todo mundo. */
@@ -32,10 +33,11 @@ export async function triarProcesso(
   if (!processo) return { ok: false, error: 'Processo não encontrado.' };
 
   const hoje = hojeEmSaoPaulo();
+  const inicioDoDia = `${hoje}T00:00:00-03:00`;
   const { data: gastos, error: erroGastos } = await sb
     .from('processo_triagens')
     .select('custo_usd')
-    .gte('created_at', `${hoje}T00:00:00-03:00`)
+    .gte('created_at', inicioDoDia)
     .returns<{ custo_usd: number }[]>();
   // Sem a tabela não há onde guardar: para aqui, antes de gastar.
   if (erroGastos) return { ok: false, error: 'A análise da IA ainda não foi ligada no banco.' };
@@ -46,6 +48,7 @@ export async function triarProcesso(
   const leitura = await analisarProcesso(
     processo.numero_processo,
     hoje.split('-').reverse().join('/'),
+    (cnj) => consultarTribunal(sb, cnj, auth.userId, inicioDoDia),
   );
   const { error: erroGravar } = await sb.from('processo_triagens').insert({
     prospeccao_id: processo.id,

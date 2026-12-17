@@ -94,6 +94,11 @@ export function trechoConfere(trecho: string, lido: string): boolean {
   return pedacos.length > 0 && pedacos.every((p) => texto.includes(p));
 }
 
+/** "Vale ligar" com uma dúvida que, pela própria IA, pode virar "não serve". */
+export function bomComDuvidaQueMata(d: DecisaoIA): boolean {
+  return d.decisao === 'BOM' && d.pendencias.some((p) => /n[ãa]o serve/i.test(p));
+}
+
 /**
  * Regras que valem mesmo se a IA errar. "Vale ligar" é a decisão que gasta o
  * tempo do estagiário e "Não serve" é a que joga dinheiro fora, então as duas
@@ -115,6 +120,8 @@ export function aplicarFreios(d: DecisaoIA, lido: string): ResultadoTriagem {
       motivos.push('Não ficou provado que quem deve é a União ou um Estado.');
     if (!d.credor.trim() || !d.devedor.trim())
       motivos.push('Falta identificar o credor ou quem deve.');
+    if (bomComDuvidaQueMata(d))
+      motivos.push('Ainda há uma dúvida que pode mudar a decisão para "não serve".');
   }
 
   if (motivos.length === 0) return { ...d, provas };

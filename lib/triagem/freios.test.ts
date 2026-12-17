@@ -56,6 +56,7 @@ describe('aplicarFreios', () => {
     ['dívida de município', { esfera: 'municipal' as const }],
     ['RPV', { tipo: 'rpv' as const }],
     ['sem devedor', { devedor: ' ' }],
+    ['dúvida que mata', { pendencias: ['Se for só do advogado, não serve.'] }],
   ])('BOM vira CONFERIR: %s', (_, extra) => {
     const r = aplicarFreios(bom(extra), LIDO);
     expect(r.decisao).toBe('CONFERIR');
