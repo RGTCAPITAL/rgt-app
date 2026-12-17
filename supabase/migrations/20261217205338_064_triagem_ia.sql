@@ -1,9 +1,6 @@
 -- =============================================================================
 -- 064 · Análise da IA em cada processo do Banco
 --
--- PROPOSTA: ainda NÃO aplicada. Depois do ok do Mateo, aplicar e mover para
--- supabase/migrations/ com o timestamp real da aplicação.
---
 -- Por quê: a IA lê as publicações de um processo e decide se vale a pena um
 -- estagiário ligar. A decisão precisa ficar guardada com o motivo e as provas,
 -- pra a equipe conferir, e com o custo, pra existir um limite de gasto por dia.

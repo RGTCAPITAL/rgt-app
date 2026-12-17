@@ -21,7 +21,7 @@ export const decisaoIASchema = z.strictObject({
   ),
   provas: z.array(z.strictObject({ trecho: z.string(), data: z.string() })),
   pendencias: z.array(z.string()),
-  quem_resolve: z.enum(['nada', 'esperar', 'judit', 'juridico', 'regra_da_rgt']),
+  quem_resolve: z.enum(['nada', 'esperar', 'dados_do_tribunal', 'juridico', 'regra_da_rgt']),
   gancho_para_ligacao: z
     .string()
     .describe(
@@ -72,7 +72,7 @@ export const DECISAO_TEXTO: Record<Decisao, { rotulo: string; explica: string; c
 export const QUEM_RESOLVE_TEXTO: Record<DecisaoIA['quem_resolve'], string | null> = {
   nada: null,
   esperar: 'Esperar a próxima publicação',
-  judit: 'Consulta na Judit',
+  dados_do_tribunal: 'Completar os dados do processo',
   juridico: 'Jurídico',
   regra_da_rgt: 'Decisão da gestão',
 };
