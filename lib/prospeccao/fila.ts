@@ -23,15 +23,37 @@ export type GrupoFila = 'oficio' | 'outros' | 'conferir';
  *   - distribuidos: já foram pro CRM
  *   - todos:        tudo, inclusive descartados
  *   - fila:         a fila do broker, com os três blocos (padrão do broker)
+ *
+ * E as listas que a IA monta (VISOES_IA, separadas em listas-ia.ts), que são o
+ * padrão de admin e gestão desde 18/12/2026:
+ *   - prontos:      "Vale ligar" e já com telefone do credor
+ *   - sem-telefone: "Vale ligar" que ainda não tem telefone
+ *   - ia-conferir, acompanhar, nao-serve: consulta
  */
+export const VISOES_IA = [
+  'prontos',
+  'sem-telefone',
+  'ia-conferir',
+  'acompanhar',
+  'nao-serve',
+] as const;
+export type VisaoIA = (typeof VISOES_IA)[number];
 export type VisaoProspeccao =
-  'distribuir' | 'noite' | 'conferir' | 'distribuidos' | 'todos' | 'fila';
+  VisaoIA | 'distribuir' | 'noite' | 'conferir' | 'distribuidos' | 'todos' | 'fila';
+
+export const ehVisaoIA = (v: VisaoProspeccao): v is VisaoIA =>
+  (VISOES_IA as readonly string[]).includes(v);
 
 export const VISOES: Record<VisaoProspeccao, { rotulo: string }> = {
+  prontos: { rotulo: 'Prontos para distribuir' },
+  'sem-telefone': { rotulo: 'Sem telefone' },
+  'ia-conferir': { rotulo: 'Conferir' },
+  acompanhar: { rotulo: 'Acompanhar' },
+  'nao-serve': { rotulo: 'Não serve' },
   distribuir: { rotulo: 'Para distribuir' },
   noite: { rotulo: 'Chegaram esta noite' },
   conferir: { rotulo: 'Conferir antes' },
-  distribuidos: { rotulo: 'Já distribuídos' },
+  distribuidos: { rotulo: 'Distribuídos' },
   todos: { rotulo: 'Todos' },
   fila: { rotulo: 'Fila do broker' },
 };
@@ -46,6 +68,11 @@ export const STATUS_NA_FILA = ['importado', 'enriquecido', 'em_prospeccao'] as c
 
 /** Que status cada visão mostra (null = todos). */
 export const STATUS_DA_VISAO: Record<VisaoProspeccao, readonly string[] | null> = {
+  prontos: STATUS_NA_FILA,
+  'sem-telefone': STATUS_NA_FILA,
+  'ia-conferir': STATUS_NA_FILA,
+  acompanhar: STATUS_NA_FILA,
+  'nao-serve': STATUS_NA_FILA,
   distribuir: STATUS_NA_FILA,
   noite: null,
   conferir: STATUS_NA_FILA,
@@ -71,12 +98,11 @@ export function statusCabeNaVisao(visao: VisaoProspeccao, status: string): boole
 }
 
 /**
- * As abas de cada perfil, na ordem da tela (no máximo 6). Distribuir é da
- * gestão; o broker trabalha na fila; o jurídico só lê e abre em "Todos".
+ * As abas de cada perfil, na ordem da tela (no máximo 7). A gestão vê as
+ * listas da IA; o broker trabalha na fila; o jurídico só lê e abre em "Todos".
  */
 export function visoesDoPerfil(role: string | undefined): VisaoProspeccao[] {
-  if (role === 'admin' || role === 'gestao')
-    return ['distribuir', 'noite', 'conferir', 'distribuidos', 'todos'];
+  if (role === 'admin' || role === 'gestao') return [...VISOES_IA, 'distribuidos', 'todos'];
   if (role === 'broker') return ['fila', 'noite', 'conferir', 'todos'];
   return ['todos', 'noite', 'conferir', 'distribuidos'];
 }
@@ -87,7 +113,8 @@ const VISOES_VALIDAS = Object.keys(VISOES) as VisaoProspeccao[];
  * Qual visão abrir. Parâmetro explícito na URL sempre vale (o link é
  * compartilhável e o admin pode querer ver a fila do broker); `broker` é o
  * nome antigo da fila e continua valendo. Sem parâmetro: broker cai na fila,
- * admin e gestão em "Para distribuir", o resto em "todos". O link do aviso
+ * admin e gestão em "Prontos para distribuir", o resto em "todos". As listas
+ * da IA só abrem pra quem lê a análise dela. O link do aviso
  * "Noite de DD/MM" (`?lote=`) abre em "todos", como antes, pra mostrar o lote
  * inteiro. Valor desconhecido na URL é tratado como ausente.
  */
@@ -97,10 +124,12 @@ export function resolverVisao(
   opcoes: { lote?: string } = {},
 ): VisaoProspeccao {
   if (param === 'broker') return 'fila';
-  if (VISOES_VALIDAS.includes(param as VisaoProspeccao)) return param as VisaoProspeccao;
+  const leIA = role === 'admin' || role === 'gestao' || role === 'juridico';
+  const pedida = param as VisaoProspeccao;
+  if (VISOES_VALIDAS.includes(pedida) && (leIA || !ehVisaoIA(pedida))) return pedida;
   if (role === 'broker') return 'fila';
   if (opcoes.lote) return 'todos';
-  if (role === 'admin' || role === 'gestao') return 'distribuir';
+  if (role === 'admin' || role === 'gestao') return 'prontos';
   return 'todos';
 }
 

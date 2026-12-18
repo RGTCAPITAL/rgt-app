@@ -45,3 +45,22 @@ export function acimaDaMeta(
     .map((l) => ({ dono: l.dono, total: (jaTem[l.dono] ?? 0) + l.recebe }))
     .filter((l) => l.total > meta);
 }
+
+/** A frase em cima dos prontos: dá pra encher quantas pastas hoje? */
+export function avisoDaMeta(prontos: number): { texto: string; falta: boolean } {
+  const pastas = Math.floor(prontos / META_DIARIA);
+  if (pastas === 0) {
+    const n = META_DIARIA - prontos;
+    return {
+      falta: true,
+      texto: `${n === 1 ? 'Falta 1' : `Faltam ${n}`} para encher a pasta de uma pessoa (${META_DIARIA} por dia).`,
+    };
+  }
+  const sobra = prontos % META_DIARIA;
+  return {
+    falta: false,
+    texto:
+      `Dá para ${pastas === 1 ? 'uma pessoa' : `${pastas} pessoas`} com ${META_DIARIA} cada` +
+      (sobra > 0 ? `, e ${sobra === 1 ? 'sobra 1' : `sobram ${sobra}`}.` : '.'),
+  };
+}

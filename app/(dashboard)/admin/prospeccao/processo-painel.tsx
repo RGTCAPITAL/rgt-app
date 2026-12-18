@@ -33,6 +33,8 @@ type Props = {
   row: LinhaBanco;
   /** Última leitura da IA por processo; null = não mostra a análise. */
   triagens: Record<string, TriagemDaTela> | null;
+  /** A nota de 0 a 100 não aparece pra gestão. */
+  mostraNota: boolean;
   /** Posição (1-based) na lista da tela e o total, pro "2 de 200". */
   posicao: number;
   total: number;
@@ -80,6 +82,7 @@ function dataCurta(iso: string): string {
 export function ProcessoPainel({
   row,
   triagens,
+  mostraNota,
   posicao,
   total,
   anoAtual,
@@ -271,51 +274,53 @@ export function ProcessoPainel({
             {triagens && <ContatoSecao key={`c-${row.id}`} prospeccaoId={row.id} />}
 
             {/* Por que a nota */}
-            <section className="border-t border-neutral-200 px-6 py-5">
-              <div className="flex items-start gap-3">
-                <span
-                  className={cn(
-                    'inline-flex h-10 min-w-11 items-center justify-center rounded-lg px-2 text-lg font-bold tabular-nums',
-                    NOTA_CLS[faixaNota(nota, n.bloqueado)],
-                  )}
-                >
-                  {n.bloqueado ? <AlertTriangle className="size-5" /> : nota}
-                </span>
-                <div>
-                  <div className="font-semibold text-neutral-900">
-                    {n.bloqueado ? 'Por que fica no fim da lista' : `Por que nota ${nota}`}
-                  </div>
-                  <div className="text-xs text-neutral-500">
-                    Conta só com o que já está no banco. Os pesos ficam em Regras.
+            {mostraNota && (
+              <section className="border-t border-neutral-200 px-6 py-5">
+                <div className="flex items-start gap-3">
+                  <span
+                    className={cn(
+                      'inline-flex h-10 min-w-11 items-center justify-center rounded-lg px-2 text-lg font-bold tabular-nums',
+                      NOTA_CLS[faixaNota(nota, n.bloqueado)],
+                    )}
+                  >
+                    {n.bloqueado ? <AlertTriangle className="size-5" /> : nota}
+                  </span>
+                  <div>
+                    <div className="font-semibold text-neutral-900">
+                      {n.bloqueado ? 'Por que fica no fim da lista' : `Por que nota ${nota}`}
+                    </div>
+                    <div className="text-xs text-neutral-500">
+                      Conta só com o que já está no banco. Os pesos ficam em Regras.
+                    </div>
                   </div>
                 </div>
-              </div>
-              {n.sinais.length === 0 ? (
-                <p className="mt-3 text-sm text-neutral-500">
-                  Nenhum sinal bom ainda: sem nome, ofício ou devedor.
-                </p>
-              ) : (
-                <ul className="mt-3 space-y-1.5 text-sm">
-                  {n.sinais.map((s) => (
-                    <li key={s.texto} className="flex items-center gap-2">
-                      {s.pontos > 0 ? (
-                        <Check className="size-4 shrink-0 text-green-600" />
-                      ) : s.pontos < 0 ? (
-                        <XCircle className="size-4 shrink-0 text-red-600" />
-                      ) : (
-                        <Minus className="size-4 shrink-0 text-neutral-400" />
-                      )}
-                      <span className={s.pontos === 0 ? 'text-neutral-500' : 'text-neutral-800'}>
-                        {s.texto}
-                      </span>
-                      <span className="ml-auto text-neutral-500 tabular-nums">
-                        {s.pontos > 0 ? `+${s.pontos}` : s.pontos < 0 ? `−${-s.pontos}` : '0'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+                {n.sinais.length === 0 ? (
+                  <p className="mt-3 text-sm text-neutral-500">
+                    Nenhum sinal bom ainda: sem nome, ofício ou devedor.
+                  </p>
+                ) : (
+                  <ul className="mt-3 space-y-1.5 text-sm">
+                    {n.sinais.map((s) => (
+                      <li key={s.texto} className="flex items-center gap-2">
+                        {s.pontos > 0 ? (
+                          <Check className="size-4 shrink-0 text-green-600" />
+                        ) : s.pontos < 0 ? (
+                          <XCircle className="size-4 shrink-0 text-red-600" />
+                        ) : (
+                          <Minus className="size-4 shrink-0 text-neutral-400" />
+                        )}
+                        <span className={s.pontos === 0 ? 'text-neutral-500' : 'text-neutral-800'}>
+                          {s.texto}
+                        </span>
+                        <span className="ml-auto text-neutral-500 tabular-nums">
+                          {s.pontos > 0 ? `+${s.pontos}` : s.pontos < 0 ? `−${-s.pontos}` : '0'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
 
             {/* Pessoas */}
             <section className="border-t border-neutral-200 px-6 py-5 text-sm">

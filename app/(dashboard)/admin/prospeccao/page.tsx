@@ -8,8 +8,20 @@ import { createClient } from '@/lib/supabase/server';
 // por outro caminho.
 import { hojeEmSaoPaulo, proximoDiaUtil, somarDias } from '@/lib/datas';
 import { resolverOrdem } from '@/lib/prospeccao/nota';
-import { lerTudo } from '@/lib/regras/executar';
-import { resolverVisao, visoesDoPerfil, type VisaoProspeccao } from '@/lib/prospeccao/fila';
+import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
+import {
+  ehVisaoIA,
+  resolverVisao,
+  visoesDoPerfil,
+  type VisaoProspeccao,
+} from '@/lib/prospeccao/fila';
+import {
+  cabeNoValor,
+  contarListas,
+  lerListasIA,
+  ordenarItens,
+  type ItemIA,
+} from '@/lib/prospeccao/listas-ia';
 import {
   aplicarOps,
   lerFiltros,
@@ -17,12 +29,17 @@ import {
   operacoesDoFiltro,
   resolverPaginacao,
 } from '@/lib/prospeccao/filtros-banco';
-import { ProspeccaoTable } from './client-table';
+import { ProspeccaoTable, type LinhaBanco } from './client-table';
 import { ReconsolidarDialog } from './reconsolidar-dialog';
 import { FaixaNoite, PastasAmanha } from './topo-banco';
 import { veBanco } from '@/lib/auth/perfis';
 import type { TriagemDaTela } from '@/lib/triagem/schema';
 import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
+
+// `nota` é a função nota_processo do banco (migration 060), que o Supabase
+// trata como uma coluna a mais: dá pra pedir e ordenar.
+const CAMPOS_LINHA =
+  'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao, tipo_requisicao, natureza_credito, esfera, nota:nota_processo';
 
 /** A análise da IA roda numa server action desta página e leva até ~1 min. */
 export const maxDuration = 300;
@@ -89,8 +106,8 @@ export default async function ProspeccaoPage({
     );
   }
 
-  // Visão (aba): broker abre na fila, admin e gestão em "Para distribuir", o
-  // resto em "todos". O parâmetro na URL sempre vale — ver resolverVisao.
+  // Visão (aba): broker abre na fila, admin e gestão em "Prontos para
+  // distribuir", o resto em "todos". O parâmetro na URL sempre vale — ver resolverVisao.
   const visao = resolverVisao(sp.visao, role, { lote: sp.lote });
   const filtros = lerFiltros((k) => {
     const v = (sp as Record<string, string | string[] | undefined>)[k];
@@ -114,36 +131,119 @@ export default async function ProspeccaoPage({
     ...operacoesDoFiltro(filtros, { inicioHojeMs }),
   ];
 
-  // Query paginada no servidor, com o total exato do recorte (antes cortava
-  // em 200 sem dizer). `nota` é a função nota_processo do banco (migration
-  // 060), que o Supabase trata como uma coluna a mais: dá pra pedir e ordenar.
   const ordem = resolverOrdem(sp.ordem);
-  let query = aplicarOps(
-    supabase
-      .from('prospeccao_precatorios')
-      .select(
-        'id, numero_processo, tribunal, ente_devedor_nome, valor_face, vencimento_ano, vara_origem, judit_status, cedente_nome_provavel, advogado_nome, advogado_oab, red_flags, status, fonte_lote, lead_id, responsavel_id, qtd_rps, created_at, observacao, tipo_requisicao, natureza_credito, esfera, nota:nota_processo',
-        { count: 'exact' },
-      ),
-    opsRecorte,
-  );
-  // "Melhores primeiro" (padrão): nota, e no empate o maior valor.
-  if (ordem === 'melhores') query = query.order('nota_processo', { ascending: false });
-  if (ordem !== 'recentes')
-    query = query.order('valor_face', { ascending: false, nullsFirst: false });
-  // Os do Diário chegam sem valor: entre eles, os que chegaram por último
-  // primeiro. O id desempata, senão a mesma linha cai em duas páginas.
-  query = query.order('created_at', { ascending: false }).order('id');
   const de = (pagina - 1) * porPagina;
-  const { data: rows, count, error: erroLista } = await query.range(de, de + porPagina - 1);
-  // Página depois da última (filtro mudou com ?pagina= na URL): volta pra 1.
-  if (erroLista?.code === 'PGRST103') {
+  const irPraPrimeiraPagina = () => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(sp))
       if (typeof v === 'string' && v && k !== 'pagina') p.set(k, v);
-    redirect(`/admin/prospeccao?${p.toString()}`);
+    return redirect(`/admin/prospeccao?${p.toString()}`);
+  };
+
+  // Listas da IA: quem entra, a ordem e o valor saem da última leitura de cada
+  // processo, não de uma coluna do Banco. Erro aqui aparece na tela: lista
+  // vazia por falha parece "não tem ninguém pronto".
+  const abas = visoesDoPerfil(role);
+  if (!abas.includes(visao)) abas.push(visao);
+  let itensIA: ItemIA[] = [];
+  let erroIA = false;
+  if (abas.some(ehVisaoIA)) {
+    try {
+      itensIA = await lerListasIA(supabase);
+    } catch (e) {
+      console.error('[banco] listas da IA:', e);
+      erroIA = true;
+    }
   }
-  const totalRecorte = count ?? 0;
+
+  let rows: LinhaBanco[] | null = null;
+  let totalRecorte = 0;
+  let resumoRecorte: { comValor: number; soma: number } | null = null;
+  const itensDaPagina: Record<string, ItemIA> = {};
+  if (ehVisaoIA(visao)) {
+    const daLista = itensIA.filter((i) => i.visao === visao && cabeNoValor(i, filtros));
+    const opsSemValor = [
+      ...operacoesDaVisao(visao, { loteNoite }),
+      ...operacoesDoFiltro({ ...filtros, faixa: [], vmin: null, vmax: null }, { inicioHojeMs }),
+    ];
+    const noRecorte = new Set(
+      (
+        await lerEmLotes<{ id: string }>(
+          'recorte da lista da IA',
+          daLista.map((i) => i.id),
+          (lote, a, b) =>
+            aplicarOps(supabase.from('prospeccao_precatorios').select('id'), opsSemValor)
+              .in('id', lote)
+              .order('id')
+              .range(a, b),
+        )
+      ).map((l) => l.id),
+    );
+    const itens = ordenarItens(
+      daLista.filter((i) => noRecorte.has(i.id)),
+      ordem,
+    );
+    totalRecorte = itens.length;
+    if (pagina > 1 && de >= totalRecorte) irPraPrimeiraPagina();
+    const comValor = itens.filter((i) => i.valor !== null);
+    resumoRecorte = {
+      comValor: comValor.length,
+      soma: comValor.reduce((acc, i) => acc + (i.valor ?? 0), 0),
+    };
+    const daPagina = itens.slice(de, de + porPagina);
+    for (const i of daPagina) itensDaPagina[i.id] = i;
+    const { data, error } = await supabase
+      .from('prospeccao_precatorios')
+      .select(CAMPOS_LINHA)
+      .in(
+        'id',
+        daPagina.map((i) => i.id),
+      )
+      .returns<LinhaBanco[]>();
+    if (error) {
+      console.error('[banco] linhas da lista da IA:', error.message);
+      erroIA = true;
+    }
+    const porId = new Map((data ?? []).map((r) => [r.id, r]));
+    rows = daPagina.flatMap((i) => porId.get(i.id) ?? []);
+  } else {
+    // Query paginada no servidor, com o total exato do recorte (antes cortava
+    // em 200 sem dizer).
+    let query = aplicarOps(
+      supabase.from('prospeccao_precatorios').select(CAMPOS_LINHA, { count: 'exact' }),
+      opsRecorte,
+    );
+    // "Melhores primeiro" (padrão): nota, e no empate o maior valor.
+    if (ordem === 'melhores') query = query.order('nota_processo', { ascending: false });
+    if (ordem !== 'recentes')
+      query = query.order('valor_face', { ascending: false, nullsFirst: false });
+    // Os do Diário chegam sem valor: entre eles, os que chegaram por último
+    // primeiro. O id desempata, senão a mesma linha cai em duas páginas.
+    query = query.order('created_at', { ascending: false }).order('id');
+    const lista = await query.range(de, de + porPagina - 1).returns<LinhaBanco[]>();
+    // Página depois da última (filtro mudou com ?pagina= na URL): volta pra 1.
+    if (lista.error?.code === 'PGRST103') irPraPrimeiraPagina();
+    rows = lista.data;
+    totalRecorte = lista.count ?? 0;
+
+    // Soma do recorte inteiro, não só da página. O PostgREST daqui não soma
+    // (agregação desligada), então lê só o valor das linhas com valor, em
+    // páginas de 1.000. Proposta de RPC em design/sql-proposto-filtros.sql.
+    try {
+      const comValor = await lerTudo<{ valor_face: number }>('soma do recorte', (a, b) =>
+        aplicarOps(supabase.from('prospeccao_precatorios').select('id, valor_face'), opsRecorte)
+          .not('valor_face', 'is', null)
+          .order('id')
+          .range(a, b),
+      );
+      resumoRecorte = {
+        comValor: comValor.length,
+        soma: comValor.reduce((acc, r) => acc + Number(r.valor_face), 0),
+      };
+    } catch {
+      resumoRecorte = null;
+    }
+  }
 
   // A leitura mais nova da IA de cada processo da página. `null` = quem está
   // olhando não vê a análise, ou a tabela ainda não existe no banco: a tela
@@ -163,31 +263,12 @@ export default async function ProspeccaoPage({
     if (!erroTriagens) triagens = Object.fromEntries(lidas.map((t) => [t.prospeccao_id, t]));
   }
 
-  // Soma do recorte inteiro, não só da página. O PostgREST daqui não soma
-  // (agregação desligada), então lê só o valor das linhas com valor, em
-  // páginas de 1.000. Proposta de RPC em design/sql-proposto-filtros.sql.
-  let resumoRecorte: { comValor: number; soma: number } | null = null;
-  try {
-    const comValor = await lerTudo<{ valor_face: number }>('soma do recorte', (a, b) =>
-      aplicarOps(supabase.from('prospeccao_precatorios').select('id, valor_face'), opsRecorte)
-        .not('valor_face', 'is', null)
-        .order('id')
-        .range(a, b),
-    );
-    resumoRecorte = {
-      comValor: comValor.length,
-      soma: comValor.reduce((acc, r) => acc + Number(r.valor_face), 0),
-    };
-  } catch {
-    resumoRecorte = null;
-  }
-
   // Contagem de cada aba, só com o recorte da visão (sem os chips): é o
   // tamanho da pergunta de trabalho, como na maquete.
-  const abas = visoesDoPerfil(role);
-  if (!abas.includes(visao)) abas.push(visao);
+  const contagemIA = erroIA ? null : contarListas(itensIA);
   const visoes: { key: VisaoProspeccao; qtd: number | null }[] = await Promise.all(
     abas.map(async (v) => {
+      if (ehVisaoIA(v)) return { key: v, qtd: contagemIA?.[v] ?? null };
       const { count: n } = await aplicarOps(
         supabase.from('prospeccao_precatorios').select('id', { count: 'exact', head: true }),
         operacoesDaVisao(v, { loteNoite }),
@@ -306,7 +387,7 @@ export default async function ProspeccaoPage({
           daqui (página Trazer processos); fica o que importa pra distribuir. */}
       <SectionHero
         title="Banco de processos"
-        subtitle="Escolha os melhores e distribua para a equipe. O robô traz processos novos do Diário toda noite."
+        subtitle="Confira os prontos e distribua para a equipe. Os processos chegam do Diário, a IA lê e separa os que valem a ligação."
         tom="banco"
         lado={
           podeDistribuir ? (
@@ -330,6 +411,9 @@ export default async function ProspeccaoPage({
       <ProspeccaoTable
         rows={rows ?? []}
         triagens={triagens}
+        itensIA={itensDaPagina}
+        erroIA={erroIA}
+        qtdProntos={contagemIA?.prontos ?? 0}
         ordem={ordem}
         anoAtual={Number(hoje.slice(0, 4))}
         equipe={equipe}

@@ -11,6 +11,7 @@ import {
   ordenarParaFila,
   proximoPasso,
   resolverVisao,
+  VISOES_IA,
   resumoGrupos,
   statusCabeNaVisao,
   visoesDoPerfil,
@@ -63,10 +64,10 @@ describe('resolverVisao', () => {
     expect(resolverVisao('broker', 'gestao')).toBe('fila');
   });
 
-  it('sem parâmetro: broker na fila, gestão em Para distribuir, o resto em todos', () => {
+  it('sem parâmetro: broker na fila, gestão nos Prontos, o resto em todos', () => {
     expect(resolverVisao(undefined, 'broker')).toBe('fila');
-    expect(resolverVisao(undefined, 'admin')).toBe('distribuir');
-    expect(resolverVisao(undefined, 'gestao')).toBe('distribuir');
+    expect(resolverVisao(undefined, 'admin')).toBe('prontos');
+    expect(resolverVisao(undefined, 'gestao')).toBe('prontos');
     expect(resolverVisao(undefined, 'juridico')).toBe('todos');
     expect(resolverVisao(undefined, undefined)).toBe('todos');
   });
@@ -78,19 +79,28 @@ describe('resolverVisao', () => {
     expect(resolverVisao('distribuir', 'gestao', { lote: 'x' })).toBe('distribuir');
   });
 
+  it('listas da IA só abrem pra quem lê a análise dela', () => {
+    for (const v of VISOES_IA) {
+      expect(resolverVisao(v, 'gestao')).toBe(v);
+      expect(resolverVisao(v, 'juridico')).toBe(v);
+      expect(resolverVisao(v, 'broker')).toBe('fila');
+      expect(resolverVisao(v, undefined)).toBe('todos');
+    }
+  });
+
   it('valor desconhecido na URL é tratado como ausente', () => {
     expect(resolverVisao('qualquer', 'broker')).toBe('fila');
     expect(resolverVisao('', 'broker')).toBe('fila');
-    expect(resolverVisao('FILA', 'admin')).toBe('distribuir');
+    expect(resolverVisao('FILA', 'admin')).toBe('prontos');
     expect(resolverVisao('FILA', 'juridico')).toBe('todos');
   });
 });
 
 describe('visões', () => {
-  it('cada perfil tem no máximo 6 abas, e a primeira é a padrão dele', () => {
+  it('cada perfil tem no máximo 7 abas, e a primeira é a padrão dele', () => {
     for (const role of ['admin', 'gestao', 'broker', 'juridico']) {
       const abas = visoesDoPerfil(role);
-      expect(abas.length).toBeLessThanOrEqual(6);
+      expect(abas.length).toBeLessThanOrEqual(7);
       expect(abas[0]).toBe(resolverVisao(undefined, role));
     }
   });
@@ -109,7 +119,7 @@ describe('visões', () => {
     expect(statusCabeNaVisao('distribuir', 'enriquecido')).toBe(true);
     expect(statusCabeNaVisao('todos', 'descartado')).toBe(true);
     expect(statusCabeNaVisao('distribuidos', 'enriquecido')).toBe(false);
-    expect(Object.keys(VISOES)).toHaveLength(6);
+    expect(Object.keys(VISOES)).toHaveLength(11);
   });
 });
 

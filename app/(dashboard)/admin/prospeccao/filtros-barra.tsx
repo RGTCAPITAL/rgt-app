@@ -25,6 +25,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDot,
+  CircleX,
+  Clock,
   FileText,
   Folder,
   Gauge,
@@ -38,6 +40,7 @@ import {
   Moon,
   Package,
   Phone,
+  PhoneOff,
   Receipt,
   Search,
   Send,
@@ -106,6 +109,11 @@ const STATUS_ROTULO: Record<string, string> = {
 };
 
 const ICONE_VISAO: Record<VisaoProspeccao, LucideIcon> = {
+  prontos: Phone,
+  'sem-telefone': PhoneOff,
+  'ia-conferir': TriangleAlert,
+  acompanhar: Clock,
+  'nao-serve': CircleX,
   distribuir: Sparkles,
   noite: Moon,
   conferir: TriangleAlert,
@@ -169,7 +177,7 @@ export function VisoesBanco({
     return `${CAMINHO}?${p.toString()}`;
   };
   return (
-    <nav className="flex items-end gap-0.5 overflow-x-auto border-b border-neutral-200 whitespace-nowrap">
+    <nav className="flex [scrollbar-width:none] items-end overflow-x-auto border-b border-neutral-200 whitespace-nowrap">
       {visoes.map(({ key, qtd }) => {
         const Icone = ICONE_VISAO[key];
         const ativa = key === visao;
@@ -179,7 +187,7 @@ export function VisoesBanco({
             href={href(key)}
             scroll={false}
             className={cn(
-              'relative flex h-10 items-center gap-2 px-2.5 text-[13px]',
+              'relative flex h-10 shrink-0 items-center gap-1.5 px-2.5 text-[13px]',
               ativa ? 'font-semibold text-neutral-900' : 'text-neutral-500 hover:text-neutral-900',
             )}
           >
@@ -216,6 +224,7 @@ export function FiltrosBarra({
   devedores,
   donos,
   anoAtual,
+  semNota,
 }: {
   visao: VisaoProspeccao;
   ordem: Ordem;
@@ -224,6 +233,8 @@ export function FiltrosBarra({
   /** Quem recebe credores (só vem pra admin e gestão). */
   donos: { id: string; nome: string }[];
   anoAtual: number;
+  /** A gestão não vê a nota de 0 a 100, nem como filtro. */
+  semNota: boolean;
 }) {
   const sp = useSearchParams();
   const mudar = useMudarUrl();
@@ -235,8 +246,9 @@ export function FiltrosBarra({
   const barra = useRef<HTMLDivElement>(null);
 
   const grupos = useMemo(
-    () => montarGrupos({ visao, tribunais, devedores, donos, anoAtual, lote: filtros.lote }),
-    [visao, tribunais, devedores, donos, anoAtual, filtros.lote],
+    () =>
+      montarGrupos({ visao, tribunais, devedores, donos, anoAtual, lote: filtros.lote, semNota }),
+    [visao, tribunais, devedores, donos, anoAtual, filtros.lote, semNota],
   );
   const campos = useMemo(() => grupos.flatMap((g) => g.campos), [grupos]);
   const campo = (chave: string) => campos.find((c) => c.chave === chave);
@@ -825,6 +837,7 @@ function montarGrupos({
   donos,
   anoAtual,
   lote,
+  semNota,
 }: {
   visao: VisaoProspeccao;
   tribunais: Contagem[];
@@ -832,6 +845,7 @@ function montarGrupos({
   donos: { id: string; nome: string }[];
   anoAtual: number;
   lote: string;
+  semNota: boolean;
 }): Grupo[] {
   const conta = (lista: Contagem[]): Opcao[] =>
     lista.map((t) => ({ valor: t.nome, rotulo: t.nome, qtd: t.qtd }));
@@ -889,13 +903,20 @@ function montarGrupos({
       ],
       dica: 'Grave: cessão, fundo, penhora ou pagamento citados no Diário.',
     },
-    {
-      chave: 'nota',
-      rotulo: 'Nota mínima',
-      icone: Gauge,
-      tipo: 'unico',
-      opcoes: [80, 70, 60, 50, 30].map((n) => ({ valor: String(n), rotulo: `${n} ou mais` })),
-    },
+    ...(semNota
+      ? []
+      : [
+          {
+            chave: 'nota',
+            rotulo: 'Nota mínima',
+            icone: Gauge,
+            tipo: 'unico',
+            opcoes: [80, 70, 60, 50, 30].map((n) => ({
+              valor: String(n),
+              rotulo: `${n} ou mais`,
+            })),
+          } satisfies Campo,
+        ]),
   ];
 
   const credor: Campo[] = [

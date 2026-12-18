@@ -1,14 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import type { ContatoConsolidado } from './tipos';
+import { telefoneParaLigar, type BuscaGravada } from './telefone-para-ligar';
 
-type Busca = {
-  prospeccao_id: string;
-  busca_por: string;
-  encontrado: boolean;
-  resultado: (ContatoConsolidado & { cpf?: string | null }) | null;
-  created_at: string;
-};
+type Busca = BuscaGravada & { prospeccao_id: string; created_at: string };
 
 /**
  * O processo virou credor no CRM (Distribuir ou Mandar pro CRM): o contato já
@@ -34,9 +28,7 @@ export async function levarContatoAoCrm(
 
   let levados = 0;
   for (const [prospeccaoId, b] of ultima) {
-    if (!b.encontrado || b.busca_por !== 'cpf' || !b.resultado) continue;
-    if (b.resultado.obito === 'sim') continue;
-    const melhor = b.resultado.telefones.find((t) => t.doCredor);
+    const { telefone: melhor } = telefoneParaLigar(b);
     if (!melhor) continue;
     const { data: proc } = await sb
       .from('prospeccao_precatorios')
@@ -52,7 +44,7 @@ export async function levarContatoAoCrm(
     for (const lead of leads ?? []) {
       const mudar: Record<string, string> = {};
       if (!lead.telefone) mudar.telefone = melhor.numero;
-      if (!lead.cpf_cnpj && b.resultado.cpf) mudar.cpf_cnpj = b.resultado.cpf;
+      if (!lead.cpf_cnpj && b.resultado?.cpf) mudar.cpf_cnpj = b.resultado.cpf;
       if (Object.keys(mudar).length === 0) continue;
       const { error } = await sb.from('leads').update(mudar).eq('id', lead.id);
       if (error) console.error('[contato] não levou ao CRM:', error.message);

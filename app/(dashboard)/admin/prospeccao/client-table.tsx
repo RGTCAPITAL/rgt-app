@@ -30,15 +30,19 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { infoRedFlag, ordenarFlagsParaExibir, temAlertaGrave } from '@/lib/djen/red-flags';
 import { emQuePe, type TomSituacao } from '@/lib/prospeccao/em-que-pe';
 import {
+  ehVisaoIA,
   GRUPO_TEXTO,
   grupoFila,
   ordenarParaFila,
   resumoGrupos,
   type GrupoFila,
+  type VisaoIA,
   type VisaoProspeccao,
 } from '@/lib/prospeccao/fila';
 import { faixaNota, notaProcesso, type Ordem } from '@/lib/prospeccao/nota';
-import { META_DIARIA } from '@/lib/prospeccao/distribuir';
+import { avisoDaMeta, META_DIARIA } from '@/lib/prospeccao/distribuir';
+import type { ItemIA } from '@/lib/prospeccao/listas-ia';
+import { formatarTelefone } from '@/lib/contato/normalizar';
 import { cn } from '@/lib/utils';
 import { enriquecerLoteDjen } from './djen-batch-action';
 import { DistribuirDialog, type DiasDistribuir, type PessoaEquipe } from './distribuir-dialog';
@@ -46,7 +50,7 @@ import { VirarLeadDialog } from './virar-lead-dialog';
 import { DescartarDialog } from './descartar-dialog';
 import { ProcessoPainel } from './processo-painel';
 import { NOTA_CLS } from './nota-cls';
-import { ArrowRight, MessageSquare, MoreHorizontal } from 'lucide-react';
+import { ArrowRight, MessageSquare, MoreHorizontal, Phone } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,7 +59,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { FiltrosBarra, Paginacao, ResumoRecorte, VisoesBanco } from './filtros-barra';
-import { DECISAO_TEXTO, type TriagemDaTela } from '@/lib/triagem/schema';
+import { DECISAO_TEXTO, type ResultadoTriagem, type TriagemDaTela } from '@/lib/triagem/schema';
 import { filtrosAtivos, lerFiltros } from '@/lib/prospeccao/filtros-banco';
 
 type Row = {
@@ -92,6 +96,11 @@ type Props = {
   rows: Row[];
   /** Última leitura da IA por processo; null = não mostra a análise. */
   triagens: Record<string, TriagemDaTela> | null;
+  /** Telefone, valor e motivo das linhas, nas listas da IA (vazio nas outras). */
+  itensIA: Record<string, ItemIA>;
+  /** Não deu pra ler as listas da IA: diz isso em vez de "nenhum pronto". */
+  erroIA: boolean;
+  qtdProntos: number;
   ordem: Ordem;
   anoAtual: number;
   /** Quem pode receber credores (só vem pra admin e gestão). */
@@ -180,6 +189,9 @@ function fmtBRL(v: number | null): string {
 export function ProspeccaoTable({
   rows,
   triagens,
+  itensIA,
+  erroIA,
+  qtdProntos,
   ordem,
   anoAtual,
   equipe,
@@ -223,9 +235,15 @@ export function ProspeccaoTable({
   const canEnriquecer = role === 'admin' || role === 'gestao';
   // Distribuir pra equipe é da gestão (pedido do Renato em 03/12/2026).
   const podeDistribuir = role === 'admin' || role === 'gestao';
-  const canSelecionar = canEnriquecer || podeDistribuir;
-
   const naFila = filtros.visao === 'fila';
+  const naIA = ehVisaoIA(filtros.visao);
+  const comTelefone = filtros.visao === 'prontos' || filtros.visao === 'sem-telefone';
+  // Marcar vários pra distribuir só onde isso faz sentido. As listas de
+  // consulta e "Todos" misturam o que a IA ainda não leu ou não aprovou: ali se
+  // distribui um por um, com o processo aberto (decisão de 17/12/2026).
+  const canSelecionar = podeDistribuir && podeMarcar(filtros.visao);
+  // A nota é feita antes da leitura, só com regras; a gestão vê a decisão da IA.
+  const mostraNota = !podeDistribuir;
   // Filtro em uso ou visão que já recorta: a lista vazia é "com esse filtro".
   const temFiltro =
     filtrosAtivos(lerFiltros((k) => sp.get(k))).length > 0 ||
@@ -236,9 +254,13 @@ export function ProspeccaoTable({
   const linhas = useMemo(() => (naFila ? ordenarParaFila(rows) : rows), [naFila, rows]);
   const resumo = useMemo(() => resumoGrupos(rows), [rows]);
 
-  // Colunas fixas: nota, credor e processo, devedor, valor, em que pé está,
-  // chegou. A linha-título do bloco precisa cobrir a tabela inteira.
-  const totalColunas = 6 + (canSelecionar ? 1 : 0);
+  // Colunas fixas: credor e processo, devedor, valor, em que pé está, chegou.
+  // A linha-título do bloco precisa cobrir a tabela inteira.
+  const totalColunas = 5 + (mostraNota ? 1 : 0) + (canSelecionar ? 1 : 0);
+  const valorDe = useCallback(
+    (r: Row) => itensIA[r.id]?.valor ?? (r.valor_face === null ? null : Number(r.valor_face)),
+    [itensIA],
+  );
 
   const pendentesSelecionados = useMemo(
     () =>
@@ -305,12 +327,13 @@ export function ProspeccaoTable({
     let soma = 0;
     let comValor = 0;
     for (const r of rows) {
-      if (!selecionados.has(r.id) || r.valor_face === null) continue;
-      soma += Number(r.valor_face);
+      const valor = valorDe(r);
+      if (!selecionados.has(r.id) || valor === null) continue;
+      soma += valor;
       comValor++;
     }
     return { soma, comValor };
-  }, [rows, selecionados]);
+  }, [rows, selecionados, valorDe]);
 
   // Painel lateral: o processo aberto fica na URL (?p=<id>) pra o link poder
   // ser copiado. Troca via history (sem ir ao servidor): o Next sincroniza o
@@ -407,9 +430,11 @@ export function ProspeccaoTable({
           devedores={devedores}
           donos={equipe.map((p) => ({ id: p.id, nome: p.nome }))}
           anoAtual={anoAtual}
+          semNota={!mostraNota}
         />
+        {filtros.visao === 'prontos' && !erroIA && <AvisoProntos prontos={qtdProntos} />}
         <ResumoRecorte total={total} resumo={resumoRecorte} ordem={ordem}>
-          {podeDistribuir && escolhiveis.length > 0 && (
+          {canSelecionar && escolhiveis.length > 0 && (
             <>
               <div className="mx-1 h-5 w-px bg-neutral-200" />
               <label htmlFor="qtd-marcar">Marcar os</label>
@@ -532,7 +557,12 @@ export function ProspeccaoTable({
 
       {rows.length === 0 ? (
         <Card className="p-10 text-center text-sm text-neutral-500">
-          {temFiltro ? (
+          {naIA && erroIA ? (
+            'Não consegui ler as listas da IA agora. Atualize a página em um minuto.'
+          ) : ehVisaoIA(filtros.visao) &&
+            filtrosAtivos(lerFiltros((k) => sp.get(k))).length === 0 ? (
+            VAZIO_IA[filtros.visao]
+          ) : temFiltro ? (
             'Nenhum processo com esse filtro.'
           ) : naFila ? (
             // Broker abre na fila sem ter escolhido filtro nenhum: "com esse
@@ -566,12 +596,13 @@ export function ProspeccaoTable({
                       />
                     </TableHead>
                   )}
-                  <TableHead className="w-14">Nota</TableHead>
+                  {mostraNota && <TableHead className="w-14">Nota</TableHead>}
                   <TableHead>Credor e processo</TableHead>
-                  <TableHead>Devedor</TableHead>
+                  {comTelefone && <TableHead>Telefone</TableHead>}
+                  <TableHead>{naIA ? 'Quem deve' : 'Devedor'}</TableHead>
                   <TableHead className="text-right">Valor</TableHead>
-                  <TableHead>Em que pé está</TableHead>
-                  <TableHead className="w-20 pr-4">Chegou</TableHead>
+                  <TableHead>{naIA ? 'Por quê' : 'Em que pé está'}</TableHead>
+                  <TableHead className="w-20 pr-4">{naIA ? 'Lido em' : 'Chegou'}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -580,12 +611,20 @@ export function ProspeccaoTable({
                   const isTerminal = r.status === 'lead_criado' || r.status === 'descartado';
                   const flags = ordenarFlagsParaExibir(r.red_flags);
                   const cedente = r.cedente_nome_provavel?.trim();
-                  const devedor = devedorCurto(r.ente_devedor_nome);
-                  const subDevedor = [r.esfera, r.natureza_credito].filter(Boolean).join(' · ');
+                  // Nas listas da IA vale o devedor que ela achou no processo: o do
+                  // cadastro sai só do texto do Diário e às vezes é outro.
+                  const lidaAqui = itensIA[r.id] ? triagens?.[r.id]?.resultado : undefined;
+                  const nomeDevedor = lidaAqui?.devedor || r.ente_devedor_nome;
+                  const devedor = devedorCurto(nomeDevedor);
+                  const esfera = lidaAqui ? ESFERA_IA[lidaAqui.esfera] : r.esfera;
+                  const subDevedor = [esfera, r.natureza_credito].filter(Boolean).join(' · ');
                   const grupo = naFila ? grupoFila(r) : null;
                   const abreGrupo =
                     grupo !== null && (i === 0 || grupoFila(linhas[i - 1]) !== grupo);
                   const aberto = r.id === painelId;
+                  const item = itensIA[r.id];
+                  const lida = triagens?.[r.id];
+                  const valor = valorDe(r);
                   return (
                     <Fragment key={r.id}>
                       {grupo !== null && abreGrupo && (
@@ -632,9 +671,11 @@ export function ProspeccaoTable({
                             />
                           </TableCell>
                         )}
-                        <TableCell>
-                          <NotaCelula row={r} anoAtual={anoAtual} />
-                        </TableCell>
+                        {mostraNota && (
+                          <TableCell>
+                            <NotaCelula row={r} anoAtual={anoAtual} />
+                          </TableCell>
+                        )}
                         <TableCell className="max-w-[340px] min-w-[240px]">
                           <div className="flex min-w-0 items-center gap-2">
                             {cedente ? (
@@ -650,13 +691,14 @@ export function ProspeccaoTable({
                                 {textoSemCedente(r.judit_status)}
                               </span>
                             )}
-                            {triagens?.[r.id] && (
+                            {/* Nas listas da IA a aba já diz a decisão. */}
+                            {lida && !item && (
                               <span
-                                title={triagens[r.id]!.resultado.motivo_em_uma_frase}
-                                className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${DECISAO_TEXTO[triagens[r.id]!.decisao].cls}`}
+                                title={lida.resultado.motivo_em_uma_frase}
+                                className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${DECISAO_TEXTO[lida.decisao].cls}`}
                               >
                                 <Sparkles className="size-3" />
-                                {DECISAO_TEXTO[triagens[r.id]!.decisao].rotulo}
+                                {DECISAO_TEXTO[lida.decisao].rotulo}
                               </span>
                             )}
                             {/* Situação só quando foge do normal ("Disponível"). */}
@@ -686,10 +728,15 @@ export function ProspeccaoTable({
                             )}
                           </div>
                         </TableCell>
+                        {comTelefone && (
+                          <TableCell className="min-w-36 whitespace-normal">
+                            <TelefoneCelula item={item} />
+                          </TableCell>
+                        )}
                         <TableCell className="max-w-48 min-w-32">
                           <div
                             className="truncate text-neutral-900"
-                            title={r.ente_devedor_nome ?? undefined}
+                            title={nomeDevedor ?? undefined}
                           >
                             {devedor || <span className="text-neutral-400">—</span>}
                           </div>
@@ -700,10 +747,15 @@ export function ProspeccaoTable({
                           )}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {r.valor_face !== null ? (
-                            <div className="font-semibold text-neutral-900">
-                              {fmtBRL(r.valor_face)}
-                            </div>
+                          {valor !== null ? (
+                            <>
+                              <div className="font-semibold text-neutral-900">{fmtBRL(valor)}</div>
+                              {item?.valorDoTexto && (
+                                <div className="text-[11px] text-neutral-500">
+                                  citado no processo
+                                </div>
+                              )}
+                            </>
                           ) : (
                             <>
                               <div className="text-neutral-300">—</div>
@@ -719,16 +771,30 @@ export function ProspeccaoTable({
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="max-w-72 min-w-52">
-                          <SituacaoCelula
-                            flags={flags}
-                            djenStatus={r.judit_status}
-                            tipo={r.tipo_requisicao}
-                            ano={r.vencimento_ano}
-                          />
+                        <TableCell
+                          className={cn(
+                            'min-w-52',
+                            item ? 'max-w-md min-w-72 py-2.5 whitespace-normal' : 'max-w-72',
+                          )}
+                        >
+                          {item ? (
+                            <p
+                              className="line-clamp-3 text-[13px] text-neutral-700"
+                              title={item.trava ?? lida?.resultado.motivo_em_uma_frase}
+                            >
+                              {item.trava ?? lida?.resultado.motivo_em_uma_frase}
+                            </p>
+                          ) : (
+                            <SituacaoCelula
+                              flags={flags}
+                              djenStatus={r.judit_status}
+                              tipo={r.tipo_requisicao}
+                              ano={r.vencimento_ano}
+                            />
+                          )}
                         </TableCell>
                         <TableCell className="pr-4">
-                          <ChegouCelula iso={r.created_at} />
+                          <ChegouCelula iso={item?.lidoEm ?? r.created_at} />
                         </TableCell>
                       </TableRow>
                     </Fragment>
@@ -748,6 +814,7 @@ export function ProspeccaoTable({
       )}
 
       {canEnriquecer &&
+        canSelecionar &&
         rows.length > 0 &&
         rows.some((r) => r.judit_status === 'pendente') &&
         juditOn && (
@@ -803,6 +870,7 @@ export function ProspeccaoTable({
         <ProcessoPainel
           row={painelRow}
           triagens={triagens}
+          mostraNota={mostraNota}
           posicao={painelIdx + 1}
           total={linhas.length}
           anoAtual={anoAtual}
@@ -832,6 +900,68 @@ export function ProspeccaoTable({
         />
       )}
     </>
+  );
+}
+
+/** As listas de consulta da IA não servem pra marcar vários e distribuir. */
+const podeMarcar = (v: VisaoProspeccao) =>
+  v === 'prontos' || !(ehVisaoIA(v) || v === 'todos' || v === 'distribuidos');
+
+const ESFERA_IA: Record<ResultadoTriagem['esfera'], string | null> = {
+  federal: 'Federal',
+  estadual: 'Estadual',
+  municipal: 'Municipal',
+  privada: 'Privada',
+  indefinida: null,
+};
+
+const VAZIO_IA: Record<VisaoIA, string> = {
+  prontos:
+    'Nenhum processo pronto agora. Ele aparece aqui quando a IA diz "Vale ligar" e o telefone do credor já foi encontrado.',
+  'sem-telefone': 'Nenhum processo bom esperando telefone.',
+  'ia-conferir': 'Nenhuma dúvida esperando conferência.',
+  acompanhar: 'Nenhum processo em acompanhamento.',
+  'nao-serve': 'Nenhum processo recusado pela IA.',
+};
+
+/** Quantas pastas os prontos enchem, ou quanto falta pra primeira. */
+function AvisoProntos({ prontos }: { prontos: number }) {
+  const { texto, falta } = avisoDaMeta(prontos);
+  return (
+    <p
+      className={cn(
+        'flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px]',
+        falta
+          ? 'border-amber-200 bg-amber-50 text-amber-900'
+          : 'border-green-200 bg-green-50 text-green-900',
+      )}
+    >
+      {falta ? (
+        <AlertTriangle className="size-4 shrink-0" />
+      ) : (
+        <CheckCircle className="size-4 shrink-0" />
+      )}
+      <span>
+        <b className="font-semibold">
+          {prontos} {prontos === 1 ? 'pronto' : 'prontos'}.
+        </b>{' '}
+        {texto}
+      </span>
+    </p>
+  );
+}
+
+function TelefoneCelula({ item }: { item: ItemIA | undefined }) {
+  if (!item?.telefone)
+    return <span className="text-[13px] text-neutral-500">{item?.faltaTelefone ?? '—'}</span>;
+  return (
+    <div>
+      <div className="flex items-center gap-1.5 font-medium whitespace-nowrap text-neutral-900 tabular-nums">
+        <Phone className="size-3.5 text-neutral-400" />
+        {formatarTelefone(item.telefone)}
+      </div>
+      {item.whatsapp && <div className="mt-0.5 pl-5 text-xs text-green-700">WhatsApp</div>}
+    </div>
   );
 }
 

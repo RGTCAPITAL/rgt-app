@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acimaDaMeta, dividirIgual, META_DIARIA, previa } from './distribuir';
+import { acimaDaMeta, avisoDaMeta, dividirIgual, META_DIARIA, previa } from './distribuir';
 
 describe('dividirIgual', () => {
   it('rodízio: cada pessoa recebe um por vez, na ordem dos processos', () => {
@@ -42,5 +42,15 @@ describe('acimaDaMeta', () => {
         { a: 7, b: 6 },
       ),
     ).toEqual([{ dono: 'a', total: 17 }]);
+  });
+});
+
+describe('avisoDaMeta', () => {
+  it('diz quanto falta pra primeira pasta, ou quantas enchem', () => {
+    expect(avisoDaMeta(0)).toMatchObject({ falta: true });
+    expect(avisoDaMeta(3).texto).toBe('Faltam 13 para encher a pasta de uma pessoa (16 por dia).');
+    expect(avisoDaMeta(15).texto).toMatch(/^Falta 1 para/);
+    expect(avisoDaMeta(16)).toEqual({ falta: false, texto: 'Dá para uma pessoa com 16 cada.' });
+    expect(avisoDaMeta(40).texto).toBe('Dá para 2 pessoas com 16 cada, e sobram 8.');
   });
 });
