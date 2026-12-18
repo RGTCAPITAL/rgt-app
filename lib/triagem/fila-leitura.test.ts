@@ -167,6 +167,12 @@ describe('serve: regras do Renato (17/12/2026) na fila', () => {
     expect(serve(l({ esfera: 'Estadual' }), 'novo')).toBe(true);
   });
 
+  it('sem devedor num TJ de fora de Alagoas: não lê; no TJAL, TRT e TRF a IA descobre', () => {
+    expect(serve(l({ tribunal: 'TJSP' }), 'novo')).toBe(false);
+    for (const tribunal of ['TJAL', 'TRT2', 'TRF3'])
+      expect(serve(l({ tribunal }), 'novo'), tribunal).toBe(true);
+  });
+
   it('federal de qualquer lugar; município nunca', () => {
     expect(serve(l({ esfera: 'Federal', ente_devedor_nome: 'INSS' }), 'novo')).toBe(true);
     expect(serve(l({ esfera: 'Municipal' }), 'novo')).toBe(false);

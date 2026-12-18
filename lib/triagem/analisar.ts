@@ -13,7 +13,7 @@ import {
   podeTerCobrado,
   tokensDe,
 } from './limites';
-import { decisaoIASchema, type ResultadoTriagem } from './schema';
+import { decisaoIASchema, type DecisaoIA, type ResultadoTriagem } from './schema';
 import { SEM_DADOS, TEMPO_MIN_CONSULTA_MS } from './tribunal';
 
 /**
@@ -61,6 +61,12 @@ const TEMPO_PRA_DECIDIR_MS = 90_000;
  * decidir leva 20 a 40 s.
  */
 const TEMPO_PRA_OUTRA_DECISAO_MS = 60_000;
+/**
+ * Tokens que a recusa de uma decisão ("leia antes", dúvida) acrescenta. A
+ * consulta ao tribunal reserva isso também, pra sempre caber o "leia antes".
+ */
+const FOLGA_RECUSA_TOKENS = 150;
+const AVISO_ULTIMA = 'Esta é a sua última chamada: registre a decisão agora com registrar_decisao.';
 
 export const ERRO_TETO = 'A leitura passou do teto de gasto.';
 export const ERRO_PRAZO = 'A leitura passou do prazo.';
@@ -176,6 +182,34 @@ export async function analisarProcesso(
   // Tokens que a próxima chamada lê do cache, e os que ela manda de novo.
   let noCache = 0;
   let novos = TOKENS_FIXOS;
+  /**
+   * A última decisão válida que foi devolvida pra IA (ler o que chegou,
+   * resolver a dúvida). Se a leitura acabar sem outra (voltas, prazo, teto,
+   * queda), vale esta, rebaixada: melhor que perder a leitura e bloquear.
+   */
+  let guardada: { d: DecisaoIA; semVerTribunal: boolean } | undefined;
+  const comGuardada = (): Leitura | undefined => {
+    if (!guardada) return undefined;
+    const d: DecisaoIA =
+      guardada.d.decisao === 'BOM'
+        ? {
+            ...guardada.d,
+            decisao: 'CONFERIR',
+            quem_resolve: 'juridico',
+            gancho_para_ligacao: '',
+            pendencias: [
+              ...guardada.d.pendencias,
+              'A leitura acabou antes de a IA confirmar o "vale ligar" com o que leu por último.',
+            ],
+          }
+        : guardada.d;
+    const t = tribunal && guardada.semVerTribunal ? { ...tribunal, viu_dados: false } : tribunal;
+    return {
+      ok: true,
+      resultado: { ...aplicarFreios(d, lidos.join('\n')), ...(t && { tribunal: t }) },
+      custoUsd,
+    };
+  };
 
   try {
     if (cnj.length !== 20) return { ok: false, erro: 'Número de processo inválido.', custoUsd };
@@ -231,7 +265,7 @@ export async function analisarProcesso(
 
     for (let volta = 0; volta < MAX_VOLTAS; volta++) {
       if (custoUsd + piorCustoDaChamada(noCache, novos) > teto)
-        return { ok: false, erro: ERRO_TETO, custoUsd };
+        return comGuardada() ?? { ok: false, erro: ERRO_TETO, custoUsd };
       const r = await chamar();
       custoUsd += custo(r.usage);
       if (r.stop_reason === 'refusal')
@@ -311,7 +345,11 @@ export async function analisarProcesso(
             // Paga a consulta só se depois dela ainda couber uma chamada pra
             // decidir: na volta, no dinheiro e no tempo. Senão seria jogada fora.
             volta >= MAX_VOLTAS - 1 ||
-            custoUsd + piorCustoDaChamada(noCache, novos + tokensDe(MAX_TEXTO_TRIBUNAL + 200)) >
+            custoUsd +
+              piorCustoDaChamada(
+                noCache,
+                novos + tokensDe(MAX_TEXTO_TRIBUNAL + 200) + FOLGA_RECUSA_TOKENS,
+              ) >
               teto ||
             fimEm - TEMPO_PRA_DECIDIR_MS - Date.now() < TEMPO_MIN_CONSULTA_MS
           ) {
@@ -339,13 +377,15 @@ export async function analisarProcesso(
           const cabeOutra =
             volta < MAX_VOLTAS - 1 &&
             fimEm - Date.now() >= TEMPO_PRA_OUTRA_DECISAO_MS &&
-            custoUsd + piorCustoDaChamada(noCache, novos + 150) <= teto;
+            custoUsd + piorCustoDaChamada(noCache, novos + FOLGA_RECUSA_TOKENS) <= teto;
+          const d = decisaoIASchema.safeParse(p.input);
           if (chegouAgora && cabeOutra) {
+            if (d.success) guardada = { d: d.data, semVerTribunal: chegouDoTribunal };
             responder('Leia o que acabou de chegar antes de registrar a decisão.', true);
             continue;
           }
-          const d = decisaoIASchema.safeParse(p.input);
           if (d.success && bomComDuvidaQueMata(d.data) && !avisou && cabeOutra) {
+            guardada = { d: d.data, semVerTribunal: false };
             avisou = true;
             responder(
               'Você marcou BOM, mas uma pendência diz que pode não servir. Resolva essa dúvida com as ferramentas. Se não der, é CONFERIR.',
@@ -373,10 +413,18 @@ export async function analisarProcesso(
       // As respostas voltam na ordem dos pedidos.
       const posicao = new Map(pedidos.map((p, i) => [p.id, i]));
       respostas.sort((a, b) => posicao.get(a.tool_use_id)! - posicao.get(b.tool_use_id)!);
-      mensagens.push({ role: 'user', content: respostas });
+      const conteudo: (Anthropic.ToolResultBlockParam | Anthropic.TextBlockParam)[] = respostas;
+      // A próxima é a última chamada: a IA precisa saber, senão pede outra ferramenta.
+      if (volta + 1 === MAX_VOLTAS - 1) {
+        juntar(AVISO_ULTIMA);
+        conteudo.push({ type: 'text', text: AVISO_ULTIMA });
+      }
+      mensagens.push({ role: 'user', content: conteudo });
     }
-    return { ok: false, erro: 'A IA não chegou a uma decisão.', custoUsd };
+    return comGuardada() ?? { ok: false, erro: 'A IA não chegou a uma decisão.', custoUsd };
   } catch (e) {
+    const salva = comGuardada();
+    if (salva) return salva;
     if (e instanceof Error && e.message === ERRO_PRAZO)
       return { ok: false, erro: ERRO_PRAZO, custoUsd };
     console.error('[triagem] falhou:', e);

@@ -57,13 +57,19 @@ export function processoMaduro(pubs: readonly Publicacao[], redFlags: readonly s
 
 /** "EXECUTADO: ...", "Réu(s): ...", "Ente devedor: ...": o texto diz quem deve. */
 const RE_ROTULO_DEVEDOR =
-  /\b(?:EXECUTAD[OA]|REQUERID[OA]|REU|RECLAMAD[OA]|DEVEDORA?|ENTE DEVEDOR|ENTIDADE DEVEDORA)(?:\(?A?S?\)?)?\s*:\s*([^:;|\n]{4,90})/g;
+  /\b(?:EXECUTAD[OA]|REQUERID[OA]|REU|RECLAMAD[OA]|DEVEDORA?|ENTE DEVEDOR|ENTIDADE DEVEDORA|POLO PASSIVO)(?:\(?A?S?\)?)?\s*:\s*([^:;|\n]{4,90})/g;
 /** Só vale se o ente vem logo depois do rótulo, e não um nome de pessoa antes. */
-const RE_COMECA_ENTE =
-  /^(?:[OA] )?(?:MUNICIPIO|PREFEITURA|CAMARA MUNICIPAL|FAZENDA|ESTADO D|GOVERNO|UNIAO|INSS|INSTITUTO|FUNDO|CAIXA|SERVICO|FUNDACAO|AUTARQUIA|UNIVERSIDADE|DEPARTAMENTO)/;
+const ENTE =
+  '(?:[OA] )?(?:MUNICIPIO|PREFEITURA|CAMARA MUNICIPAL|FAZENDA|ESTADO D|GOVERNO|UNIAO|INSS|INSTITUTO|FUNDO|CAIXA|SERVICO|FUNDACAO|AUTARQUIA|UNIVERSIDADE|DEPARTAMENTO)';
+const RE_COMECA_ENTE = new RegExp(`^${ENTE}`);
+/**
+ * Separa "MUNICÍPIO DE X E ESTADO DE Y", mas não "INSTITUTO ... DO MEIO
+ * AMBIENTE E DOS RECURSOS NATURAIS - IBAMA": o "E" só separa antes de outro ente.
+ */
+const RE_SEPARA_ENTES = new RegExp(`,| E (?=${ENTE})`);
 
 const RE_FIM_DO_NOME =
-  /\s(?:ADVOGAD|PROCURADOR|REPRESENTANTE|CPF|CNPJ|SENTENCA|DECISAO|DESPACHO|ATO ORD|CERTIDAO|INTIMACAO|RELATORIO|VISTOS|TRATA|E OUTR)|\(|\d/;
+  /\s(?:ADVOGAD|PROCURADOR|REPRESENTANTE|CPF|CNPJ|SENTENCA|DECISAO|DESPACHO|ATO ORD|CERTIDAO|INTIMACAO|RELATORIO|VISTO|TRATA|E OUTR|DESTINAT|EMENTA|FINALIDADE|ENDERECO|POLO|EXEQUENTE|REQUERENTE)|\s[A-Z] [A-Z] [A-Z] |\(|\d|\.(?:\s|$)/;
 
 /** Devedor escrito com rótulo no texto. Com dois, vale o que a RGT compra. */
 function devedorRotulado(texto: string): DevedorClassificado | null {
@@ -71,7 +77,7 @@ function devedorRotulado(texto: string): DevedorClassificado | null {
   for (const m of texto.matchAll(RE_ROTULO_DEVEDOR)) {
     const nomes = m[1]!.split(RE_FIM_DO_NOME)[0]!.trim();
     if (!RE_COMECA_ENTE.test(nomes)) continue;
-    for (const nome of nomes.split(/,| E (?=[A-Z])/)) {
+    for (const nome of nomes.split(RE_SEPARA_ENTES)) {
       const c = classificarDevedor(nome.trim());
       if (c.comprado) return c;
       if (c.classe === 'municipal') achado ??= c;
@@ -86,7 +92,26 @@ function devedorRotulado(texto: string): DevedorClassificado | null {
  */
 const RE_TIMBRE =
   /^[A-Z ]{0,25}?\s*[-–,.]?\s*(?:PODER|TRIBUNAL|COMARCA|JUIZO|JUIZADO|VARA|\d+ ?[AO]? VARA|GABINETE|DIRETORIA|SECRETARIA|FORUM|NUCLEO|CENTRAL|UNIDADE|CARTORIO)\b/;
-const RE_ANTES_TIMBRE = /(?:TRIBUNAL DE JUSTICA|JUSTICA|JUDICIARIO|DIARIO|OAB|COMARCA)[^.]{0,12}$/;
+const RE_ANTES_TIMBRE =
+  /(?:TRIBUNAL DE JUSTICA|JUSTICA|JUDICIARI[AO]|DIARIO|OAB|COMARCA)[^.]{0,12}$/;
+/**
+ * "Estado de" seguido do nome de um estado de verdade: "estado de calamidade"
+ * ou "estado de conservação" não são devedor, e o nome sai sem palavra sobrando.
+ */
+const RE_ESTADO_NO_TEXTO =
+  /\bESTADO (D[OEA]) (ACRE|ALAGOAS|AMAPA|AMAZONAS|BAHIA|CEARA|ESPIRITO SANTO|GOIAS|MARANHAO|MATO GROSSO DO SUL|MATO GROSSO|MINAS GERAIS|PARAIBA|PARANA|PARA|PERNAMBUCO|PIAUI|RIO DE JANEIRO|RIO GRANDE DO NORTE|RIO GRANDE DO SUL|RONDONIA|RORAIMA|SANTA CATARINA|SAO PAULO|SERGIPE|TOCANTINS|AC|AL|AP|AM|BA|CE|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP)\b/g;
+const RE_INSS_NO_TEXTO = /INSTITUTO NACIONAL DO SEGURO SOCIAL|\bINSS\b/;
+/**
+ * Na Justiça estadual, o INSS também pelo assunto: a ação acidentária e a de
+ * competência delegada correm no TJ, mas quem paga é o INSS, e o Diário do
+ * TJSP só traz "PRECATÓRIO - AUXÍLIO-ACIDENTE (ART. 86) - FULANO". Só no
+ * formato de assunto (" - ... - "): uma lista de verbas no meio do texto não conta.
+ */
+const RE_INSS_NO_TJ =
+  / - (?:AUXILIO[- ]ACIDENTE|AUXILIO[- ]DOENCA|AUXILIO[- ]RECLUSAO|APOSENTADORIA POR INVALIDEZ|APOSENTADORIA POR IDADE|APOSENTADORIA RURAL|APOSENTADORIA ESPECIAL \(ART|BENEFICIO ASSISTENCIAL|SALARIO[- ]MATERNIDADE)\b|\bACIDENTARI[OA]\b|COMPETENCIA DELEGADA|COMPETENCIA DA JUSTICA FEDERAL|\bPRECWEB\b|PROCURADORIA FEDERAL|(?:PELO|AO) TRIBUNAL REGIONAL FEDERAL|PARCELAS DE AUXILIO[- ]ACIDENTE/;
+/** "Cumprimento de sentença em desfavor do Município de X": dívida municipal. */
+const RE_MUNICIPIO_NO_TEXTO =
+  /\b(?:EM DESFAVOR D[OA]|EM FACE D[OA]|CONTRA [OA]) ((?:MUNICIPIO|PREFEITURA MUNICIPAL) D[EOA] [A-Z]+)/;
 /**
  * "Ministério Público do Estado de X" e "Defensoria Pública do Estado de X"
  * não são o Estado devedor. Só colado ("... DO ESTADO"): "a Defensoria e o
@@ -141,17 +166,20 @@ export function devedorDoProcesso(pubs: readonly Publicacao[]): DevedorClassific
     .replace(/\s+/g, ' ');
   const rotulado = devedorRotulado(texto);
   if (rotulado) return rotulado;
-  if (/INSTITUTO NACIONAL DO SEGURO SOCIAL|\bINSS\b/.test(texto)) {
+  const noTJ = pubs.some((p) => /^TJ/.test(p.siglaTribunal));
+  if (RE_INSS_NO_TEXTO.test(texto) || (noTJ && RE_INSS_NO_TJ.test(texto))) {
     return classificarDevedor('INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS');
   }
   if (/UNIAO FEDERAL|FAZENDA NACIONAL/.test(texto)) return classificarDevedor('UNIÃO FEDERAL');
-  for (const m of texto.matchAll(/\bESTADO D[OEA] ([A-Z]+(?: [A-Z]+)?)/g)) {
+  for (const m of texto.matchAll(RE_ESTADO_NO_TEXTO)) {
     const depois = texto.slice(m.index + 'ESTADO DE '.length, m.index + 80);
     const antes = texto.slice(Math.max(0, m.index - 40), m.index);
     if (RE_TIMBRE.test(depois) || RE_ANTES_TIMBRE.test(antes) || RE_ANTES_ORGAO.test(antes))
       continue;
-    return classificarDevedor(`ESTADO DE ${m[1]}`);
+    return classificarDevedor(`ESTADO ${m[1]} ${m[2]}`);
   }
+  const municipio = RE_MUNICIPIO_NO_TEXTO.exec(texto);
+  if (municipio) return classificarDevedor(municipio[1]!);
   return null;
 }
 
@@ -201,6 +229,12 @@ export function triarProcesso(
     const citaEstado = pubs.some((p) => /\bESTADO D[OEA] /.test(normal(p.texto)));
     if (!RE_CLASSE_FAZENDA.test(classes) && !citaEstado)
       return { entra: false, motivo: 'sem_sinal_de_fazenda' };
+    // Num TJ de fora de Alagoas, o precatório é do Estado ou de um município
+    // dele, e a RGT não compra nenhum dos dois. (Na competência delegada o
+    // texto cita o INSS, e o devedor sai federal.)
+    const sigla = pubs[0]!.siglaTribunal;
+    if (/^TJ/.test(sigla) && sigla !== 'TJAL')
+      return { entra: false, motivo: 'devedor_nao_comprado' };
   }
 
   const recente = pubs[0];

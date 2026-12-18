@@ -177,10 +177,96 @@ describe('devedorDoProcesso', () => {
     expect(dev('Intime-se.', ['DEFENSORIA PUBLICA DO ESTADO DE SAO PAULO'])).toBeNull();
   });
 
-  it('só o timbre não tira o processo do banco: entra sem devedor', () => {
+  const noTribunal = (tribunal: string, texto: string, nomes?: string[]) => {
+    const p = pub(texto, nomes);
+    (p as { siglaTribunal: string }).siglaTribunal = tribunal;
+    return p;
+  };
+
+  it('só o timbre não tira o processo do banco: entra sem devedor (TJAL, TRT, TRF)', () => {
+    for (const tribunal of ['TJAL', 'TRT19', 'TRF5']) {
+      const t = triarProcesso([
+        noTribunal(
+          tribunal,
+          'ESTADO DE ALAGOAS PODER JUDICIÁRIO. Expeça-se o precatório em favor da parte.',
+        ),
+      ]);
+      expect(t, tribunal).toMatchObject({ entra: true, processo: { ente_devedor_nome: null } });
+    }
+  });
+
+  it('sem devedor num TJ de fora de Alagoas: é do Estado ou de um município dele, fica de fora', () => {
     const t = triarProcesso([
-      pub('ESTADO DO PIAUÍ PODER JUDICIÁRIO. Expeça-se o precatório em favor da parte.'),
+      noTribunal(
+        'TJSP',
+        'ESTADO DE SÃO PAULO PODER JUDICIÁRIO. Expeça-se o precatório em favor da parte.',
+      ),
     ]);
-    expect(t).toMatchObject({ entra: true, processo: { ente_devedor_nome: null } });
+    expect(t).toEqual({ entra: false, motivo: 'devedor_nao_comprado' });
+  });
+
+  it('ação acidentária no TJ: quem paga é o INSS (pelo assunto do Diário)', () => {
+    const texto =
+      'PROCESSO 0000001-01.2026.8.26.0001/01 - PRECATÓRIO - AUXÍLIO-ACIDENTE (ART. 86) - FULANO DE TESTE - VISTOS. Expeça-se o ofício precatório.';
+    expect(devedorDoProcesso([noTribunal('TJSP', texto)])?.classe).toBe('federal');
+    expect(triarProcesso([noTribunal('TJSP', texto)])).toMatchObject({
+      entra: true,
+      processo: { esfera: 'Federal' },
+    });
+    // Fora do TJ, ou numa lista de verbas no meio do texto, não conta.
+    expect(devedorDoProcesso([noTribunal('TRT2', texto)])).toBeNull();
+    expect(
+      devedorDoProcesso([
+        noTribunal(
+          'TJXX',
+          'O FGTS incide sobre salário-maternidade, auxílio-acidente, 1/3 de férias. Expeça-se o precatório.',
+        ),
+      ]),
+    ).toBeNull();
+  });
+
+  it('polo passivo no texto: a universidade federal, não o sindicato "do Estado da Bahia"', () => {
+    const d = devedorDoProcesso([
+      noTribunal(
+        'TRF1',
+        'POLO ATIVO: SINDICATO DOS TRABALHADORES DAS UNIVERSIDADES PÚBLICAS FEDERAIS DO ESTADO DA BAHIA e outros POLO PASSIVO: UNIVERSIDADE FEDERAL DA BAHIA DESTINATÁRIOS: ...',
+        [],
+      ),
+    ]);
+    expect(d).toMatchObject({ classe: 'federal', nome: 'UNIVERSIDADE FEDERAL DA BAHIA' });
+  });
+
+  it('nome com "e" no meio não é cortado; dois entes com "e" são separados', () => {
+    expect(
+      dev(
+        'EXECUTADO: INSTITUTO BRASILEIRO DO MEIO AMBIENTE E DOS RECURSOS NATURAIS RENOVAVEIS - IBAMA. Intime-se.',
+        [],
+      )?.nome,
+    ).toBe('INSTITUTO BRASILEIRO DO MEIO AMBIENTE E DOS RECURSOS NATURAIS RENOVAVEIS - IBAMA');
+    expect(dev('EXECUTADO: MUNICIPIO DE TESTE E ESTADO DE ALAGOAS. Intime-se.', [])?.nome).toBe(
+      'ESTADO DE ALAGOAS',
+    );
+  });
+
+  it('"estado de" só vale com o nome de um estado, e sem palavra sobrando', () => {
+    expect(dev('O imóvel em estado de conservação ruim. Expeça-se o precatório.', [])).toBeNull();
+    expect(dev('Em estado de calamidade pública. Intime-se.', [])).toBeNull();
+    expect(
+      dev('Intime-se o Estado do Rio Grande do Norte. Cumprimento de sentença.', [])?.nome,
+    ).toBe('ESTADO DO RIO GRANDE DO NORTE');
+    expect(dev('Intime-se o Estado de AL para pagar.', [])?.nome).toBe('ESTADO DE AL');
+  });
+
+  it('o timbre da Seção Judiciária não é o Estado devedor', () => {
+    expect(
+      dev('SEÇÃO JUDICIÁRIA DO ESTADO DE MATO GROSSO 1ª Vara Federal. Expeça-se o precatório.', []),
+    ).toBeNull();
+  });
+
+  it('"em desfavor do Município de X" no texto: dívida municipal', () => {
+    expect(
+      dev('Cumprimento de sentença em desfavor do Município de Teste. Expeça-se o precatório.', [])
+        ?.classe,
+    ).toBe('municipal');
   });
 });

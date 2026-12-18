@@ -60,19 +60,20 @@ interface Regra {
 const REGRAS: Regra[] = [
   // --- Empresa ou entidade privada pelo nome, antes de tudo ---------------
   // "VIAÇÃO UNIÃO LTDA" não é a União; "SINTEAL - SINDICATO ... DO ESTADO DE
-  // ALAGOAS" e "FEDERAÇÃO DOS TRABALHADORES ... DE ALAGOAS" não são o Estado.
-  // Nenhum ente público tem essas palavras no nome.
+  // ALAGOAS" e "FEDERAÇÃO DOS TRABALHADORES ... DE ALAGOAS" não são o Estado;
+  // nem "CRUZ VERMELHA ... FILIAL DO ESTADO DO RS", o "SESC" ou uma "OBRA" de
+  // caridade "do Estado do RJ". Nenhum ente público tem essas palavras no nome.
   {
     classe: 'privado',
     motivo: 'empresa ou entidade privada',
-    re: /\b(LTDA|EIRELI|EPP|SINDICATO|ASSOCIA[ÇC][ÃA]O|COOPERATIVA|FEDERA[ÇC][ÃA]O|CONFEDERA[ÇC][ÃA]O|CONDOM[ÍI]NIO)\b/,
+    re: /\b(LTDA|EIRELI|EPP|SINDICATO|SIND|ASSOCIA[ÇC][ÃA]O|COOPERATIVA|FEDERA[ÇC][ÃA]O|CONFEDERA[ÇC][ÃA]O|CONDOM[ÍI]NIO|OBRA|CRUZ VERMELHA|SESC|SENAC|SESI|SENAI|SENAR|SEBRAE|SERVI[ÇC]O SOCIAL D[OA])\b/,
   },
 
   // --- Marcadores municipais inequívocos ---------------------------------
   // Vêm primeiro porque nenhum ente federal ou estadual tem "Município de" ou
   // "Prefeitura" no nome, e sem isso "Município de União" (que existe, no
   // Piauí) cairia na regra da União e viraria federal.
-  { classe: 'municipal', motivo: 'Município', re: /\bMUNIC[ÍI]PIO D[OE]\s/ },
+  { classe: 'municipal', motivo: 'Município', re: /\bMUNIC[ÍI]PIO D[OEA]\s/ },
   { classe: 'municipal', motivo: 'prefeitura', re: /\bPREFEITURA\b/ },
   { classe: 'municipal', motivo: 'câmara municipal', re: /C[ÂA]MARA MUNICIPAL/ },
   { classe: 'municipal', motivo: 'fazenda municipal', re: /FAZENDA (P[ÚU]BLICA )?MUNICIPAL/ },
@@ -105,6 +106,12 @@ const REGRAS: Regra[] = [
   // --- Estadual ----------------------------------------------------------
   // "ESTADO DE ALAGOAS" / "ESTADO DO RIO". Casa só com a preposição pra não
   // pegar "ESTADO DE CONSERVAÇÃO" num texto qualquer.
+  // Companhia de saneamento "do Estado de SP" é estatal, não o Estado.
+  {
+    classe: 'estatal',
+    motivo: 'companhia de saneamento — estatal, não gera precatório',
+    re: /COMPANHIA DE SANEAMENTO|\bCIA\.? DE SANEAMENTO|\bSABESP\b|\bCASAL\b/,
+  },
   { classe: 'estadual', motivo: 'Estado', re: /\bESTADO D[OEA]\s+[A-ZÀ-Ú]/ },
   { classe: 'estadual', motivo: 'governo estadual', re: /GOVERNO D[OEA] ESTADO/ },
   { classe: 'estadual', motivo: 'fazenda estadual', re: /FAZENDA (P[ÚU]BLICA )?ESTADUAL/ },

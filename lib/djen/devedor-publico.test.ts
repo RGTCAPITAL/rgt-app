@@ -269,6 +269,21 @@ describe('nomes que pareciam órgão público (revisão de 17/12/2026)', () => {
       expect(classificarDevedor(nome).classe, nome).toBe('privado');
   });
 
+  it('entidade privada "do Estado de X" não é o Estado; saneamento é estatal', () => {
+    for (const nome of [
+      'CRUZ VERMELHA BRASILEIRA FILIAL DO ESTADO DO RIO GRANDE DO SUL',
+      'SERVICO SOCIAL DO COMERCIO DO ESTADO DE ALAGOAS',
+      'SESC',
+      'SIND DOS SERV DO PODER JUDICIARIO DO ESTADO DA PARAIBA',
+      'OBRA DE PROMOCAO DOS JOVENS DO ESTADO DO RIO DE JANEIRO',
+    ])
+      expect(classificarDevedor(nome).classe, nome).toBe('privado');
+    expect(classificarDevedor('CIA DE SANEAMENTO BASICO DO ESTADO DE SAO PAULO').classe).toBe(
+      'estatal',
+    );
+    expect(classificarDevedor('MUNICIPIO DA BARRA DE SAO MIGUEL').classe).toBe('municipal');
+  });
+
   it('a numeração da lista do tribunal não atrapalha', () => {
     expect(classificarDevedor('1. ESTADO DO PIAUÍ (AGRAVANTE)').classe).toBe('estadual');
     expect(classificarDevedor('2. MUNICIPIO DE TESTE (AGRAVADO)').classe).toBe('municipal');

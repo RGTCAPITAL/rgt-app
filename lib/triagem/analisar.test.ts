@@ -119,6 +119,31 @@ describe('decidir só depois de ler o que chegou', () => {
     expect(r.ok && r.resultado.decisao).toBe('CONFERIR');
   });
 
+  it('decisão devolvida e a leitura acaba sem outra: vale a devolvida, rebaixada (não bloqueia)', async () => {
+    const duvida = {
+      ...decisao,
+      decisao: 'BOM' as const,
+      pendencias: ['Se o crédito foi cedido, não serve.'],
+    };
+    roteiro(
+      ...Array.from({ length: 6 }, () => resposta(ler())),
+      resposta({ name: 'registrar_decisao', input: duvida }),
+      resposta(ler(ORIGEM)),
+    );
+    const r = await analisar();
+    expect(r.ok && r.resultado.decisao).toBe('CONFERIR');
+  });
+
+  it('avisa a IA quando a próxima é a última chamada', async () => {
+    roteiro(...Array.from({ length: 7 }, () => resposta(ler())), resposta(decidir()));
+    await analisar();
+    const conversa: { role: string; content: { type: string; text?: string }[] }[] =
+      criar.mock.calls[7][0].messages;
+    const ultima = conversa.filter((m) => m.role === 'user').at(-1)!.content;
+    expect(ultima[ultima.length - 1]).toMatchObject({ type: 'text' });
+    expect(ultima[ultima.length - 1].text).toMatch(/última chamada/);
+  });
+
   it('BOM com dúvida com folga: pede pra resolver a dúvida uma vez', async () => {
     const duvida = {
       ...decisao,

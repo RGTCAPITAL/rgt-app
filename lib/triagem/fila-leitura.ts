@@ -208,6 +208,8 @@ export function serve(l: LinhaBanco, passada: Passada): boolean {
   // De estado, só Alagoas (pelo devedor ou, sem ele, pelo tribunal estadual).
   // Sem como saber, a IA descobre lendo.
   if (l.esfera === 'Estadual' && estadoDoDevedor(l) === 'outro') return false;
+  // Sem devedor num TJ de fora de Alagoas: é do Estado ou de um município dele.
+  if (!l.esfera && /^TJ/.test(l.tribunal ?? '') && estadoDoDevedor(l) === 'outro') return false;
   // RPV federal vai até 60 salários mínimos: abaixo do mínimo de R$ 100 mil.
   if (passada === 'rpv' && l.esfera === 'Federal') return false;
   return true;
