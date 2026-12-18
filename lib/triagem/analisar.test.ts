@@ -80,9 +80,57 @@ describe('decidir só depois de ler o que chegou', () => {
     expect(tribunal).toHaveBeenCalledTimes(1);
   });
 
-  it('sem volta pra decidir depois da consulta: grava que não viu os dados (a fila relê de graça)', async () => {
-    roteiro(...Array.from({ length: 7 }, () => resposta(ler())), resposta(consultar(), decidir()));
+  it('na última volta não paga a consulta: não haveria como ler os dados', async () => {
+    roteiro(...Array.from({ length: 7 }, () => resposta(ler())), resposta(decidir(), consultar()));
     const r = await analisar();
+    expect(tribunal).not.toHaveBeenCalled();
     expect(r.ok && r.resultado.tribunal).toEqual({ numero: CNJ, viu_dados: false });
+  });
+
+  it('a Judit demorou e não sobra tempo pra outra chamada: grava que não viu os dados', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      tribunal.mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 150_000);
+        return 'Dados do tribunal.';
+      });
+      roteiro(resposta(ler()), resposta(consultar(), decidir()));
+      const r = await analisarProcesso(CNJ, '2026-12-17', tribunal, {
+        fimEm: Date.now() + 200_000,
+      });
+      expect(criar).toHaveBeenCalledTimes(2);
+      expect(r.ok && r.resultado.tribunal).toEqual({ numero: CNJ, viu_dados: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('BOM com dúvida na última volta: fica como veio e o freio manda conferir', async () => {
+    const duvida = {
+      ...decisao,
+      decisao: 'BOM' as const,
+      pendencias: ['Se o crédito foi cedido, não serve.'],
+    };
+    roteiro(
+      ...Array.from({ length: 7 }, () => resposta(ler())),
+      resposta({ name: 'registrar_decisao', input: duvida }),
+    );
+    const r = await analisar();
+    expect(r.ok && r.resultado.decisao).toBe('CONFERIR');
+  });
+
+  it('BOM com dúvida com folga: pede pra resolver a dúvida uma vez', async () => {
+    const duvida = {
+      ...decisao,
+      decisao: 'BOM' as const,
+      pendencias: ['Se o crédito foi cedido, não serve.'],
+    };
+    roteiro(
+      resposta(ler()),
+      resposta({ name: 'registrar_decisao', input: duvida }),
+      resposta(decidir()),
+    );
+    expect((await analisar()).ok).toBe(true);
+    expect(criar).toHaveBeenCalledTimes(3);
   });
 });

@@ -121,11 +121,18 @@ const REGRAS: Regra[] = [
     re: /ALAGOAS PREVID[ÊE]NCIA|\bAL PREVID[ÊE]NCIA\b|\b(UNCISAL|UNEAL|IPASEAL|FAPEAL|ITERAL|ADEAL|ARSAL)\b|INSTITUTO DE TERRAS E REFORMA AGR[ÁA]RIA DE ALAGOAS|AG[ÊE]NCIA DE DEFESA E INSPE[ÇC][ÃA]O AGROPECU[ÁA]RIA DE ALAGOAS|FUNDA[ÇC][ÃA]O UNIVERSIT[ÁA]RIA DE CI[ÊE]NCIAS DA SA[ÚU]DE DE ALAGOAS/,
   },
 
-  // --- Estatal (não gera precatório, salvo ECT) --------------------------
+  // --- Estatal (não gera precatório, salvo as que pagam por precatório) ---
   {
     classe: 'federal',
     motivo: 'ECT — estatal que o STF equiparou a fazenda pública (RE 220.906)',
     re: /EMPRESA BRASILEIRA DE CORREIOS|\bECT\b|\bCORREIOS\b/,
+  },
+  // CBTU e EBSERH estão no mapa de precatórios do CNJ como devedoras federais
+  // (TRF5, 2025): pagam por precatório, não como empresa privada.
+  {
+    classe: 'federal',
+    motivo: 'estatal federal que paga por precatório',
+    re: /COMPANHIA BRASILEIRA DE TRENS URBANOS|\bCBTU\b|EMPRESA BRASILEIRA DE SERVI[ÇC]OS HOSPITALARES|\bEBSERH\b/,
   },
   {
     classe: 'estatal',

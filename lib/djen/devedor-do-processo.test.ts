@@ -116,6 +116,27 @@ describe('devedorDoProcesso', () => {
     expect(comPolo('Intime-se.', [['UNIAO FEDERAL (PGF)', 'P']], 'TRT19')?.classe).toBe('federal');
   });
 
+  it('CBTU e EBSERH pagam por precatório: são federais, e a executada vence o Estado intimado', () => {
+    expect(
+      comPolo(
+        'EXECUTADO: COMPANHIA BRASILEIRA DE TRENS URBANOS. Ciência da expedição do ofício precatório.',
+        [
+          ['COMPANHIA BRASILEIRA DE TRENS URBANOS', 'P'],
+          ['ESTADO DE TESTE', 'A'],
+          ['UNIAO FEDERAL (PGF)', 'A'],
+        ],
+        'TRT1',
+      )?.nome,
+    ).toBe('COMPANHIA BRASILEIRA DE TRENS URBANOS');
+    expect(
+      comPolo(
+        'Intime-se.',
+        [['EMPRESA BRASILEIRA DE SERVICOS HOSPITALARES - EBSERH', 'P']],
+        'TRT21',
+      )?.classe,
+    ).toBe('federal');
+  });
+
   it('no TRF a União pela PGFN é a devedora (repetição de indébito)', () => {
     expect(
       comPolo(

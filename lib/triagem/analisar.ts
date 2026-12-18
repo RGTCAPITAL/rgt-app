@@ -54,6 +54,13 @@ const TEMPO_MIN_CHAMADA_MS = 30_000;
  * fica registrada e a fila tenta de novo noutro dia (os dados ficam pagos).
  */
 const TEMPO_PRA_DECIDIR_MS = 90_000;
+/**
+ * Tempo mínimo pra pedir que a IA leia o que chegou antes de decidir. Menor
+ * que o guardado depois da consulta, pra um atraso pequeno da Judit ou do
+ * Diário não fazer aceitar a decisão sem ler: uma chamada precisa de 30 s e
+ * decidir leva 20 a 40 s.
+ */
+const TEMPO_PRA_OUTRA_DECISAO_MS = 60_000;
 
 export const ERRO_TETO = 'A leitura passou do teto de gasto.';
 export const ERRO_PRAZO = 'A leitura passou do prazo.';
@@ -302,7 +309,8 @@ export async function analisarProcesso(
             responder('Esse número não aparece no que você leu.', true);
           } else if (
             // Paga a consulta só se depois dela ainda couber uma chamada pra
-            // decidir, no dinheiro e no tempo. Senão a consulta seria jogada fora.
+            // decidir: na volta, no dinheiro e no tempo. Senão seria jogada fora.
+            volta >= MAX_VOLTAS - 1 ||
             custoUsd + piorCustoDaChamada(noCache, novos + tokensDe(MAX_TEXTO_TRIBUNAL + 200)) >
               teto ||
             fimEm - TEMPO_PRA_DECIDIR_MS - Date.now() < TEMPO_MIN_CONSULTA_MS
@@ -324,20 +332,20 @@ export async function analisarProcesso(
             responder('Leia as publicações antes de decidir.', true);
             continue;
           }
-          // Só pede pra ler antes se ainda couber outra chamada (volta, tempo e
-          // dinheiro). Senão fica a decisão como veio: melhor que perder a leitura.
+          // Só devolve a decisão pra IA (ler o que chegou, resolver a dúvida)
+          // se ainda couber outra chamada: na volta, no tempo e no dinheiro.
+          // Senão fica a decisão como veio (os freios ainda valem): melhor que
+          // perder a leitura e bloquear o processo.
           const cabeOutra =
             volta < MAX_VOLTAS - 1 &&
-            fimEm - Date.now() >= TEMPO_PRA_DECIDIR_MS &&
-            custoUsd + piorCustoDaChamada(noCache, novos + 100) <= teto;
+            fimEm - Date.now() >= TEMPO_PRA_OUTRA_DECISAO_MS &&
+            custoUsd + piorCustoDaChamada(noCache, novos + 150) <= teto;
           if (chegouAgora && cabeOutra) {
             responder('Leia o que acabou de chegar antes de registrar a decisão.', true);
             continue;
           }
-          // Decidiu sem ter lido os dados do tribunal: a passada 1 relê de graça.
-          if (chegouDoTribunal && tribunal) tribunal = { ...tribunal, viu_dados: false };
           const d = decisaoIASchema.safeParse(p.input);
-          if (d.success && bomComDuvidaQueMata(d.data) && !avisou) {
+          if (d.success && bomComDuvidaQueMata(d.data) && !avisou && cabeOutra) {
             avisou = true;
             responder(
               'Você marcou BOM, mas uma pendência diz que pode não servir. Resolva essa dúvida com as ferramentas. Se não der, é CONFERIR.',
@@ -345,7 +353,9 @@ export async function analisarProcesso(
             );
             continue;
           }
-          if (d.success)
+          if (d.success) {
+            // Decidiu sem ter lido os dados do tribunal: a passada 1 relê de graça.
+            if (chegouDoTribunal && tribunal) tribunal = { ...tribunal, viu_dados: false };
             return {
               ok: true,
               resultado: {
@@ -354,6 +364,7 @@ export async function analisarProcesso(
               },
               custoUsd,
             };
+          }
           responder('Decisão fora do formato. Registre de novo.', true);
         } else {
           responder('Ferramenta desconhecida.', true);
