@@ -12,6 +12,7 @@ const bom = (extra: Partial<DecisaoIA> = {}): DecisaoIA => ({
   motivo_em_uma_frase: 'Precatório expedido.',
   fase: 'expedido',
   pago_em_parte: false,
+  so_valor_baixo: false,
   tipo: 'precatorio',
   credor: 'Pessoa de Teste',
   outros_credores: [],
@@ -81,6 +82,22 @@ describe('aplicarFreios', () => {
     expect(aplicarFreios(bom({ devedor: 'ESTADO DE ALAGOAS' }), LIDO).decisao).toBe('BOM');
   });
 
+  it('Alagoas sem o precatório expedido espera; federal nessa fase já serve (Renato, 18/12)', () => {
+    const al = aplicarFreios(bom({ tipo: 'direito_creditorio' }), LIDO);
+    expect(al).toMatchObject({ decisao: 'ACOMPANHAR', quem_resolve: 'esperar' });
+    expect(al.gancho_para_ligacao).toBe('');
+    const fed = {
+      tipo: 'direito_creditorio' as const,
+      esfera: 'federal' as const,
+      devedor: 'INSS',
+    };
+    expect(aplicarFreios(bom(fed), LIDO).decisao).toBe('BOM');
+    // Com problema de prova, o jurídico olha antes de esperar.
+    expect(aplicarFreios(bom({ tipo: 'direito_creditorio', provas: [] }), LIDO).decisao).toBe(
+      'CONFERIR',
+    );
+  });
+
   it('federal passa de qualquer lugar do Brasil', () => {
     const r = aplicarFreios(bom({ esfera: 'federal', devedor: 'INSS' }), LIDO);
     expect(r.decisao).toBe('BOM');
@@ -94,7 +111,7 @@ describe('aplicarFreios', () => {
     expect(r.decisao).toBe('DESCARTAR');
   });
 
-  describe('valor mínimo (federal R$ 100 mil, Alagoas R$ 70 mil)', () => {
+  describe('valor de referência (federal R$ 100 mil, Alagoas R$ 70 mil)', () => {
     it.each([
       [
         'federal abaixo de R$ 100 mil',
@@ -105,7 +122,7 @@ describe('aplicarFreios', () => {
       const r = aplicarFreios(bom(extra), LIDO);
       expect(r.decisao).toBe('CONFERIR');
       expect(r.quem_resolve).toBe('regra_da_rgt');
-      expect(r.pendencias[0]).toMatch(/abaixo do mínimo/);
+      expect(r.pendencias[0]).toMatch(/abaixo da referência/);
     });
 
     it.each([
@@ -119,13 +136,33 @@ describe('aplicarFreios', () => {
         'valor que não apareceu',
         {
           valor_do_credor: 0,
-          pendencias: [
-            'O valor não apareceu; o mínimo é R$ 70 mil para dívida do Estado de Alagoas.',
-          ],
+          pendencias: ['O valor não apareceu; a referência é R$ 70 mil (Estado de Alagoas).'],
         },
       ],
     ])('vale ligar continua: %s', (_, extra) => {
       expect(aplicarFreios(bom(extra), LIDO).decisao).toBe('BOM');
+    });
+
+    const tirar = (extra: Partial<DecisaoIA>) =>
+      aplicarFreios(
+        bom({ decisao: 'DESCARTAR', so_valor_baixo: true, gancho_para_ligacao: '', ...extra }),
+        LIDO,
+      );
+    it('"não serve" só pelo valor: acima de R$ 30 mil a gestão decide (Renato, 18/12)', () => {
+      for (const valor_do_credor of [30_000.01, 50_000, 69_999, 0])
+        expect(tirar({ valor_do_credor })).toMatchObject({
+          decisao: 'CONFERIR',
+          quem_resolve: 'regra_da_rgt',
+        });
+      for (const valor_do_credor of [20_000, 30_000])
+        expect(tirar({ valor_do_credor }).decisao).toBe('DESCARTAR');
+    });
+    it('o valor não salva RPV, município nem outro estado', () => {
+      expect(tirar({ valor_do_credor: 50_000, tipo: 'rpv' }).decisao).toBe('DESCARTAR');
+      expect(tirar({ valor_do_credor: 50_000, esfera: 'municipal' }).decisao).toBe('DESCARTAR');
+      expect(tirar({ valor_do_credor: 50_000, devedor: 'Estado da Bahia' }).decisao).toBe(
+        'DESCARTAR',
+      );
     });
 
     it('problema de prova junto com o valor: vai para o jurídico', () => {

@@ -170,7 +170,7 @@ export function situacao(anteriores: LeituraAnterior[], agora: number): Situacao
 const ultimaDecisao = (anteriores: LeituraAnterior[]) =>
   [...anteriores].reverse().find((l) => l.decisao) ?? null;
 
-type LinhaBanco = {
+export type LinhaBanco = {
   id: string;
   numero_processo: string;
   esfera: string | null;
@@ -181,7 +181,7 @@ type LinhaBanco = {
   red_flags: string[];
 };
 
-const CAMPOS_BANCO =
+export const CAMPOS_BANCO =
   'id, numero_processo, esfera, ente_devedor_nome, tribunal, cedente_nome_provavel, tipo_requisicao, red_flags';
 
 /** Passadas 2, 4 e 5: uma página do Banco na ordem da nota. */

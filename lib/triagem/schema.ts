@@ -16,7 +16,16 @@ export const decisaoIASchema = z.strictObject({
     .describe(
       'O credor já recebeu uma parte (ex.: prioridade por idade ou doença) e o saldo que sobra ainda é dele, a receber? false se nada foi pago, se foi pago tudo, se o saldo foi vendido, cedido ou penhorado, ou se o texto não mostra.',
     ),
-  tipo: z.enum(['precatorio', 'rpv', 'direito_creditorio', 'nao_e_credito', 'indefinido']),
+  so_valor_baixo: z
+    .boolean()
+    .describe(
+      'true só se a decisão é DESCARTAR e o único motivo é o valor ser baixo. false em todos os outros casos, inclusive RPV, pago, vendido ou devedor que a RGT não compra.',
+    ),
+  tipo: z
+    .enum(['precatorio', 'rpv', 'direito_creditorio', 'nao_e_credito', 'indefinido'])
+    .describe(
+      'precatorio: o precatório já foi expedido (há ofício requisitório, número ou lugar na fila). direito_creditorio: decisão final e cálculo aprovado, mas o precatório ainda não saiu, mesmo que o juiz já tenha mandado expedir.',
+    ),
   credor: z.string(),
   outros_credores: z.array(z.string()),
   devedor: z.string(),

@@ -43,6 +43,11 @@ describe('olhar: em que ordem vale gastar com a IA', () => {
     expect(olhar(p, false).nivel).toBe(3);
     expect(olhar([pub('RECURSO INOMINADO CíVEL', ''), pub(CUMPRIMENTO, '')], true).nivel).toBe(2);
   });
+  it('Alagoas entre R$ 30 e 70 mil ainda interessa; federal nessa faixa é RPV', () => {
+    const p = [pub('CUMPRIMENTO DE SENTENçA', 'crédito de R$ 50.000,00')];
+    expect(olhar(p, true).nivel).toBe(2);
+    expect(olhar(p, false).nivel).toBe(3);
+  });
   it('sem publicação: cru', () => {
     expect(olhar([], false).nivel).toBe(3);
   });

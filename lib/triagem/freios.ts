@@ -101,17 +101,36 @@ export function bomComDuvidaQueMata(d: DecisaoIA): boolean {
 }
 
 /**
- * Valor mínimo que a RGT compra, por esfera (Renato, 17/12/2026): federal de
- * qualquer lugar do Brasil a partir de R$ 100 mil; estadual só do Estado de
- * Alagoas, a partir de R$ 70 mil.
+ * Valor de referência por esfera (Renato): federal de qualquer lugar do Brasil,
+ * R$ 100 mil; estadual só do Estado de Alagoas, R$ 70 mil.
  *
- * Ainda em aberto com o Renato: se o mínimo vale para a parte do credor ou
- * para o precatório inteiro. Por isso valor abaixo do mínimo nunca descarta
- * sozinho aqui: só segura o "vale ligar" e manda a gestão decidir.
+ * É referência, não corte (áudios de 18/12/2026): um de R$ 50 mil ele pode
+ * comprar, um de R$ 20 ou 30 mil sozinho não, e vários pequenos da mesma
+ * pessoa somam (lib/triagem/mesmo-credor.ts). Entre VALOR_PEQUENO e a
+ * referência, quem decide é a gestão.
  */
 export const VALOR_MINIMO = { federal: 100_000, estadual: 70_000 } as const;
+/** Até aqui, sozinho, não vale o custo de cartório e de equipe. */
+export const VALOR_PEQUENO = 30_000;
 
-const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`;
+/** O valor de referência da dívida, ou null se não é de uma esfera que a RGT compra. */
+export const referenciaDe = (esfera: DecisaoIA['esfera']): number | null =>
+  esfera === 'federal' || esfera === 'estadual' ? VALOR_MINIMO[esfera] : null;
+
+/** "Não serve" só pelo valor, sem estar escrito que o valor é pequeno de verdade. */
+export function descartePorValorMedio(d: DecisaoIA): boolean {
+  return (
+    d.decisao === 'DESCARTAR' &&
+    d.so_valor_baixo &&
+    d.tipo !== 'rpv' &&
+    d.tipo !== 'nao_e_credito' &&
+    referenciaDe(d.esfera) !== null &&
+    !(d.esfera === 'estadual' && estadoPeloNome(d.devedor) === 'outro') &&
+    !(d.valor_do_credor > 0 && d.valor_do_credor <= VALOR_PEQUENO)
+  );
+}
+
+export const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}`;
 
 /**
  * O que a própria IA escreveu dizendo que o precatório já foi pago em parte
@@ -163,8 +182,11 @@ type Motivo = { texto: string; quem: 'juridico' | 'regra_da_rgt' };
  *   - dívida estadual precisa ser do Estado de Alagoas, escrito no devedor.
  *     O que não se prova vira CONFERIR (o freio nunca descarta: descartar
  *     exige prova, e quem prova é a IA com o trecho);
- *   - valor do credor escrito e abaixo do mínimo da esfera vira CONFERIR
- *     para a gestão. Valor que não aparece (0) não segura nada: é pendência;
+ *   - valor do credor escrito e abaixo da referência da esfera vira CONFERIR
+ *     para a gestão, também quando a IA quis tirar só por isso e o valor não é
+ *     pequeno. Valor que não aparece (0) não segura nada: é pendência;
+ *   - Alagoas só com o precatório já expedido (áudios de 18/12/2026): antes
+ *     disso vira ACOMPANHAR, e a fila relê quando sair publicação;
  *   - pago em parte é sempre caso a caso: CONFERIR para a gestão (também
  *     quando a IA quis tirar por isso).
  * Quando o único problema é regra de compra, quem resolve é a gestão
@@ -196,11 +218,10 @@ export function aplicarFreios(d: DecisaoIA, lido: string): ResultadoTriagem {
     if (bomComDuvidaQueMata(d))
       juridico('Ainda há uma dúvida que pode mudar a decisão para "não serve".');
 
-    const minimo =
-      d.esfera === 'federal' || d.esfera === 'estadual' ? VALOR_MINIMO[d.esfera] : null;
-    if (minimo !== null && d.valor_do_credor > 0 && d.valor_do_credor < minimo)
+    const referencia = referenciaDe(d.esfera);
+    if (referencia !== null && d.valor_do_credor > 0 && d.valor_do_credor < referencia)
       gestao(
-        `O valor do credor (${reais(d.valor_do_credor)}) fica abaixo do mínimo de ${reais(minimo)} para dívida ${d.esfera === 'federal' ? 'federal' : 'do Estado de Alagoas'}.`,
+        `O valor do credor (${reais(d.valor_do_credor)}) fica abaixo da referência de ${reais(referencia)} para dívida ${d.esfera === 'federal' ? 'federal' : 'do Estado de Alagoas'}. A gestão decide se vale.`,
       );
     if (d.pago_em_parte || bomPagoEmParte(d))
       gestao('Já foi pago em parte: a gestão decide caso a caso, pelo processo e pelo valor.');
@@ -209,6 +230,31 @@ export function aplicarFreios(d: DecisaoIA, lido: string): ResultadoTriagem {
     gestao(
       'A IA tirou porque já foi pago em parte: a gestão decide caso a caso, pelo processo e pelo valor.',
     );
+
+  if (descartePorValorMedio(d))
+    gestao(
+      d.valor_do_credor > 0
+        ? `A IA tirou só pelo valor (${reais(d.valor_do_credor)}). Abaixo da referência a gestão decide se vale.`
+        : 'A IA tirou só pelo valor, mas não disse quanto é: a gestão decide.',
+    );
+
+  if (
+    d.decisao === 'BOM' &&
+    d.esfera === 'estadual' &&
+    d.tipo === 'direito_creditorio' &&
+    !motivos.some((m) => m.quem === 'juridico')
+  )
+    return {
+      ...d,
+      provas,
+      decisao: 'ACOMPANHAR',
+      quem_resolve: 'esperar',
+      gancho_para_ligacao: '',
+      pendencias: [
+        'O precatório ainda não saiu. Do Estado de Alagoas, a RGT só compra depois que ele é expedido.',
+        ...d.pendencias,
+      ],
+    };
 
   if (motivos.length === 0) return { ...d, provas };
   const soRegra = motivos.every((m) => m.quem === 'regra_da_rgt');

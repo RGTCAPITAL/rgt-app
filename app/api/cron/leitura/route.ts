@@ -16,6 +16,7 @@ import {
 } from '@/lib/triagem/fila-leitura';
 import { inicioDoDia, limiteUsdDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { lerProcesso } from '@/lib/triagem/ler';
+import { comMesmoCredor } from '@/lib/triagem/mesmo-credor';
 import {
   consultarTribunal,
   consultasDoDia,
@@ -152,13 +153,14 @@ async function rodar(req: Request): Promise<NextResponse> {
           }
           dados = { numero, texto };
         }
-        return lerProcesso(
+        const lida = await lerProcesso(
           c.numero_processo,
           dataBr,
           usarTribunal ? tribunal : async () => SEM_DADOS,
           c.direto,
           { tribunal: dados },
         );
+        return comMesmoCredor(sb, c.id, lida);
       },
     });
     // Quem a IA marcou "Vale ligar" ganha a busca de contato.

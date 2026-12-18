@@ -1,5 +1,5 @@
 import type { Publicacao } from '@/lib/djen/types';
-import { limparTexto, VALOR_MINIMO } from './freios';
+import { limparTexto, VALOR_MINIMO, VALOR_PEQUENO } from './freios';
 
 /**
  * A olhada grátis: antes de gastar com a IA, lê o texto do Diário com regra
@@ -68,6 +68,9 @@ export function olhar(pubs: readonly Pub[], deAlagoas: boolean): Olhada {
   }
   // O teto do Juizado passa do mínimo de Alagoas (R$ 70 mil), então lá não pesa.
   if (juizado && !deAlagoas) return { nivel: 3, motivo: 'Juizado Especial: causa de valor baixo' };
+  // De Alagoas, o valor médio ainda interessa (a gestão decide). Federal nessa
+  // faixa é RPV (até 60 salários mínimos).
+  if (deAlagoas && valor > VALOR_PEQUENO) return { nivel: 2, motivo: `cita ${reais(valor)}` };
   // Abaixo de R$ 1 mil é custa ou parcela, não o crédito.
   if (valor >= 1_000) return { nivel: 3, motivo: `maior valor citado é ${reais(valor)}` };
   if (classes.some((c) => RE_CLASSE_COBRANCA.test(c)))

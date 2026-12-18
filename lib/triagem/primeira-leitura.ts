@@ -124,6 +124,7 @@ export function comoResultado(l: PrimeiraLeitura): ResultadoTriagem {
     motivo_em_uma_frase: l.frase,
     fase: l.motivo === 'nenhum' ? '' : FASE[l.motivo],
     pago_em_parte: false,
+    so_valor_baixo: false,
     tipo: l.motivo === 'rpv' ? 'rpv' : 'indefinido',
     credor: l.credor,
     outros_credores: [],

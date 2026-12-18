@@ -19,6 +19,7 @@ const decisao: DecisaoIA = {
   motivo_em_uma_frase: 'Falta ver o processo de origem.',
   fase: 'expedido',
   pago_em_parte: false,
+  so_valor_baixo: false,
   tipo: 'precatorio',
   credor: 'Pessoa de Teste',
   outros_credores: [],
@@ -251,7 +252,7 @@ describe('decisão guardada (sétima revisão)', () => {
       quem_resolve: 'regra_da_rgt',
     });
     const pendencias = r.ok ? r.resultado.pendencias.join(' ') : '';
-    expect(pendencias).toMatch(/abaixo do mínimo/);
+    expect(pendencias).toMatch(/abaixo da referência/);
     expect(pendencias).toMatch(/pago em parte/);
   });
 

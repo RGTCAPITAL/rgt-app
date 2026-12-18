@@ -13,6 +13,7 @@ import {
   reservar,
 } from '@/lib/triagem/fila-leitura';
 import { lerProcesso } from '@/lib/triagem/ler';
+import { comMesmoCredor } from '@/lib/triagem/mesmo-credor';
 import { gastoDesde, inicioDoDia as meiaNoiteDe, limiteUsdDia } from '@/lib/triagem/limites';
 import { consultarTribunal } from '@/lib/triagem/tribunal';
 import { DECISAO_TEXTO } from '@/lib/triagem/schema';
@@ -82,7 +83,7 @@ export async function triarProcesso(
       ? semSaldo
       : { ok: false, error: 'Este processo já está sendo lido agora.' };
 
-  const leitura = await lerProcesso(
+  const lida = await lerProcesso(
     processo.numero_processo,
     hoje.split('-').reverse().join('/'),
     (cnj, ate) => consultarTribunal(sb, cnj, auth.userId, inicioDoDia, undefined, ate),
@@ -90,6 +91,7 @@ export async function triarProcesso(
     // A tela espera no máximo uns 5 min: a leitura termina antes.
     { prazoMs: PRAZO_BOTAO_MS },
   );
+  const leitura = await comMesmoCredor(sb, processo.id, lida);
   const gravou = await gravarLeitura(sb, reserva.id, camposDaLeitura(leitura));
   if (!leitura.ok) return { ok: false, error: leitura.erro };
   if (gravou !== 'gravou') return { ok: false, error: ERRO_NAO_GRAVOU };
