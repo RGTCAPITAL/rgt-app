@@ -70,7 +70,7 @@ const TEMPO_PRA_OUTRA_DECISAO_MS = 60_000;
 const FOLGA_RECUSA_TOKENS = 150;
 const AVISO_ULTIMA = 'Esta é a sua última chamada: registre a decisão agora com registrar_decisao.';
 
-export const ERRO_TETO = 'A leitura passou do teto de gasto.';
+export const ERRO_TETO = 'A leitura ficou longa demais e parou no meio.';
 export const ERRO_PRAZO = 'A leitura passou do prazo.';
 export const ERRO_DEMOROU = 'A IA demorou demais para responder.';
 
@@ -444,7 +444,7 @@ export async function analisarProcesso(
       e instanceof Anthropic.APIConnectionTimeoutError
         ? ERRO_DEMOROU
         : e instanceof Anthropic.APIError
-          ? 'A IA não respondeu. Pode ser falta de saldo ou instabilidade.'
+          ? 'A IA não respondeu. Tente de novo em alguns minutos.'
           : e instanceof Error
             ? e.message.slice(0, 300)
             : 'Falha desconhecida.';

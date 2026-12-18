@@ -54,7 +54,7 @@ export async function triarProcesso(
   // Cabe uma leitura inteira (o teto dela) no que sobrou do dia?
   const semSaldo = {
     ok: false as const,
-    error: `O limite de US$ ${limite} por dia da IA foi atingido.`,
+    error: 'A IA já leu tudo o que podia hoje. Tente de novo amanhã.',
   };
   if (gasto + CUSTO_RESERVA_USD > limite + 1e-9) return semSaldo;
 

@@ -30,22 +30,20 @@ const dataHora = new Intl.DateTimeFormat('pt-BR', {
   minute: '2-digit',
 });
 const quando = (iso: string) => dataHora.format(new Date(iso));
-const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const inteiro = (v: number) => v.toLocaleString('pt-BR');
 
 const FIM: Record<Fim, string> = {
   quantidade: 'Chegou na quantidade pedida.',
   acabou: 'Olhou todo o Banco: não há mais processos que combinem.',
-  limite: 'Parou no limite de gasto desta busca.',
-  limite_dia: 'Parou no limite de gasto do dia da plataforma.',
   so_busca: 'Só separou, sem a Rita ler.',
   pausada: 'Foi pausada no meio.',
+  nova_vez: 'Chegou a vez seguinte: o que faltou ler passou para ela.',
 };
 
 /** Passou da hora por mais que isso e não começou: a rotina está desligada. */
 const ATRASO_MS = 30 * 60_000;
 
-export function CartaoBusca({ busca: b, dolar }: { busca: BuscaDaTela; dolar: number }) {
+export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
   const [pending, startTransition] = useTransition();
   const [excluir, setExcluir] = useState(false);
   const [abertaEm] = useState(() => Date.now());
@@ -85,12 +83,8 @@ export function CartaoBusca({ busca: b, dolar }: { busca: BuscaDaTela; dolar: nu
                 {selo}
               </span>
             </div>
-            <p className="mt-1 text-sm text-neutral-600">{filtrosEmTexto(b.campos)}</p>
-            <p className="mt-0.5 text-sm text-neutral-600">
-              {quandoEmTexto(b.campos)} · até {inteiro(b.campos.quantos)} processos ·{' '}
-              {b.campos.limiteReais > 0
-                ? `a Rita gasta até ${reais(b.campos.limiteReais)}`
-                : 'sem a Rita ler'}
+            <p className="mt-1 text-sm text-neutral-600">
+              {quandoEmTexto(b.campos)} · até {inteiro(b.campos.quantos)} processos
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
@@ -114,6 +108,15 @@ export function CartaoBusca({ busca: b, dolar }: { busca: BuscaDaTela; dolar: nu
           </div>
         </div>
 
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          {filtrosEmTexto(b.campos).map((f) => (
+            <div key={f.rotulo} className="contents">
+              <dt className="text-neutral-500">{f.rotulo}</dt>
+              <dd className="text-neutral-800">{f.valor}</dd>
+            </div>
+          ))}
+        </dl>
+
         {atrasada && (
           <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             Era para ter rodado em {quando(b.proximaEm!)} e não rodou: a rotina das buscas está
@@ -126,21 +129,22 @@ export function CartaoBusca({ busca: b, dolar }: { busca: BuscaDaTela; dolar: nu
 
         {u ? (
           <div className="space-y-3 border-t border-neutral-100 pt-4">
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Numero rotulo="Encontrados" valor={inteiro(u.encontrados)} />
               <Numero rotulo="Lidos pela Rita" valor={inteiro(u.lidos)} />
               <Numero rotulo="Vale ligar" valor={inteiro(u.vale_ligar)} />
-              <Numero rotulo="Gasto" valor={reais(u.gasto_usd * dolar)} />
             </dl>
             <p className="text-xs text-neutral-500">
               {rodando ? 'Em andamento desde' : 'Última vez:'} {quando(u.iniciada_em)}.{' '}
-              {u.parou && FIM[u.parou as Fim]}
+              {u.parou === 'amanha'
+                ? 'A Rita continua amanhã com os que faltam.'
+                : u.parou && FIM[u.parou as Fim]}
               {u.erro && <span className="text-amber-800">{u.erro}</span>}
             </p>
             {b.semAssunto !== null && b.semAssunto > 0 && (
               <p className="text-xs text-neutral-500">
                 {inteiro(b.semAssunto)} processos já olhados ficaram de fora porque o Diário não diz
-                o assunto.
+                o assunto. Para trazer também, marque &quot;Assunto não identificado&quot;.
               </p>
             )}
           </div>

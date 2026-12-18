@@ -57,6 +57,22 @@ export function jaRequisitado(pubs: readonly Pub[]): boolean {
   );
 }
 
+/** Em que pé está, do mais adiantado ao mais cru. O texto vai no motivo guardado. */
+export const FASES_DA_OLHADA = {
+  precatorio: 'requisição já feita',
+  calculo: 'cálculo aprovado',
+  cobranca: 'já está na fase de cobrança',
+  sentenca: 'ainda na fase de sentença',
+} as const;
+export type Fase = keyof typeof FASES_DA_OLHADA;
+
+export function faseDoTexto(pubs: readonly Pub[]): Fase {
+  if (jaRequisitado(pubs)) return 'precatorio';
+  if (pubs.some((p) => RE_CALCULO_APROVADO.test(normal(p.texto)))) return 'calculo';
+  if (pubs.some((p) => RE_CLASSE_COBRANCA.test(normal(p.classe.nome)))) return 'cobranca';
+  return 'sentenca';
+}
+
 const reais = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
 
 export function olhar(pubs: readonly Pub[], deAlagoas: boolean): Olhada {

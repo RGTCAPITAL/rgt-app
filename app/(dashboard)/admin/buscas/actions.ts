@@ -8,7 +8,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 
 /**
  * Criar, pausar e excluir buscas programadas. Nada aqui gasta: quem gasta é a
- * rotina (/api/cron/buscas), na hora marcada e dentro do limite da busca.
+ * rotina (/api/cron/buscas), na hora marcada e dentro do limite do dia.
  *
  * Só admin e gestão. A tabela não aceita escrita direta do usuário (067), por
  * isso a service role depois de conferir o perfil.

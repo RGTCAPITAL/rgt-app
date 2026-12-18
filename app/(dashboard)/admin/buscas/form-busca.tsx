@@ -9,33 +9,38 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import {
+  ASSUNTOS_DA_BUSCA,
   buscaSchema,
   DEVEDORES,
   DIAS_DA_SEMANA,
   FASES,
   REPETICOES,
-  type Busca,
+  type Repeticao,
 } from '@/lib/busca-programada/busca';
-import { ASSUNTOS } from '@/lib/djen/assunto';
 import { TRIBUNAIS_DJEN } from '@/lib/djen/tribunais';
 import { cn } from '@/lib/utils';
 import { criarBusca } from './actions';
+import { EscolhaVarios } from './escolha-varios';
 
 const CAMPO = 'h-9 w-full rounded-md border border-neutral-200 bg-white px-2 text-sm';
 
 const VAZIO = {
   nome: '',
-  devedor: 'inss' as Busca['devedor'],
-  assunto: '' as NonNullable<Busca['assunto']> | '',
+  devedores: [] as string[],
+  assuntos: [] as string[],
   tribunais: [] as string[],
-  fase: 'todas' as Busca['fase'],
+  fases: [] as string[],
   valorMinimo: '',
+  valorMaximo: '',
   quantos: '2000',
-  repetir: 'semanal' as Busca['repetir'],
-  diaDaSemana: 5,
+  repetir: 'semanal' as Repeticao,
+  dias: [5],
   hora: 22,
-  limiteReais: '20',
 };
+
+const TRIBUNAIS = TRIBUNAIS_DJEN.flatMap((g) =>
+  g.siglas.map((s) => ({ key: s, rotulo: s, grupo: g.titulo })),
+);
 
 /** "1.500,50" vira 1500.5; vazio, null; o que não é número, NaN (o schema recusa). */
 function numero(v: string): number | null {
@@ -48,17 +53,15 @@ function Campo({
   id,
   rotulo,
   ajuda,
-  className,
   children,
 }: {
   id: string;
   rotulo: string;
   ajuda?: string;
-  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn('flex min-w-0 flex-col gap-1.5', className)}>
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{rotulo}</Label>
       {children}
       {ajuda && <span className="text-xs text-neutral-500">{ajuda}</span>}
@@ -66,43 +69,7 @@ function Campo({
   );
 }
 
-function Escolha({
-  id,
-  valor,
-  opcoes,
-  aoMudar,
-  disabled,
-}: {
-  id: string;
-  valor: string;
-  opcoes: readonly { key: string; rotulo: string }[];
-  aoMudar: (v: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <select
-      id={id}
-      className={CAMPO}
-      value={valor}
-      disabled={disabled}
-      onChange={(e) => aoMudar(e.target.value)}
-    >
-      {opcoes.map((o) => (
-        <option key={o.key} value={o.key}>
-          {o.rotulo}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-const DIAS = DIAS_DA_SEMANA.map((d, i) => ({
-  key: String(i),
-  rotulo: d[0].toUpperCase() + d.slice(1),
-}));
-const HORAS = Array.from({ length: 24 }, (_, h) => ({ key: String(h), rotulo: `${h}h` }));
-
-export function FormBusca({ limiteDia }: { limiteDia: number }) {
+export function FormBusca() {
   const [pending, startTransition] = useTransition();
   const [f, setF] = useState(VAZIO);
   const [erro, setErro] = useState<string | null>(null);
@@ -110,17 +77,14 @@ export function FormBusca({ limiteDia }: { limiteDia: number }) {
     setErro(null);
     setF((a) => ({ ...a, ...x }));
   };
-  const alagoas = f.devedor === 'alagoas';
-  const limiteDiaTexto = limiteDia.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   function enviar(e: React.FormEvent) {
     e.preventDefault();
     const lida = buscaSchema.safeParse({
       ...f,
-      assunto: f.assunto || null,
       valorMinimo: numero(f.valorMinimo),
+      valorMaximo: numero(f.valorMaximo),
       quantos: numero(f.quantos) ?? 0,
-      limiteReais: numero(f.limiteReais) ?? 0,
     });
     if (!lida.success) {
       const p = lida.error.issues[0];
@@ -138,6 +102,12 @@ export function FormBusca({ limiteDia }: { limiteDia: number }) {
     });
   }
 
+  /** Uma vez só roda num dia: escolher outro troca. */
+  function virarDia(d: number) {
+    if (f.repetir === 'uma_vez') mudar({ dias: [d] });
+    else mudar({ dias: f.dias.includes(d) ? f.dias.filter((x) => x !== d) : [...f.dias, d] });
+  }
+
   return (
     <Card>
       <CardContent>
@@ -153,101 +123,76 @@ export function FormBusca({ limiteDia }: { limiteDia: number }) {
             />
           </Campo>
 
+          <Campo
+            id="busca-devedor"
+            rotulo="Quem deve"
+            ajuda="Municípios e outros estados não entram: a RGT não compra."
+          >
+            <EscolhaVarios
+              id="busca-devedor"
+              opcoes={DEVEDORES}
+              valor={f.devedores}
+              aoMudar={(devedores) => mudar({ devedores })}
+              textoTodos="Todos que a RGT compra"
+            />
+          </Campo>
+          <Campo id="busca-assunto" rotulo="Assunto">
+            <EscolhaVarios
+              id="busca-assunto"
+              opcoes={ASSUNTOS_DA_BUSCA}
+              valor={f.assuntos}
+              aoMudar={(assuntos) => mudar({ assuntos })}
+              textoTodos="Todos os assuntos"
+            />
+          </Campo>
+          <Campo id="busca-tribunal" rotulo="Tribunal">
+            <EscolhaVarios
+              id="busca-tribunal"
+              opcoes={TRIBUNAIS}
+              valor={f.tribunais}
+              aoMudar={(tribunais) => mudar({ tribunais })}
+              textoTodos="Todos os tribunais"
+            />
+          </Campo>
+          <Campo
+            id="busca-fase"
+            rotulo="Fase"
+            ajuda={
+              f.devedores.includes('alagoas')
+                ? 'Do Estado de Alagoas só entra precatório já pedido.'
+                : undefined
+            }
+          >
+            <EscolhaVarios
+              id="busca-fase"
+              opcoes={FASES}
+              valor={f.fases}
+              aoMudar={(fases) => mudar({ fases })}
+              textoTodos="Todas as fases"
+            />
+          </Campo>
           <div className="grid grid-cols-2 gap-3">
-            <Campo id="busca-devedor" rotulo="Quem deve">
-              <Escolha
-                id="busca-devedor"
-                valor={f.devedor}
-                opcoes={DEVEDORES}
-                aoMudar={(v) =>
-                  mudar({
-                    devedor: v as Busca['devedor'],
-                    // Alagoas: só TJAL e só precatório já expedido.
-                    ...(v === 'alagoas'
-                      ? { tribunais: [], fase: 'precatorio' as const }
-                      : alagoas && { fase: 'todas' as const }),
-                  })
-                }
-              />
-            </Campo>
-            <Campo id="busca-assunto" rotulo="Assunto">
-              <Escolha
-                id="busca-assunto"
-                valor={f.assunto}
-                opcoes={[{ key: '', rotulo: 'Qualquer assunto' }, ...ASSUNTOS]}
-                aoMudar={(v) => mudar({ assunto: v as typeof f.assunto })}
-              />
-            </Campo>
-            <Campo id="busca-fase" rotulo="Fase">
-              <Escolha
-                id="busca-fase"
-                valor={f.fase}
-                opcoes={FASES}
-                disabled={alagoas}
-                aoMudar={(v) => mudar({ fase: v as Busca['fase'] })}
-              />
-            </Campo>
             <Campo id="busca-valor" rotulo="Valor a partir de (R$)">
               <Input
                 id="busca-valor"
                 inputMode="decimal"
                 value={f.valorMinimo}
-                placeholder="Qualquer valor"
+                placeholder="Qualquer"
                 onChange={(e) => mudar({ valorMinimo: e.target.value })}
+              />
+            </Campo>
+            <Campo id="busca-valor-ate" rotulo="Valor até (R$)">
+              <Input
+                id="busca-valor-ate"
+                inputMode="decimal"
+                value={f.valorMaximo}
+                placeholder="Qualquer"
+                onChange={(e) => mudar({ valorMaximo: e.target.value })}
               />
             </Campo>
           </div>
 
-          {alagoas ? (
-            <p className="text-xs text-neutral-500">
-              Dívida do Estado de Alagoas: só no TJAL e só com o precatório já expedido.
-            </p>
-          ) : (
-            <details className="rounded-md border border-neutral-200 px-3 py-2">
-              <summary className="cursor-pointer text-sm text-neutral-800">
-                Tribunais:{' '}
-                <span className="font-medium">
-                  {f.tribunais.length === 0 ? 'todos' : f.tribunais.join(', ')}
-                </span>
-              </summary>
-              <div className="mt-3 space-y-3">
-                {TRIBUNAIS_DJEN.map((g) => (
-                  <fieldset key={g.titulo}>
-                    <legend className="mb-1.5 text-xs text-neutral-500">{g.titulo}</legend>
-                    <div className="flex flex-wrap gap-1.5">
-                      {g.siglas.map((s) => {
-                        const marcado = f.tribunais.includes(s);
-                        return (
-                          <button
-                            key={s}
-                            type="button"
-                            aria-pressed={marcado}
-                            onClick={() =>
-                              mudar({
-                                tribunais: marcado
-                                  ? f.tribunais.filter((x) => x !== s)
-                                  : [...f.tribunais, s],
-                              })
-                            }
-                            className={cn(
-                              'rounded-md border px-2 py-1 text-xs transition',
-                              marcado
-                                ? 'border-neutral-900 bg-neutral-900 text-white'
-                                : 'border-neutral-200 text-neutral-700 hover:border-neutral-400',
-                            )}
-                          >
-                            {s}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                ))}
-              </div>
-            </details>
-          )}
-
-          <div className="grid grid-cols-2 gap-3 border-t border-neutral-100 pt-5">
+          <div className="space-y-4 border-t border-neutral-100 pt-5">
             <Campo id="busca-quantos" rotulo="Quantos processos">
               <Input
                 id="busca-quantos"
@@ -256,43 +201,68 @@ export function FormBusca({ limiteDia }: { limiteDia: number }) {
                 onChange={(e) => mudar({ quantos: e.target.value })}
               />
             </Campo>
-            <Campo id="busca-repetir" rotulo="Repetir">
-              <Escolha
-                id="busca-repetir"
-                valor={f.repetir}
-                opcoes={REPETICOES}
-                aoMudar={(v) => mudar({ repetir: v as Busca['repetir'] })}
-              />
-            </Campo>
-            <Campo id="busca-dia" rotulo="Dia">
-              <Escolha
-                id="busca-dia"
-                valor={String(f.diaDaSemana)}
-                opcoes={DIAS}
-                aoMudar={(v) => mudar({ diaDaSemana: Number(v) })}
-              />
-            </Campo>
-            <Campo id="busca-hora" rotulo="Hora">
-              <Escolha
-                id="busca-hora"
-                valor={String(f.hora)}
-                opcoes={HORAS}
-                aoMudar={(v) => mudar({ hora: Number(v) })}
-              />
-            </Campo>
-            <Campo
-              id="busca-limite"
-              rotulo="A Rita pode gastar até (R$), por vez"
-              ajuda={`Com 0, só separa e a Rita não lê. Hoje a leitura automática inteira para em ${limiteDiaTexto} por dia.`}
-              className="col-span-2"
-            >
-              <Input
-                id="busca-limite"
-                inputMode="decimal"
-                value={f.limiteReais}
-                onChange={(e) => mudar({ limiteReais: e.target.value })}
-              />
-            </Campo>
+            <div className="grid grid-cols-2 gap-3">
+              <Campo id="busca-repetir" rotulo="Repetir">
+                <select
+                  id="busca-repetir"
+                  className={CAMPO}
+                  value={f.repetir}
+                  onChange={(e) => {
+                    const repetir = e.target.value as Repeticao;
+                    mudar({ repetir, dias: repetir === 'uma_vez' ? f.dias.slice(0, 1) : f.dias });
+                  }}
+                >
+                  {REPETICOES.map((r) => (
+                    <option key={r.key} value={r.key}>
+                      {r.rotulo}
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+              <Campo id="busca-hora" rotulo="Hora">
+                <select
+                  id="busca-hora"
+                  className={CAMPO}
+                  value={f.hora}
+                  onChange={(e) => mudar({ hora: Number(e.target.value) })}
+                >
+                  {Array.from({ length: 24 }, (_, h) => (
+                    <option key={h} value={h}>
+                      {h}h
+                    </option>
+                  ))}
+                </select>
+              </Campo>
+            </div>
+            {f.repetir !== 'diaria' && (
+              <fieldset>
+                <legend className="mb-1.5 text-sm font-medium text-neutral-900">
+                  {f.repetir === 'uma_vez' ? 'Dia' : 'Dias'}
+                </legend>
+                <div className="grid grid-cols-7 gap-1">
+                  {DIAS_DA_SEMANA.map((d, i) => {
+                    const marcado = f.dias.includes(i);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        aria-pressed={marcado}
+                        aria-label={d}
+                        onClick={() => virarDia(i)}
+                        className={cn(
+                          'h-9 rounded-md border text-xs transition',
+                          marcado
+                            ? 'border-neutral-900 bg-neutral-900 text-white'
+                            : 'border-neutral-200 text-neutral-700 hover:border-neutral-400',
+                        )}
+                      >
+                        {d.slice(0, 3)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
           </div>
 
           {erro && (

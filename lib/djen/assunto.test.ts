@@ -6,22 +6,28 @@ const de = (texto: string, classe = 'CUMPRIMENTO DE SENTENçA') =>
 
 describe('assuntosDoProcesso', () => {
   it.each([
+    ['conceder aposentadoria por idade', ['aposentadoria_idade']],
+    ['conceder aposentadoria por idade rural', ['aposentadoria_rural']],
+    ['direito à isenção do imposto de renda por doença grave', ['imposto_doenca']],
     ['Objetiva a concessão de aux&iacute;lio-acidente', ['auxilio_acidente']],
     ['condeno o INSS a implantar o benefício de auxílio acidente', ['auxilio_acidente']],
-    ['pedido de aposentadoria por invalidez', ['incapacidade']],
-    ['conceder aposentadoria por tempo de contribuição', ['aposentadoria']],
+    ['pedido de aposentadoria por invalidez', ['invalidez']],
+    ['conceder aposentadoria por tempo de contribuição', ['aposentadoria_tempo']],
     ['concessão do Benefício de Prestação Continuada (LOAS)', ['bpc']],
     ['A autora pleiteia salário-maternidade', ['maternidade']],
-    ['pagamento de licença-prêmio a servidora pública estadual', ['servidor']],
+    ['pagamento de licença-prêmio a servidora pública estadual', ['servidor', 'licenca_ferias']],
     [
       'restabelecer o auxílio-doença e conceder auxílio-acidente',
-      ['auxilio_acidente', 'incapacidade'],
+      ['auxilio_acidente', 'auxilio_doenca'],
     ],
   ])('%s', (texto, esperado) => {
     expect(de(texto)).toEqual(esperado);
   });
   it.each([
-    ['Assunto: [Aposentadoria Rural (Art. 48/51)]', ['aposentadoria']],
+    ['Assunto: [Aposentadoria Rural (Art. 48/51)]', ['aposentadoria_rural']],
+    ['Assunto: [Pessoa com Deficiência]', ['bpc']],
+    ['Assunto: [Auxílio-Reclusão (Art. 80), Concessão]', ['reclusao']],
+    ['Cumprimento (12078) / [Abono de Permanência]', ['abono_permanencia']],
     ['PROCEDIMENTO COMUM (7)/ [Pensão por Morte]', ['pensao']],
     [
       'Processo 0004488-05.2023.8.26.0127/01 - Precatório - Auxílio-Acidente (Art. 86) - Fulano - INSS',
@@ -34,6 +40,9 @@ describe('assuntosDoProcesso', () => {
     'Justifique: quesitos específicos: auxílio-acidente. Quesitos para as hipóteses de pedido',
     'Em caso de pedido de auxílio-acidente: caso tenha sido detectada doença',
     'Em se tratando de benefício assistencial, deve-se observar o INPC',
+    'Requer a solicitação de prorrogação de prazo',
+    'O pagamento terá o desconto do seguro-desemprego recebido',
+    'Implantação/revisão do benefício no prazo de 10 dias',
     'Não receber outro benefício, exceto auxílio-acidente e pensão por morte',
   ])('citado de passagem não é o assunto: %s', (texto) => {
     expect(de(texto)).toEqual([]);
@@ -43,7 +52,7 @@ describe('assuntosDoProcesso', () => {
       de(
         'Pretende a concessão de auxílio por incapacidade temporária. Quesito 1. Pedido de auxílio-acidente. Quesito 2. Quesito 3. Concessão de LOAS',
       ),
-    ).toEqual(['incapacidade']);
+    ).toEqual(['auxilio_doenca']);
   });
   it('fica o mais pedido, não o citado uma vez', () => {
     expect(

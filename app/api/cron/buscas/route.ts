@@ -17,8 +17,9 @@ import { SEM_DADOS } from '@/lib/triagem/tribunal';
  *
  * DESLIGADA em produção, como a leitura automática: sem
  * LEITURA_AUTOMATICA_LIGADA=1 responde 404. Só responde a quem manda o
- * CRON_SECRET. Gasta a IA, dentro do limite de cada busca e do limite do dia
- * da leitura automática (LEITURA_LIMITE_USD_DIA). Não consulta a Judit.
+ * CRON_SECRET. Gasta a IA, dentro do limite do dia da leitura automática
+ * (LEITURA_LIMITE_USD_DIA). Não consulta a Judit. `?sem_ler=1` só separa, sem
+ * a IA ler nem gastar.
  */
 
 export const dynamic = 'force-dynamic';
@@ -49,6 +50,7 @@ async function rodar(req: Request): Promise<NextResponse> {
       limiteUsdDia: Math.min(numeroDoAmbiente('LEITURA_LIMITE_USD_DIA', 4), limiteUsdDia()),
       tempoMs: TEMPO_MS,
       paralelo: PARALELO,
+      semLer: new URL(req.url).searchParams.get('sem_ler') === '1',
       deveParar: () => req.signal.aborted,
       ler: async (c) =>
         comMesmoCredor(

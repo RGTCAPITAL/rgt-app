@@ -5,15 +5,15 @@ vi.mock('@/lib/djen/client', () => ({ buscarPorCnj: vi.fn() }));
 
 import type { Assunto } from '@/lib/djen/assunto';
 import type { Candidato } from '@/lib/triagem/fila-leitura';
-import { combina, doDevedor, voltaDaBusca } from './rodar';
-import type { Busca } from './busca';
+import { combina, devedorDe, doDevedor, voltaDaBusca } from './rodar';
+import { DEVEDORES, type Busca } from './busca';
 
 // Nomes e números fictícios (repo público).
 type L = Record<string, unknown>;
 
 /** Um Supabase de mentira, em memória, com o que a busca usa. */
+let n = 0;
 function bancoFalso(t: Record<string, L[]>) {
-  let n = 0;
   const from = (nome: string) => {
     const filtros: ((l: L) => boolean)[] = [];
     let faixa: [number, number] | null = null;
@@ -54,6 +54,7 @@ function bancoFalso(t: Record<string, L[]>) {
       order: () => q,
       returns: () => q,
       not: () => q,
+      or: () => q,
       limit: () => q,
       eq: (c: string, v: unknown) => (filtros.push((l) => l[c] === v), q),
       neq: (c: string, v: unknown) => (filtros.push((l) => l[c] !== v), q),
@@ -79,16 +80,16 @@ const HORA = '2026-12-19T01:00:00.000Z'; // sexta, 22h em Brasília
 
 const campos = (extra: Partial<Busca> = {}): Busca => ({
   nome: 'Teste',
-  devedor: 'inss',
-  assunto: 'auxilio_acidente',
+  devedores: ['inss'],
+  assuntos: ['auxilio_acidente'],
   tribunais: [],
-  fase: 'todas',
+  fases: [],
   valorMinimo: null,
+  valorMaximo: null,
   quantos: 10,
   repetir: 'semanal',
-  diaDaSemana: 5,
+  dias: [5],
   hora: 22,
-  limiteReais: 580, // US$ 100
   ...extra,
 });
 
@@ -118,6 +119,7 @@ beforeEach(() => {
     prospeccao_precatorios: [processo(1), processo(2), processo(3)],
   };
   vi.useFakeTimers({ now: AGORA });
+  vi.setSystemTime(AGORA); // o relógio de mentira passa de um teste para o outro
 });
 
 /** A olhada: por padrão todos são de auxílio-acidente; grava na linha, como a de verdade. */
@@ -198,7 +200,7 @@ describe('voltaDaBusca', () => {
       processo(4, { ente_devedor_nome: 'UNIÃO FEDERAL' }),
       processo(1, { id: 'copia' }),
     );
-    const r = await volta({ ver: olhada({ p2: ['aposentadoria'], p3: [] }) });
+    const r = await volta({ ver: olhada({ p2: ['aposentadoria_idade'], p3: [] }) });
     expect(r).toMatchObject({ encontrados: 1, lidos: 1 });
     expect(pagos).toEqual(['p1']);
   });
@@ -221,26 +223,47 @@ describe('voltaDaBusca', () => {
     expect(pagos).toEqual(['p3', 'p1', 'p2']);
   });
 
-  it('limite da busca: não começa leitura que pode passar dele', async () => {
-    t.buscas_programadas[0].campos = campos({ limiteReais: 5.8 }); // US$ 1
-    // Cada uma reserva US$ 0,60 e custa US$ 0,50: só cabe uma.
-    expect(await volta({}, 'BOM', 0.5)).toMatchObject({ fim: 'limite', lidos: 1 });
-  });
-
-  it('limite do dia vence o da busca, e conta o que já foi gasto hoje', async () => {
-    t.processo_triagens.push({
-      id: 'x',
-      prospeccao_id: 'outro',
-      custo_usd: 3.8,
-      created_at: new Date(AGORA - 1000).toISOString(),
+  it('vários assuntos e vários devedores: entra quem tem qualquer um deles', async () => {
+    t.buscas_programadas[0].campos = campos({
+      devedores: ['inss', 'correios'],
+      assuntos: ['auxilio_acidente', 'trabalhista', 'nao_identificado'],
     });
-    expect(await volta({ limiteUsdDia: 4 })).toMatchObject({ fim: 'limite_dia', lidos: 0 });
-    expect(pagos).toEqual([]);
+    t.prospeccao_precatorios.push(
+      processo(4, { ente_devedor_nome: 'EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS' }),
+      processo(5, { ente_devedor_nome: 'UNIÃO FEDERAL' }),
+    );
+    const ver = olhada({ p2: ['pensao'], p3: [], p4: ['trabalhista'] });
+    await volta({ ver });
+    expect(pagos.sort()).toEqual(['p1', 'p3', 'p4']);
   });
 
-  it('limite zero: só separa, a IA não lê', async () => {
-    t.buscas_programadas[0].campos = campos({ limiteReais: 0 });
-    expect(await volta()).toMatchObject({ fim: 'so_busca', encontrados: 3, lidos: 0 });
+  it('acabou o limite do dia: continua aberta e termina no dia seguinte', async () => {
+    const hoje = { limiteUsdDia: 1 };
+    // Cada uma reserva US$ 0,60 e custa US$ 0,50: só cabe uma por dia.
+    const r = await volta(hoje, 'BOM', 0.5);
+    expect(r).toMatchObject({ fim: null, esperar: true, falha: null, lidos: 1 });
+    expect(t.busca_execucoes[0]).toMatchObject({ status: 'rodando', parou: 'amanha' });
+
+    vi.setSystemTime(AGORA + 24 * 3600_000);
+    const amanha = { inicioDoDia: '2026-12-19T00:00:00-03:00', limiteUsdDia: 100 };
+    expect(await volta(amanha)).toMatchObject({ fim: 'acabou', lidos: 3, esperar: false });
+    expect(t.busca_execucoes).toHaveLength(1);
+  });
+
+  it('chegou a vez seguinte com a anterior aberta: fecha uma e a outra lê o que faltou', async () => {
+    await volta({ limiteUsdDia: 1 }, 'BOM', 0.5);
+    vi.setSystemTime(Date.parse('2026-12-25T22:05:00-03:00'));
+    const r = await volta({ inicioDoDia: '2026-12-25T00:00:00-03:00' });
+    expect(t.busca_execucoes[0]).toMatchObject({ status: 'feita', parou: 'nova_vez' });
+    expect(r).toMatchObject({ fim: 'acabou', encontrados: 2, lidos: 2 });
+  });
+
+  it('sem ler: só separa, a IA não lê', async () => {
+    expect(await volta({ semLer: true })).toMatchObject({
+      fim: 'so_busca',
+      encontrados: 3,
+      lidos: 0,
+    });
     expect(pagos).toEqual([]);
   });
 
@@ -299,27 +322,50 @@ describe('voltaDaBusca', () => {
 });
 
 describe('combina', () => {
-  const b = { assunto: null, fase: 'todas' as const, valorMinimo: 100_000 };
+  const b = { assuntos: [], fases: [], valorMinimo: 100_000, valorMaximo: 500_000 };
   const o = (motivo: string) => ({ motivo, assuntos: [] });
-  it('valor menor no texto sai; sem valor no texto fica para a IA descobrir', () => {
+  it('valor de fora da faixa sai; sem valor no texto fica para a IA descobrir', () => {
     expect(combina(b, o('cita R$ 150.000'))).toBe(true);
     expect(combina(b, o('maior valor citado é R$ 99.999'))).toBe(false);
+    expect(combina(b, o('cita R$ 600.000'))).toBe(false);
     expect(combina(b, o('cálculo aprovado'))).toBe(true);
   });
-  it('fase', () => {
+  it('fase: qualquer uma das escolhidas', () => {
     const pedido = o('cita R$ 150.000 · requisição já feita');
-    expect(combina({ ...b, fase: 'precatorio' }, pedido)).toBe(true);
-    expect(combina({ ...b, fase: 'a_expedir' }, pedido)).toBe(false);
-    expect(combina({ ...b, fase: 'precatorio' }, o('cálculo aprovado'))).toBe(false);
+    expect(combina({ ...b, fases: ['precatorio'] }, pedido)).toBe(true);
+    expect(combina({ ...b, fases: ['calculo', 'cobranca'] }, pedido)).toBe(false);
+    expect(combina({ ...b, fases: ['precatorio', 'calculo'] }, o('cálculo aprovado'))).toBe(true);
+    expect(combina({ ...b, fases: ['sentenca'] }, o('sem publicação no Diário'))).toBe(false);
+  });
+  it('do Estado de Alagoas, só precatório já pedido', () => {
+    expect(combina(b, o('cálculo aprovado'), true)).toBe(false);
+    expect(combina(b, o('requisição já feita'), true)).toBe(true);
   });
 });
 
-it('doDevedor', () => {
-  const l = (nome: string | null, esfera = 'Federal', tribunal = 'TRF3') =>
+describe('quem deve', () => {
+  const l = (nome: string | null, esfera: string | null = 'Federal', tribunal = 'TRF3') =>
     processo(1, { ente_devedor_nome: nome, esfera, tribunal }) as never;
-  expect(doDevedor(l('UNIÃO FEDERAL (AGU)'), 'uniao')).toBe(true);
-  expect(doDevedor(l('INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS'), 'uniao')).toBe(false);
-  expect(doDevedor(l(null), 'federal')).toBe(true);
-  expect(doDevedor(l('ESTADO DE ALAGOAS', 'Estadual', 'TJAL'), 'alagoas')).toBe(true);
-  expect(doDevedor(l('ESTADO DE BAHIA', 'Estadual', 'TJBA'), 'alagoas')).toBe(false);
+  it.each([
+    ['UNIÃO FEDERAL (AGU) - DF', 'uniao'],
+    ['ADVOCACIA GERAL DA UNIAO', 'uniao'],
+    ['UNIÃO FEDERAL (PGFN)', 'uniao'],
+    ['INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS', 'inss'],
+    ['AGêNCIA DO INSS DE CIDADE DE TESTE', 'inss'],
+    ['EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS', 'correios'],
+    ['UNIVERSIDADE FEDERAL DE PERNAMBUCO - UFPE', 'ensino'],
+    ['INSTITUTO FEDERAL DE EDUCACAO, CIENCIA E TECNOLOGIA', 'ensino'],
+    ['INCRA', 'outros_federais'],
+    [null, 'nao_identificado'],
+  ])('%s → %s', (nome, esperado) => {
+    expect(devedorDe(l(nome))).toBe(esperado);
+    expect(DEVEDORES.some((d) => d.key === esperado)).toBe(true);
+    expect(doDevedor(l(nome), [])).toBe(true);
+  });
+  it('estado: só Alagoas; município e outro estado não', () => {
+    expect(devedorDe(l('ESTADO DE ALAGOAS', 'Estadual', 'TJAL'))).toBe('alagoas');
+    expect(devedorDe(l('ESTADO DE BAHIA', 'Estadual', 'TJBA'))).toBeNull();
+    expect(devedorDe(l('MUNICIPIO DE TESTE', 'Municipal', 'TJAL'))).not.toBe('inss');
+    expect(devedorDe(l(null, null, 'TRT2'))).toBe('nao_identificado');
+  });
 });

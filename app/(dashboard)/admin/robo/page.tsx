@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 import { exigirPerfil } from '@/lib/auth/roles';
 import { iaConfigurada } from '@/lib/ia/client';
 import { SectionHero } from '@/components/ui/section-hero';
-import { MODELO_ROBO } from '@/lib/whatsapp/robo/claude';
 import { Simulador } from './simulador';
 import { PainelConexao } from './painel-conexao';
 
@@ -19,7 +18,7 @@ export default async function RoboPage() {
       />
       <PainelConexao />
       {iaConfigurada() ? (
-        <Simulador modelo={MODELO_ROBO} />
+        <Simulador />
       ) : (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           A chave da Anthropic não está configurada neste ambiente.

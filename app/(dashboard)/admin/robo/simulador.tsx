@@ -10,10 +10,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import type { MensagemHistorico, PlanoRobo } from '@/lib/whatsapp/robo/decidir';
 import { ROTULO_DADO, valorDado, type DadosColetados } from '@/lib/whatsapp/robo/schema';
-import type { UsoIA } from '@/lib/whatsapp/robo/claude';
 import { simularRobo } from './actions';
 
-type Passo = { plano: PlanoRobo; uso: UsoIA | null };
+type Passo = { plano: PlanoRobo };
 
 const FONTE: Record<PlanoRobo['fonte'], { rotulo: string; explica: string; cor: string }> = {
   freio_entrada: {
@@ -41,7 +40,7 @@ const FONTE: Record<PlanoRobo['fonte'], { rotulo: string; explica: string; cor: 
 const ABERTURA_FRIA =
   'Olá! Aqui é da RGT Capital. Vimos que você tem um processo com ofício requisitório expedido. Podemos conversar sobre ele?';
 
-export function Simulador({ modelo }: { modelo: string }) {
+export function Simulador() {
   const [credor, setCredor] = useState('José Ribamar da Silva');
   const [tribunal, setTribunal] = useState('TJAL');
   const [devedor, setDevedor] = useState('Estado de Alagoas');
@@ -57,7 +56,6 @@ export function Simulador({ modelo }: { modelo: string }) {
   const [parou, setParou] = useState<{ motivo: string; urgente: boolean; optout: boolean } | null>(
     null,
   );
-  const [custo, setCusto] = useState(0);
   const [texto, setTexto] = useState('');
   const [pending, startTransition] = useTransition();
 
@@ -71,7 +69,6 @@ export function Simulador({ modelo }: { modelo: string }) {
     setUltimo(null);
     setDados(null);
     setParou(null);
-    setCusto(0);
     setTexto('');
   }
 
@@ -105,8 +102,8 @@ export function Simulador({ modelo }: { modelo: string }) {
         return;
       }
 
-      const { plano, uso } = r;
-      setUltimo({ plano, uso });
+      const { plano } = r;
+      setUltimo({ plano });
       if (plano.enviar) {
         setFontes((f) => ({ ...f, [comPessoa.length]: plano.fonte }));
         setHistorico([...comPessoa, { autor: 'bot', conteudo: plano.enviar }]);
@@ -114,7 +111,6 @@ export function Simulador({ modelo }: { modelo: string }) {
       if (plano.recusouPreco) setRecusasDePreco((n) => n + 1);
       setNaoEntendidas((n) => (plano.naoEntendeu ? n + 1 : 0));
       if (plano.dados) setDados(plano.dados);
-      if (uso) setCusto((c) => c + uso.custoUsd);
       if (plano.pausar || plano.optout) {
         setParou({
           motivo: plano.pausar?.motivo ?? '',
@@ -263,13 +259,6 @@ export function Simulador({ modelo }: { modelo: string }) {
               {ultimo.plano.gatilho && (
                 <p className="text-xs text-neutral-500">Gatilho: {ultimo.plano.gatilho}</p>
               )}
-              {ultimo.uso && (
-                <p className="text-xs text-neutral-500">
-                  {ultimo.uso.entrada + ultimo.uso.cacheLeitura + ultimo.uso.cacheEscrita} tokens de
-                  entrada ({ultimo.uso.cacheLeitura} do cache) · {ultimo.uso.saida} de saída · US${' '}
-                  {ultimo.uso.custoUsd.toFixed(4)}
-                </p>
-              )}
             </div>
           ) : (
             <p className="text-sm text-neutral-500">Nada ainda.</p>
@@ -287,13 +276,6 @@ export function Simulador({ modelo }: { modelo: string }) {
               </div>
             ))}
           </dl>
-        </Painel>
-
-        <Painel titulo="Custo desta conversa">
-          <p className="text-2xl font-semibold text-neutral-900">US$ {custo.toFixed(4)}</p>
-          <p className="text-xs text-neutral-500">
-            Modelo {modelo}. Respostas do freio não custam nada.
-          </p>
         </Painel>
       </aside>
     </div>

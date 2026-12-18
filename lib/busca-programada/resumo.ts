@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { lerListasIA } from '@/lib/prospeccao/listas-ia';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
-import { buscaSchema, type Busca } from './busca';
+import { CAMPOS_BANCO, type LinhaBanco } from '@/lib/triagem/fila-leitura';
+import { buscaSchema, SEM_ASSUNTO, type Busca } from './busca';
+import { doDevedor } from './rodar';
 
 /** O que a página Busca programada mostra de cada busca. Só lê. */
 
@@ -13,7 +15,6 @@ export type VezDaBusca = {
   encontrados: number;
   lidos: number;
   vale_ligar: number;
-  gasto_usd: number;
   iniciada_em: string;
   terminada_em: string | null;
 };
@@ -52,19 +53,23 @@ export async function idsDaBusca(sb: SupabaseClient, buscaId: string): Promise<S
   return new Set(linhas.map((l) => l.prospeccao_id));
 }
 
+/** Já olhados, do devedor e tribunal pedidos, que o Diário não diz sobre o que são. */
 async function contarSemAssunto(sb: SupabaseClient, b: Busca): Promise<number | null> {
-  let q = sb
-    .from('prospeccao_precatorios')
-    .select('id', { count: 'exact', head: true })
-    .not('olhada_em', 'is', null)
-    .eq('assuntos', '{}');
-  q = b.devedor === 'alagoas' ? q.eq('tribunal', 'TJAL') : q.eq('esfera', 'Federal');
-  if (b.devedor === 'inss') q = q.ilike('ente_devedor_nome', '%SEGURO SOCIAL%');
-  if (b.devedor === 'uniao') q = q.ilike('ente_devedor_nome', 'UNI%');
-  if (b.tribunais.length > 0) q = q.in('tribunal', b.tribunais);
-  const { count, error } = await q;
-  if (error) console.error('[buscas] sem assunto:', error.message);
-  return error ? null : count;
+  try {
+    const linhas = await lerTudo<LinhaBanco>('sem assunto', (de, ate) => {
+      let q = sb
+        .from('prospeccao_precatorios')
+        .select(CAMPOS_BANCO)
+        .not('olhada_em', 'is', null)
+        .eq('assuntos', '{}');
+      if (b.tribunais.length > 0) q = q.in('tribunal', b.tribunais);
+      return q.order('id').range(de, ate).returns<LinhaBanco[]>();
+    });
+    return linhas.filter((l) => doDevedor(l, b.devedores)).length;
+  } catch (e) {
+    console.error('[buscas] sem assunto:', e);
+    return null;
+  }
 }
 
 export async function lerBuscas(sb: SupabaseClient): Promise<BuscaDaTela[]> {
@@ -83,18 +88,18 @@ export async function lerBuscas(sb: SupabaseClient): Promise<BuscaDaTela[]> {
         console.error('[buscas] campos inválidos:', b.id);
         return null;
       }
+      const { assuntos } = campos.data;
+      const pedeAssunto = assuntos.length > 0 && !assuntos.includes(SEM_ASSUNTO);
       const [ultima, ids, semAssunto] = await Promise.all([
         sb
           .from('busca_execucoes')
-          .select(
-            'status, parou, erro, encontrados, lidos, vale_ligar, gasto_usd, iniciada_em, terminada_em',
-          )
+          .select('status, parou, erro, encontrados, lidos, vale_ligar, iniciada_em, terminada_em')
           .eq('busca_id', b.id)
           .order('iniciada_em', { ascending: false })
           .limit(1)
           .maybeSingle<VezDaBusca>(),
         idsDaBusca(sb, b.id),
-        campos.data.assunto ? contarSemAssunto(sb, campos.data) : null,
+        pedeAssunto ? contarSemAssunto(sb, campos.data) : null,
       ]);
       if (ultima.error) throw new Error(`vezes da busca: ${ultima.error.message}`);
       const daqui = listas.filter((i) => ids.has(i.id));
@@ -103,7 +108,7 @@ export async function lerBuscas(sb: SupabaseClient): Promise<BuscaDaTela[]> {
         ativa: b.ativa,
         proximaEm: b.proxima_em,
         campos: campos.data,
-        ultima: ultima.data && { ...ultima.data, gasto_usd: Number(ultima.data.gasto_usd) },
+        ultima: ultima.data,
         prontos: daqui.filter((i) => i.visao === 'prontos').length,
         semTelefone: daqui.filter((i) => i.visao === 'sem-telefone').length,
         semAssunto,

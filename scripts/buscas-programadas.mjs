@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Roda as buscas programadas (/admin/buscas) no computador do Mateo, com o app
- * aberto em outra janela (`npm run dev`). GASTA saldo da IA, dentro do limite
- * de cada busca e do limite do dia.
+ * aberto em outra janela (`npm run dev`). GASTA saldo da IA, até o limite do
+ * dia (LEITURA_LIMITE_USD_DIA); o que faltar continua no dia seguinte.
  *
  *   node scripts/buscas-programadas.mjs          roda as que já deram a hora e sai
  *   node scripts/buscas-programadas.mjs --ficar  fica aberto e roda cada uma na hora
+ *   ... --sem-ler                                só separa, sem a IA ler (de graça)
  *
  * O andamento sai na tela e em scripts/buscas-AAAA-MM-DD.log.
  */
@@ -17,7 +18,9 @@ import { fileURLToPath } from 'node:url';
 
 const FICAR = process.argv.includes('--ficar');
 const PASTA = dirname(fileURLToPath(import.meta.url));
-const URL_LOCAL = `http://localhost:${process.env.PORTA ?? '3001'}/api/cron/buscas`;
+const URL_LOCAL = `http://localhost:${process.env.PORTA ?? '3001'}/api/cron/buscas${
+  process.argv.includes('--sem-ler') ? '?sem_ler=1' : ''
+}`;
 
 try {
   process.loadEnvFile(join(PASTA, '..', '.env.local'));
@@ -102,4 +105,9 @@ for (;;) {
   }
   falhas = 0;
   if (d.fim) log(`Busca terminada: ${d.fim}.`);
+  if (d.esperar) {
+    log('O limite do dia acabou. O que falta continua amanhã.');
+    if (!FICAR) break;
+    await dormir(30 * 60_000);
+  }
 }

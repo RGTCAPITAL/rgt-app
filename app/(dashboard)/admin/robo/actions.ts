@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { exigirPerfil } from '@/lib/auth/roles';
 import { iaConfigurada } from '@/lib/ia/client';
 import { decidirProximoPasso, type PlanoRobo } from '@/lib/whatsapp/robo/decidir';
-import { chamarClaude, type UsoIA } from '@/lib/whatsapp/robo/claude';
+import { chamarClaude } from '@/lib/whatsapp/robo/claude';
 import { LIMITE_TEXTO_WHATSAPP } from '@/lib/whatsapp/conversas';
 
 const entradaSchema = z.object({
@@ -38,7 +38,7 @@ export type EntradaSimulador = z.infer<typeof entradaSchema>;
  */
 export async function simularRobo(
   input: EntradaSimulador,
-): Promise<{ ok: true; plano: PlanoRobo; uso: UsoIA | null } | { ok: false; error: string }> {
+): Promise<{ ok: true; plano: PlanoRobo } | { ok: false; error: string }> {
   const auth = await exigirPerfil(['admin', 'gestao']);
   if (!auth.ok) return { ok: false, error: auth.error };
   if (!iaConfigurada()) return { ok: false, error: 'ANTHROPIC_API_KEY não configurada.' };
@@ -49,12 +49,10 @@ export async function simularRobo(
     return { ok: false, error: 'A última mensagem tem que ser da pessoa.' };
   }
 
-  let uso: UsoIA | null = null;
-  const plano = await decidirProximoPasso(parsed.data, async (entrada) => {
-    const r = await chamarClaude(entrada);
-    uso = r.uso;
-    return r.decisao;
-  });
+  const plano = await decidirProximoPasso(
+    parsed.data,
+    async (entrada) => (await chamarClaude(entrada)).decisao,
+  );
 
-  return { ok: true, plano, uso };
+  return { ok: true, plano };
 }

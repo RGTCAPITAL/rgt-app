@@ -262,7 +262,7 @@ export async function chamarDirectData(cpf: string): Promise<RespostaFonte> {
     if (!r.ok || !json) return falha(r.status, `resposta inesperada (HTTP ${r.status})`);
     const { resultado = '', mensagem = '' } = json.metaDados ?? {};
     if (!/sucesso/i.test(resultado) && !RE_DD_NAO_ACHOU.test(`${resultado} ${mensagem}`))
-      return falha(r.status, 'recusou a consulta (saldo, token ou instabilidade)');
+      return falha(r.status, 'recusou a consulta (fonte de contato fora do ar ou sem acesso)');
     return { status: r.status, json, ms: Date.now() - t0, erro: null };
   } catch (e) {
     return falha(0, `falha de rede (${e instanceof Error ? e.name : 'erro'})`);

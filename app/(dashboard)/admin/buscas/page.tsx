@@ -1,8 +1,6 @@
 import { redirect } from 'next/navigation';
 import { exigirPerfil } from '@/lib/auth/roles';
-import { dolarEmReais } from '@/lib/busca-programada/rodar';
 import { lerBuscas, type BuscaDaTela } from '@/lib/busca-programada/resumo';
-import { limiteUsdDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { createClient } from '@/lib/supabase/server';
 import { SectionHero } from '@/components/ui/section-hero';
 import { CartaoBusca } from './cartao-busca';
@@ -23,8 +21,6 @@ export default async function BuscasPage() {
   } catch (e) {
     console.error('[buscas] não carregou:', e);
   }
-  const dolar = dolarEmReais();
-  const limiteDia = Math.min(numeroDoAmbiente('LEITURA_LIMITE_USD_DIA', 4), limiteUsdDia()) * dolar;
 
   return (
     <div className="space-y-6">
@@ -34,7 +30,7 @@ export default async function BuscasPage() {
         tom="banco"
       />
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
-        <FormBusca limiteDia={limiteDia} />
+        <FormBusca />
         <section className="space-y-4">
           <h2 className="text-sm font-semibold text-neutral-900">Buscas salvas</h2>
           {buscas === null ? (
@@ -46,7 +42,7 @@ export default async function BuscasPage() {
               Nenhuma busca criada ainda. Preencha os campos e clique em Criar busca.
             </div>
           ) : (
-            buscas.map((b) => <CartaoBusca key={b.id} busca={b} dolar={dolar} />)
+            buscas.map((b) => <CartaoBusca key={b.id} busca={b} />)
           )}
         </section>
       </div>

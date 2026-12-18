@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { assuntosDoProcesso, type Assunto } from '@/lib/djen/assunto';
 import { buscarPorCnj } from '@/lib/djen/client';
 import { normalizarCnj } from '@/lib/djen/mappers';
-import { jaRequisitado, olhar, type Nivel, type Olhada } from './olhada';
+import { FASES_DA_OLHADA, faseDoTexto, olhar, type Fase, type Nivel, type Olhada } from './olhada';
 
 /**
  * A olhada grátis guardada no Banco (migration 067): o nível, o motivo e o
@@ -26,8 +26,6 @@ export type OlhadaGuardada = Olhada & { assuntos: Assunto[] };
 /** Depois disso pode ter saído o cálculo ou o ofício: olha de novo. */
 export const OLHADA_VALE_MS = 3 * 24 * 3600_000;
 
-const REQUISICAO = 'requisição já feita';
-
 /** A olhada que já está no Banco, se ainda vale. */
 export function olhadaDaLinha(l: ColunasOlhada, agora: number): OlhadaGuardada | null {
   if (!l.olhada_em || !l.olhada_nivel || agora - Date.parse(l.olhada_em) >= OLHADA_VALE_MS)
@@ -39,8 +37,10 @@ export function olhadaDaLinha(l: ColunasOlhada, agora: number): OlhadaGuardada |
   };
 }
 
-/** O precatório já foi pedido, segundo a olhada. */
-export const precatorioPedido = (o: Pick<Olhada, 'motivo'>) => o.motivo.includes(REQUISICAO);
+/** Em que pé está, segundo a olhada. null = o Diário não tem nada do processo. */
+export const faseDaOlhada = (o: Pick<Olhada, 'motivo'>): Fase | null =>
+  (Object.keys(FASES_DA_OLHADA) as Fase[]).find((f) => o.motivo.includes(FASES_DA_OLHADA[f])) ??
+  null;
 
 /** O maior valor que a olhada citou no motivo, ou null se o texto não diz. */
 export function valorCitado(o: Pick<Olhada, 'motivo'>): number | null {
@@ -57,10 +57,11 @@ export async function olharEGuardar(
   try {
     const pubs = await buscarPorCnj(normalizarCnj(p.numero));
     const { nivel, motivo } = olhar(pubs, p.deAlagoas);
-    const falta = jaRequisitado(pubs) && !motivo.includes(REQUISICAO);
+    const fase = FASES_DA_OLHADA[faseDoTexto(pubs)];
+    const falta = pubs.length > 0 && !motivo.includes(fase);
     o = {
       nivel,
-      motivo: falta ? `${motivo} · ${REQUISICAO}` : motivo,
+      motivo: falta ? `${motivo} · ${fase}` : motivo,
       assuntos: assuntosDoProcesso(pubs),
     };
   } catch (e) {

@@ -934,7 +934,7 @@ function montarGrupos({
     },
     embreve('falecido', 'Falecido / espólio', UserX),
     embreve('idade', 'Idade 60+ / 75+', Hourglass),
-    embreve('consulta', 'Consulta paga feita', Receipt),
+    embreve('consulta', 'Consulta ao tribunal feita', Receipt),
   ];
 
   const dinheiro: Campo[] = [
