@@ -44,3 +44,4 @@ next-env.d.ts
 supabase/.temp/
 scripts/coleta-*.log
 scripts/leitura-*.log
+scripts/contato-*.log

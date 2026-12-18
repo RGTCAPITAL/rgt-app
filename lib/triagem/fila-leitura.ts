@@ -643,6 +643,46 @@ export async function prontosNoBanco(sb: SupabaseClient, agora: number): Promise
   return new Set(prontos.map((p) => normalizarCnj(p.numero_processo) || p.id)).size;
 }
 
+/**
+ * Todo processo cuja última decisão é "Vale ligar", do mais novo pro mais
+ * velho, distribuído ou não. É a lista de quem a busca só de telefone refaz.
+ */
+export async function todosValeLigar(
+  sb: SupabaseClient,
+): Promise<{ id: string; numero: string; credor: string }[]> {
+  const ids = await idsComDecisao(sb, 'BOM');
+  if (ids.length === 0) return [];
+  const ant = await leiturasDe(sb, ids);
+  const quando = new Map<string, number>();
+  for (const id of ids) {
+    const u = ultimaDecisao(ant.get(id) ?? []);
+    if (u?.decisao === 'BOM') quando.set(id, ms(u));
+  }
+  const linhas = await lerEmLotes<{
+    id: string;
+    numero_processo: string;
+    cedente_nome_provavel: string;
+  }>('vale ligar', [...quando.keys()], (lote, de, ate) =>
+    sb
+      .from('prospeccao_precatorios')
+      .select('id, numero_processo, cedente_nome_provavel')
+      .in('id', lote)
+      .not('cedente_nome_provavel', 'is', null)
+      .neq('cedente_nome_provavel', '')
+      .order('id')
+      .range(de, ate),
+  );
+  linhas.sort((a, b) => quando.get(b.id)! - quando.get(a.id)!);
+  // O mesmo processo em duas linhas do Banco é um credor só.
+  const vistos = new Set<string>();
+  return linhas.flatMap((l) => {
+    const numero = l.numero_processo.replace(/\D/g, '');
+    if (vistos.has(numero)) return [];
+    vistos.add(numero);
+    return [{ id: l.id, numero, credor: l.cedente_nome_provavel }];
+  });
+}
+
 export type Reserva =
   { ok: true; id: string } | { ok: false; motivo: 'ocupado' | 'mudou' | 'limite' };
 

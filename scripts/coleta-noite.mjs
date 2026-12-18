@@ -20,7 +20,13 @@
  *   node scripts/coleta-noite.mjs --so-ler --sem-tribunal --max 3
  *                                                       lê 3, sem consultar a Judit
  *
- *   --sem-contato  não busca telefone (enquanto a Credilink não está contratada)
+ *   --sem-contato  não busca telefone
+ *
+ * Só o telefone de quem já é "Vale ligar" (sem a IA), na fonte do CONTATO_FONTE:
+ *
+ *   node scripts/coleta-noite.mjs --so-contato --simular  mostra quem falta, sem gastar
+ *   node scripts/coleta-noite.mjs --so-contato            busca quem falta
+ *                          (aceita --max N e --sem-tribunal, que não paga a Judit)
  *
  * Chama a rota local em voltas de ~4 min até a fila do dia acabar e escreve
  * o andamento na tela e em scripts/coleta-AAAA-MM-DD.log (a leitura, em
@@ -49,6 +55,7 @@ const SO_LER = flag('so-ler');
 const SIMULAR = flag('simular');
 const SEM_TRIBUNAL = flag('sem-tribunal');
 const SEM_CONTATO = flag('sem-contato');
+const SO_CONTATO = flag('so-contato');
 const MAX = opt('max');
 const PASTA = dirname(fileURLToPath(import.meta.url));
 
@@ -183,6 +190,61 @@ const PASSADAS = {
   alerta: 'alerta fraco',
 };
 
+const linhaDoContato = (c) =>
+  `  contato ${c.numero} · ${c.buscaPor ?? '-'}${c.cpfOrigem ? ' (' + c.cpfOrigem + ')' : ''} · ${c.encontrado ? 'achou' : 'não achou'} · ${c.telefones} tel do credor${c.whatsapp ? ' · WhatsApp' : ''}${c.obito === 'sim' ? ' · FALECIDO' : ''}${c.motivo ? ' · ' + c.motivo : ''}${c.erro ? ' · erro: ' + c.erro : ''}`;
+
+/** Só o telefone de quem já é "Vale ligar", sem a IA. Não repete ninguém na mesma sessão. */
+async function soContato() {
+  const l = (linha) => log(isoLocal(new Date()), linha, 'contato');
+  const p = new URLSearchParams({ desde: new Date().toISOString() });
+  if (SIMULAR) p.set('simular', '1');
+  if (SEM_TRIBUNAL) p.set('tribunal', '0');
+  l(
+    `Só telefone${SIMULAR ? ' (simulação, não gasta)' : ''}${SEM_TRIBUNAL ? ' · sem Judit' : ''}${MAX ? ` · no máximo ${MAX}` : ''}`,
+  );
+  const todos = [];
+  for (;;) {
+    if (MAX) p.set('max', String(Number(MAX) - todos.length));
+    let d;
+    try {
+      d = await pedirLocal(`http://localhost:${PORTA}/api/cron/contatos?${p}`, 900_000);
+      if (d.erro) throw new Error(d.erro);
+    } catch (e) {
+      l(`Parou: falhou (${e.message}). Rodar de novo continua de onde parou.`);
+      return;
+    }
+    if (d.simulacao) {
+      const semCpf = d.proximos.filter((x) => !x.cpf).length;
+      l(`  Fonte: ${d.fonte} · ${d.bons} "Vale ligar" · ${d.pendentes} sem busca nessa fonte`);
+      d.proximos.forEach((x, i) =>
+        l(
+          `  ${String(i + 1).padStart(3)}. ${x.numero} · ${x.cpf ? 'CPF de graça (' + x.cpf + ')' : 'sem CPF: precisa da Judit'}`,
+        ),
+      );
+      l(`  ${d.proximos.length - semCpf} com CPF de graça, ${semCpf} sem CPF.`);
+      return;
+    }
+    // Voltar alguém já tentado = o banco não gravou a busca: parar antes de pagar de novo.
+    const repetiu = d.contatos.some((c) => todos.some((t) => t.numero === c.numero));
+    todos.push(...d.contatos);
+    d.contatos.forEach((c) => l(linhaDoContato(c)));
+    if (d.parou === 'tempo' && d.contatos.length > 0 && !repetiu) continue;
+    const motivo = repetiu
+      ? 'o banco não está gravando as buscas'
+      : d.parou === 'erros'
+        ? 'três falhas seguidas (veja o erro acima)'
+        : d.parou === 'tempo'
+          ? 'uma volta inteira sem conseguir buscar ninguém'
+          : MAX && todos.length >= Number(MAX)
+            ? 'buscou o máximo pedido'
+            : 'não sobrou ninguém pra buscar';
+    l(
+      `Parou: ${motivo}. Fonte: ${d.fonte} · ${todos.length} tentados · ${todos.filter((c) => c.telefones > 0).length} com telefone · ${todos.filter((c) => c.whatsapp).length} com WhatsApp.`,
+    );
+    return;
+  }
+}
+
 /**
  * A leitura automática, em voltas, até parar por um motivo. Cada volta começa
  * leituras por ~2 min e espera as que começaram (até 5 min cada): o tempo de
@@ -239,11 +301,7 @@ async function ler() {
         `  ${x.numero} · ${PASSADAS[x.passada] ?? x.passada} · ${x.decisao ?? '-'}${x.erro ? ' · erro: ' + x.erro : ''} · US$ ${x.custoUsd.toFixed(4)}`,
       );
     }
-    for (const c of d.contatos ?? []) {
-      l(
-        `  contato ${c.numero} · ${c.buscaPor ?? '-'}${c.cpfOrigem ? ' (' + c.cpfOrigem + ')' : ''} · ${c.encontrado ? 'achou' : 'não achou'} · ${c.telefones} tel do credor${c.whatsapp ? ' · WhatsApp' : ''}${c.obito === 'sim' ? ' · FALECIDO' : ''}${c.motivo ? ' · ' + c.motivo : ''}${c.erro ? ' · erro: ' + c.erro : ''}`,
-      );
-    }
+    for (const c of d.contatos ?? []) l(linhaDoContato(c));
     l(
       `  volta: ${d.conferidos ?? 0} olhados de graça · ${d.lidos.length} lidos pela IA · "Vale ligar" esperando ${d.prontos} de ${d.meta} · gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}`,
     );
@@ -273,7 +331,10 @@ async function ler() {
   }
 }
 
-if (SO_LER) {
+if (SO_CONTATO) {
+  if (AS) await esperarAte(AS);
+  await soContato();
+} else if (SO_LER) {
   if (AS) await esperarAte(AS);
   await ler();
 } else if (TODO_DIA) {

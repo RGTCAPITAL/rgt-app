@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   buscarContato,
   contatoConfigurado,
+  cpfNaJudit,
+  cpfNoTexto,
   fonteDoContato,
   textoDoDiario,
   type ResultadoBusca,
@@ -43,6 +45,10 @@ export async function contatoDosBons(
       .from('prospeccao_precatorios')
       .select('id, numero_processo, cedente_nome_provavel')
       .eq('numero_processo', numero)
+      .not('cedente_nome_provavel', 'is', null)
+      // O mesmo processo pode estar em duas linhas (planilhas diferentes).
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle<{ id: string; numero_processo: string; cedente_nome_provavel: string | null }>();
     if (!proc?.cedente_nome_provavel) {
       saida.push({
@@ -69,43 +75,118 @@ export async function contatoDosBons(
       .gte('created_at', desde);
     if ((count ?? 0) > 0) continue;
 
-    const texto = await textoDoDiario(sb, numero);
-
-    const r: ResultadoBusca = await buscarContato(sb, {
-      prospeccaoId: proc.id,
-      nome: proc.cedente_nome_provavel,
-      numeroProcesso: numero,
-      textoDiario: texto,
-      criadoPor: null,
-      // "Vale ligar" sem CPF no Diário: paga a consulta do tribunal (teto do dia
-      // da Judit) pra não ligar pra homônimo achado só pelo nome.
-      pagarJudit: true,
-    });
     saida.push(
-      r.ok
-        ? {
-            numero,
-            buscaPor: r.buscaPor,
-            cpfOrigem: r.cpfOrigem,
-            encontrado: r.encontrado,
-            telefones: r.contato?.telefones.filter((t) => t.doCredor).length ?? 0,
-            whatsapp: Boolean(r.contato?.telefones.some((t) => t.doCredor && t.whatsapp)),
-            obito: r.contato?.obito ?? null,
-            motivo: r.motivo,
-            erro: null,
-          }
-        : {
-            numero,
-            buscaPor: null,
-            cpfOrigem: null,
-            encontrado: false,
-            telefones: 0,
-            whatsapp: false,
-            obito: null,
-            motivo: null,
-            erro: r.erro,
-          },
+      await buscarDoProcesso(sb, { id: proc.id, numero, credor: proc.cedente_nome_provavel }, true),
     );
   }
   return saida;
+}
+
+type ProcessoBom = { id: string; numero: string; credor: string };
+
+async function buscarDoProcesso(
+  sb: SupabaseClient,
+  p: ProcessoBom,
+  pagarJudit: boolean,
+): Promise<ContatoAutomatico> {
+  const { numero } = p;
+  const r: ResultadoBusca = await buscarContato(sb, {
+    prospeccaoId: p.id,
+    nome: p.credor,
+    numeroProcesso: numero,
+    textoDiario: await textoDoDiario(sb, numero),
+    criadoPor: null,
+    // "Vale ligar" sem CPF no Diário: paga a consulta do tribunal (teto do dia
+    // da Judit) pra não ligar pra homônimo achado só pelo nome.
+    pagarJudit,
+  });
+  return r.ok
+    ? {
+        numero,
+        buscaPor: r.buscaPor,
+        cpfOrigem: r.cpfOrigem,
+        encontrado: r.encontrado,
+        telefones: r.contato?.telefones.filter((t) => t.doCredor).length ?? 0,
+        whatsapp: Boolean(r.contato?.telefones.some((t) => t.doCredor && t.whatsapp)),
+        obito: r.contato?.obito ?? null,
+        motivo: r.motivo,
+        erro: null,
+      }
+    : {
+        numero,
+        buscaPor: null,
+        cpfOrigem: null,
+        encontrado: false,
+        telefones: 0,
+        whatsapp: false,
+        obito: null,
+        motivo: null,
+        erro: r.erro,
+      };
+}
+
+/**
+ * Dos "Vale ligar", quem ainda não tem busca válida NA FONTE EM USO. `desde` é
+ * o começo da sessão do script: quem já foi tentado nela não volta, mesmo que
+ * tenha falhado (senão um credor sem CPF rodaria pra sempre).
+ */
+export async function semContatoNaFonte(
+  sb: SupabaseClient,
+  bons: ProcessoBom[],
+  desde: string | null,
+): Promise<ProcessoBom[]> {
+  const fonte = fonteDoContato();
+  if (!fonte) throw new Error('CONTATO_FONTE inválida: use credilink ou directdata.');
+  const prazo = new Date(Date.now() - DIAS_SEM_REBUSCAR * 86_400_000).toISOString();
+  const pular = new Set<string>();
+  for (let i = 0; i < bons.length; i += 50) {
+    const { data, error } = await sb
+      .from('contato_buscas')
+      .select('prospeccao_id, erro, created_at')
+      .eq('fonte', fonte)
+      .in(
+        'prospeccao_id',
+        bons.slice(i, i + 50).map((b) => b.id),
+      )
+      .gte('created_at', prazo)
+      .order('created_at', { ascending: false })
+      .returns<{ prospeccao_id: string; erro: string | null; created_at: string }[]>();
+    // Sem saber quem já foi buscado, não gasta.
+    if (error) throw new Error(`buscas de contato: ${error.message}`);
+    for (const b of data)
+      if (!b.erro || (desde && Date.parse(b.created_at) >= Date.parse(desde)))
+        pular.add(b.prospeccao_id);
+  }
+  return bons.filter((b) => !pular.has(b.id));
+}
+
+/** Simulação: de onde viria o CPF, só com o que é de graça. Não grava nada. */
+export async function cpfDeGraca(
+  sb: SupabaseClient,
+  p: ProcessoBom,
+): Promise<'diario' | 'judit' | null> {
+  const texto = await textoDoDiario(sb, p.numero);
+  if (texto && cpfNoTexto(texto, p.credor)) return 'diario';
+  return (await cpfNaJudit(sb, p.numero, p.credor)) ? 'judit' : null;
+}
+
+/** Três falhas seguidas: fonte fora, sem saldo ou teto do dia. Insistir não adianta. */
+const MAX_FALHAS_SEGUIDAS = 3;
+
+/** Busca só o telefone (sem a Rita), um de cada vez, até acabar o tempo. */
+export async function buscarSoContato(
+  sb: SupabaseClient,
+  pendentes: ProcessoBom[],
+  o: { pagarJudit: boolean; acabouOTempo: () => boolean },
+): Promise<{ contatos: ContatoAutomatico[]; parou: 'acabou' | 'tempo' | 'erros' }> {
+  const contatos: ContatoAutomatico[] = [];
+  let falhas = 0;
+  for (const p of pendentes) {
+    if (o.acabouOTempo()) return { contatos, parou: 'tempo' };
+    const c = await buscarDoProcesso(sb, p, o.pagarJudit);
+    contatos.push(c);
+    falhas = c.erro ? falhas + 1 : 0;
+    if (falhas >= MAX_FALHAS_SEGUIDAS) return { contatos, parou: 'erros' };
+  }
+  return { contatos, parou: 'acabou' };
 }
