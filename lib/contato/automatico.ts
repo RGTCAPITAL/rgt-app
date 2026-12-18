@@ -73,6 +73,9 @@ export async function contatoDosBons(
       numeroProcesso: numero,
       textoDiario: texto || null,
       criadoPor: null,
+      // "Vale ligar" sem CPF no Diário: paga a consulta do tribunal (teto do dia
+      // da Judit) pra não ligar pra homônimo achado só pelo nome.
+      pagarJudit: true,
     });
     saida.push(
       r.ok
