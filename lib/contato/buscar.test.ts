@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { cpfNoTexto, nomeParaCredilink } from './buscar';
+import { cpfNoTexto, mesmoNome, nomeParaCredilink } from './buscar';
 
 // CPFs inventados com dígito verificador válido.
 const CPF_A = '529.982.247-25';
@@ -39,5 +39,23 @@ describe('cpfNoTexto', () => {
   });
   it('vários CPFs e o nome não aparece: não chuta', () => {
     expect(cpfNoTexto(`CPF ${CPF_A} e CPF ${CPF_B}`, 'Outra Pessoa')).toBeNull();
+  });
+});
+
+describe('CPF de outra pessoa não passa', () => {
+  it('o único CPF do texto é o do advogado: não serve', () => {
+    const t = `Ofício 1: Em favor de JOSE LIMA COSTA, no valor de R$ 173.809,46; Ofício 2: Em favor do advogado PAULO REIS (OAB/MA 11.145, CPF: ${CPF_A})`;
+    expect(cpfNoTexto(t, 'Jose Lima Costa')).toBeNull();
+    expect(
+      cpfNoTexto(`honorários ao advogado PAULO REIS (CPF ${CPF_A})`, 'Jose Lima Costa'),
+    ).toBeNull();
+  });
+  it('mesmoNome aceita grafia e sobrenome cortado, recusa outra pessoa', () => {
+    expect(mesmoNome('Thiago de Souza Lima', 'TIAGO SOUSA LIMA')).toBe(true);
+    expect(mesmoNome('MARIA GOMES', 'Maria Gomes de Paula')).toBe(true);
+    expect(mesmoNome('JOSE CARLOS DA SILVA', 'JOSE ALBERTO DA SILVA')).toBe(false);
+    expect(mesmoNome('PAULO REIS', 'JOSE LIMA COSTA')).toBe(false);
+    expect(mesmoNome('MARIA', 'MARIA GOMES')).toBe(false);
+    expect(mesmoNome(null, 'MARIA GOMES')).toBe(false);
   });
 });

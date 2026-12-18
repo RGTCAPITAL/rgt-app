@@ -80,7 +80,9 @@ export function BuscarContato({
           </p>
           {r.aConfirmar && (
             <p className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
-              Achado só pelo nome: pode ser outra pessoa com o mesmo nome. Confirme antes de ligar.
+              {r.buscaPor === 'cpf'
+                ? 'O CPF do cadastro está no nome de outra pessoa. Confira o CPF antes de ligar.'
+                : 'Achado só pelo nome: pode ser outra pessoa com o mesmo nome. Confirme antes de ligar.'}
             </p>
           )}
           {r.contato.obito === 'sim' && (

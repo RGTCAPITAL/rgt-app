@@ -57,6 +57,33 @@ export function nomeParaCredilink(nome: string): string {
     .trim();
 }
 
+const PARTICULAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E']);
+/** Pedaços do nome sem partículas, tolerando grafia (Souza/Sousa, Thiago/Tiago). */
+const pedacos = (nome: string) =>
+  nomeParaCredilink(nome)
+    .split(' ')
+    .filter((x) => x && !PARTICULAS.has(x))
+    .map((x) =>
+      x
+        .replace(/PH/g, 'F')
+        .replace(/H/g, '')
+        .replace(/Z/g, 'S')
+        .replace(/Y/g, 'I')
+        .replace(/W/g, 'V')
+        .replace(/(.)\1/g, '$1'),
+    );
+
+/**
+ * Os dois nomes são da mesma pessoa? Mesmo primeiro nome e o mais curto inteiro
+ * dentro do mais longo (nome de casada, sobrenome cortado). Na dúvida, não:
+ * telefone de outra pessoa é pior que ficar sem telefone.
+ */
+export function mesmoNome(a: string | null | undefined, b: string | null | undefined): boolean {
+  const [x, y] = [pedacos(a ?? ''), pedacos(b ?? '')].sort((m, n) => m.length - n.length);
+  if (x.length < 2 || x[0] !== y[0]) return false;
+  return x.every((n) => y.includes(n));
+}
+
 function cpfValido(c: string): boolean {
   if (!/^\d{11}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
   const dv = (n: number) => {
@@ -68,9 +95,13 @@ function cpfValido(c: string): boolean {
   return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
 }
 
+/** Entre o nome do credor e o CPF: se aparece isto, o CPF já é de outra pessoa. */
+const OUTRA_PESSOA = /ADVOGAD|\bOAB\b|\bADV\b|PERIT|CURADOR|REPRESENTAD|INVENTARIANTE|EM FAVOR D/;
+
 /**
- * CPF do credor escrito no texto do Diário. Com um CPF válido só, é ele; com
- * vários, o primeiro que aparece logo depois do nome do credor.
+ * CPF do credor escrito no texto do Diário: o primeiro logo depois do nome
+ * dele. CPF sozinho no texto não basta: em 18/12/2026 o único era o do
+ * advogado (a decisão manda pagar os honorários a ele, com CPF).
  */
 export function cpfNoTexto(texto: string, nomeCredor: string): string | null {
   const t = texto
@@ -79,21 +110,17 @@ export function cpfNoTexto(texto: string, nomeCredor: string): string | null {
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
     .replace(/\s+/g, ' ');
+  const nome = nomeParaCredilink(nomeCredor);
+  if (!nome) return null;
   const achados: { cpf: string; pos: number }[] = [];
   for (const m of t.matchAll(/\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2})\b/g)) {
     const cpf = m[1].replace(/\D/g, '');
     if (cpfValido(cpf)) achados.push({ cpf, pos: m.index ?? 0 });
   }
-  const distintos = [...new Set(achados.map((a) => a.cpf))];
-  if (distintos.length === 1) return distintos[0];
-  if (distintos.length === 0) return null;
-  const nome = nomeParaCredilink(nomeCredor);
-  if (!nome) return null;
-  let p = t.indexOf(nome);
-  while (p >= 0) {
-    const perto = achados.find((a) => a.pos > p && a.pos - p < nome.length + 120);
-    if (perto) return perto.cpf;
-    p = t.indexOf(nome, p + 1);
+  for (let p = t.indexOf(nome); p >= 0; p = t.indexOf(nome, p + 1)) {
+    const fim = p + nome.length;
+    const perto = achados.find((x) => x.pos > p && x.pos - fim < 120);
+    if (perto && !OUTRA_PESSOA.test(t.slice(fim, perto.pos))) return perto.cpf;
   }
   return null;
 }
@@ -130,7 +157,6 @@ export async function cpfNaJudit(
     .order('created_at', { ascending: false })
     .limit(5);
   const nome = nomeParaCredilink(nomeCredor);
-  const primeiro = nome.split(' ')[0] ?? '';
   const candidatos: { cpf: string; nome: string }[] = [];
   for (const linha of data ?? []) {
     for (const p of partesDoPayload(linha.payload_bruto)) {
@@ -142,9 +168,8 @@ export async function cpfNaJudit(
   }
   const igual = candidatos.find((c) => c.nome === nome);
   if (igual) return igual.cpf;
-  const parecido = candidatos.find((c) => primeiro && c.nome.startsWith(primeiro));
-  if (parecido) return parecido.cpf;
-  return candidatos.length === 1 ? candidatos[0].cpf : null;
+  // Só o primeiro nome igual, ou ser o único da lista, trazia o CPF de outra parte.
+  return candidatos.find((c) => mesmoNome(c.nome, nome))?.cpf ?? null;
 }
 
 export type RespostaCredilink = { status: number; json: unknown; ms: number; erro: string | null };
@@ -212,7 +237,7 @@ export type ResultadoBusca =
       nomeAchado: string | null;
       cpfAchado: string | null;
       situacaoReceita: string | null;
-      /** Pelo nome: pode ser homônimo, conferir antes de ligar. */
+      /** Pelo nome (homônimo) ou CPF do cadastro com outro nome: conferir antes de ligar. */
       aConfirmar: boolean;
       ms: number;
     }
@@ -249,39 +274,64 @@ export async function buscarContato(
   if (!credilinkConfigurada()) return { ok: false, erro: 'Credilink não configurada.' };
   if (!pedido.leadId && !pedido.prospeccaoId) return { ok: false, erro: 'Sem credor.' };
 
-  let cpf = cpfDe(pedido.cpf ?? '');
-  let cpfOrigem: CpfOrigem | null = cpf ? 'cadastro' : null;
-  if (!cpf && pedido.textoDiario) {
-    cpf = cpfNoTexto(pedido.textoDiario, pedido.nome);
-    if (cpf) cpfOrigem = 'diario';
-  }
-  if (!cpf && pedido.numeroProcesso) {
-    cpf = await cpfNaJudit(sb, pedido.numeroProcesso, pedido.nome);
-    if (cpf) cpfOrigem = 'judit';
-  }
+  const numero = pedido.numeroProcesso?.replace(/\D/g, '') || null;
+  // Da fonte mais barata pra mais cara. A próxima só roda se a anterior não
+  // achou CPF ou achou o de outra pessoa.
+  const fontes: [CpfOrigem, () => Promise<string | null>][] = [
+    ['cadastro', async () => cpfDe(pedido.cpf ?? '')],
+    [
+      'diario',
+      async () => (pedido.textoDiario ? cpfNoTexto(pedido.textoDiario, pedido.nome) : null),
+    ],
+    ['judit', async () => (numero ? cpfNaJudit(sb, numero, pedido.nome) : null)],
+    [
+      'judit',
+      async () => {
+        if (!numero || !pedido.pagarJudit) return null;
+        // Consulta paga, com o mesmo teto do dia da triagem; guarda e reaproveita.
+        await consultarTribunal(sb, numero, pedido.criadoPor, inicioDoDia(hojeEmSaoPaulo()));
+        return cpfNaJudit(sb, numero, pedido.nome);
+      },
+    ],
+  ];
 
-  if (!cpf && pedido.numeroProcesso && pedido.pagarJudit) {
-    // Consulta paga, com o mesmo teto do dia da triagem; guarda e reaproveita.
-    await consultarTribunal(
-      sb,
-      pedido.numeroProcesso.replace(/\D/g, ''),
-      pedido.criadoPor,
-      inicioDoDia(hojeEmSaoPaulo()),
-    );
-    cpf = await cpfNaJudit(sb, pedido.numeroProcesso, pedido.nome);
-    if (cpf) cpfOrigem = 'judit';
+  let cpf: string | null = null;
+  let cpfOrigem: CpfOrigem | null = null;
+  let r: RespostaCredilink | null = null;
+  let lido: ResultadoFonte | null = null;
+  let nomeDiferente = false;
+  let chamadas = 0;
+  const recusados = new Set<string>();
+  for (const [origem, achar] of fontes) {
+    const c = await achar();
+    if (!c || recusados.has(c)) continue;
+    r = await chamarCredilink({ cpf: c });
+    if (!r.erro) chamadas++;
+    lido = r.erro ? null : lerCredilink(r.json, { cpf: c, obitoContratado: true });
+    cpf = c;
+    cpfOrigem = origem;
+    // O CPF é de quem? Nome diferente = telefone de advogado ou de outra parte.
+    // O do cadastro foi digitado por uma pessoa: fica, marcado "a confirmar".
+    nomeDiferente = Boolean(lido?.encontrado) && !mesmoNome(lido?.nome, pedido.nome);
+    if (!nomeDiferente || origem === 'cadastro') break;
+    recusados.add(c);
+    cpf = cpfOrigem = r = lido = null;
+    nomeDiferente = false;
   }
 
   const buscaPor: BuscaPor = cpf ? 'cpf' : 'nome';
-  if (!cpf && !nomeParaCredilink(pedido.nome)) return { ok: false, erro: 'Sem CPF e sem nome.' };
-  const r = await chamarCredilink(cpf ? { cpf } : { nome: pedido.nome });
-
-  let lido: ResultadoFonte | null = null;
-  if (!r.erro) lido = lerCredilink(r.json, { cpf: cpf ?? '', obitoContratado: true });
+  if (!r) {
+    if (!nomeParaCredilink(pedido.nome)) return { ok: false, erro: 'Sem CPF e sem nome.' };
+    r = await chamarCredilink({ nome: pedido.nome });
+    if (!r.erro) {
+      chamadas++;
+      lido = lerCredilink(r.json, { cpf: '', obitoContratado: true });
+      if (lido.cpf) cpfOrigem = 'credilink_nome';
+    }
+  }
   const contato = lido?.encontrado
     ? consolidar([lido], new Date().toISOString().slice(0, 10))
     : null;
-  if (!cpf && lido?.cpf) cpfOrigem = 'credilink_nome';
 
   const { error } = await sb.from('contato_buscas').insert({
     lead_id: pedido.leadId ?? null,
@@ -295,7 +345,7 @@ export async function buscarContato(
       ? { ...contato, cpf: lido?.cpf ?? null, situacaoReceita: lido?.situacaoReceita ?? null }
       : null,
     erro: r.erro,
-    custo_brl: r.erro ? 0 : CUSTO_CREDILINK_BRL,
+    custo_brl: chamadas * CUSTO_CREDILINK_BRL,
     ms: r.ms,
     criado_por: pedido.criadoPor,
   });
@@ -312,7 +362,7 @@ export async function buscarContato(
     nomeAchado: lido?.nome ?? null,
     cpfAchado: lido?.cpf ?? null,
     situacaoReceita: lido?.situacaoReceita ?? null,
-    aConfirmar: buscaPor === 'nome',
+    aConfirmar: buscaPor === 'nome' || nomeDiferente,
     ms: r.ms,
   };
 }
