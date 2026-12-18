@@ -24,7 +24,8 @@ import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { cn } from '@/lib/utils';
 import { NOTA_CLS } from './nota-cls';
 import { ObservacaoCelula } from './observacao-celula';
-import type { TriagemDaTela } from '@/lib/triagem/schema';
+import { devedorEValor } from '@/lib/triagem/devedor-e-valor';
+import { ESFERA_TEXTO, type TriagemDaTela } from '@/lib/triagem/schema';
 import { ContatoSecao } from './contato-secao';
 import { TriagemSecao } from './triagem-secao';
 import type { LinhaBanco } from './client-table';
@@ -101,7 +102,11 @@ export function ProcessoPainel({
   const n = notaProcesso(row, anoAtual);
   const nota = row.nota ?? n.nota;
   const cedente = row.cedente_nome_provavel?.trim();
-  const devedor = devedorCurto(row.ente_devedor_nome);
+  // O mesmo devedor e valor que vão pro CRM: os da leitura, quando ela corrige.
+  const lida = triagens?.[row.id]?.resultado;
+  const certo = devedorEValor(row, lida);
+  const devedor = devedorCurto(certo.devedor);
+  const esfera = (lida && ESFERA_TEXTO[lida.esfera]) || row.esfera;
   const terminal = row.status === 'lead_criado' || row.status === 'descartado';
   const situacaoPe = emQuePe(row);
   const flags = ordenarFlagsParaExibir(row.red_flags);
@@ -225,10 +230,15 @@ export function ProcessoPainel({
               {/* Os 3 números */}
               <div className="mt-4 grid grid-cols-3 divide-x divide-neutral-200 rounded-xl border border-neutral-200">
                 <div className="p-3">
-                  <div className="text-xs text-neutral-500">Valor de face</div>
-                  <div className="mt-1 font-semibold text-neutral-900 tabular-nums">
-                    {row.valor_face !== null ? fmtBRL(Number(row.valor_face)) : 'sem valor ainda'}
+                  <div className="text-xs text-neutral-500">
+                    {certo.valorDoTexto ? 'Valor do credor' : 'Valor de face'}
                   </div>
+                  <div className="mt-1 font-semibold text-neutral-900 tabular-nums">
+                    {certo.valor !== null ? fmtBRL(certo.valor) : 'sem valor ainda'}
+                  </div>
+                  {certo.valorDoTexto && (
+                    <div className="mt-0.5 text-[11px] text-neutral-500">citado no processo</div>
+                  )}
                   {row.qtd_rps > 1 && (
                     <div className="mt-0.5 text-[11px] text-neutral-500">
                       {row.qtd_rps} RPs somados
@@ -249,13 +259,13 @@ export function ProcessoPainel({
                   <div className="text-xs text-neutral-500">Devedor</div>
                   <div
                     className="mt-1 truncate font-semibold text-neutral-900"
-                    title={row.ente_devedor_nome ?? undefined}
+                    title={certo.devedor ?? undefined}
                   >
                     {devedor || '—'}
                   </div>
-                  {(row.esfera || row.natureza_credito) && (
+                  {(esfera || row.natureza_credito) && (
                     <div className="mt-0.5 text-[11px] text-neutral-500">
-                      {[row.esfera, row.natureza_credito].filter(Boolean).join(' · ')}
+                      {[esfera, row.natureza_credito].filter(Boolean).join(' · ')}
                     </div>
                   )}
                 </div>

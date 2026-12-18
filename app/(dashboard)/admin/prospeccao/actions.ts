@@ -1,6 +1,7 @@
 'use server';
 
 import { levarContatoAoCrm } from '@/lib/contato/levar-ao-crm';
+import { levarLeituraAoCrm } from '@/lib/triagem/levar-ao-crm';
 import { createServiceClient as servicoContato } from '@/lib/supabase/service';
 
 import { revalidatePath } from 'next/cache';
@@ -156,6 +157,17 @@ export async function descartarProspeccao(
 }
 
 /**
+ * O que a Rita já sabe vai junto pro cartão: telefone e CPF achados, e o
+ * devedor e o valor que ela leu no processo. O credor já foi criado, então uma
+ * falha aqui vai pro log e não desfaz a distribuição.
+ */
+async function completarNoCrm(ids: string[]) {
+  const sb = servicoContato();
+  await levarContatoAoCrm(sb, ids).catch((e) => console.error('[contato] levar ao CRM:', e));
+  await levarLeituraAoCrm(sb, ids).catch((e) => console.error('[triagem] levar ao CRM:', e));
+}
+
+/**
  * Vira uma prospecção em lead formal. Broker acabou de descobrir contato.
  *
  * Cria row em `leads` com nome vindo do Judit (ou digitado manual se Judit não rodou)
@@ -186,10 +198,7 @@ export async function virarLead(
 
   if (error) return { ok: false, error: error.message };
   if (!leadId) return { ok: false, error: 'Não foi possível criar o lead.' };
-  // O contato já achado (Rita ou botão) vai junto pro cartão do credor.
-  await levarContatoAoCrm(servicoContato(), [prospeccaoId]).catch((e) =>
-    console.error('[contato] levar ao CRM:', e),
-  );
+  await completarNoCrm([prospeccaoId]);
 
   revalidatePath('/admin/prospeccao');
   revalidatePath('/crm');
@@ -224,10 +233,7 @@ export async function distribuirProcessos(
     p_dia: dia,
   });
   if (error) return { ok: false, error: error.message };
-  // O contato já achado (Rita ou botão) vai junto pro cartão de cada credor.
-  await levarContatoAoCrm(servicoContato(), ids).catch((e) =>
-    console.error('[contato] levar ao CRM:', e),
-  );
+  await completarNoCrm(ids);
 
   revalidatePath('/admin/prospeccao');
   revalidatePath('/crm');

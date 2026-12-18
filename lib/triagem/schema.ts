@@ -80,6 +80,14 @@ export const DECISAO_TEXTO: Record<Decisao, { rotulo: string; explica: string; c
   },
 };
 
+export const ESFERA_TEXTO: Record<DecisaoIA['esfera'], string | null> = {
+  federal: 'Federal',
+  estadual: 'Estadual',
+  municipal: 'Municipal',
+  privada: 'Privada',
+  indefinida: null,
+};
+
 export const QUEM_RESOLVE_TEXTO: Record<DecisaoIA['quem_resolve'], string | null> = {
   nada: null,
   esperar: 'Esperar a próxima publicação',

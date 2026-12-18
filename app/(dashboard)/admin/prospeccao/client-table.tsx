@@ -59,7 +59,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { FiltrosBarra, Paginacao, ResumoRecorte, VisoesBanco } from './filtros-barra';
-import { DECISAO_TEXTO, type ResultadoTriagem, type TriagemDaTela } from '@/lib/triagem/schema';
+import { devedorEValor } from '@/lib/triagem/devedor-e-valor';
+import { DECISAO_TEXTO, ESFERA_TEXTO, type TriagemDaTela } from '@/lib/triagem/schema';
 import { filtrosAtivos, lerFiltros } from '@/lib/prospeccao/filtros-banco';
 
 type Row = {
@@ -611,12 +612,12 @@ export function ProspeccaoTable({
                   const isTerminal = r.status === 'lead_criado' || r.status === 'descartado';
                   const flags = ordenarFlagsParaExibir(r.red_flags);
                   const cedente = r.cedente_nome_provavel?.trim();
-                  // Nas listas da IA vale o devedor que ela achou no processo: o do
+                  // Depois da leitura vale o devedor que ela achou no processo: o do
                   // cadastro sai só do texto do Diário e às vezes é outro.
-                  const lidaAqui = itensIA[r.id] ? triagens?.[r.id]?.resultado : undefined;
-                  const nomeDevedor = lidaAqui?.devedor || r.ente_devedor_nome;
+                  const lidaAqui = triagens?.[r.id]?.resultado;
+                  const nomeDevedor = devedorEValor(r, lidaAqui).devedor;
                   const devedor = devedorCurto(nomeDevedor);
-                  const esfera = lidaAqui ? ESFERA_IA[lidaAqui.esfera] : r.esfera;
+                  const esfera = (lidaAqui && ESFERA_TEXTO[lidaAqui.esfera]) || r.esfera;
                   const subDevedor = [esfera, r.natureza_credito].filter(Boolean).join(' · ');
                   const grupo = naFila ? grupoFila(r) : null;
                   const abreGrupo =
@@ -906,14 +907,6 @@ export function ProspeccaoTable({
 /** As listas de consulta da IA não servem pra marcar vários e distribuir. */
 const podeMarcar = (v: VisaoProspeccao) =>
   v === 'prontos' || !(ehVisaoIA(v) || v === 'todos' || v === 'distribuidos');
-
-const ESFERA_IA: Record<ResultadoTriagem['esfera'], string | null> = {
-  federal: 'Federal',
-  estadual: 'Estadual',
-  municipal: 'Municipal',
-  privada: 'Privada',
-  indefinida: null,
-};
 
 const VAZIO_IA: Record<VisaoIA, string> = {
   prontos:
