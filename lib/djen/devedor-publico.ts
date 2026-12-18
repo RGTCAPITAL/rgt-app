@@ -32,9 +32,14 @@ export interface DevedorClassificado {
   nome: string;
   classe: ClasseDevedor;
   /**
-   * A RGT compra precatório dessa esfera **hoje**? Federal e estadual sim;
-   * municipal está bloqueada (pouco volume, paga mal — e há trigger no banco
-   * barrando cadastro). Ver as regras de negócio no OS.
+   * A esfera pode ser comprada? Federal e estadual sim; municipal está
+   * bloqueada (pouco volume, paga mal — e há trigger no banco barrando
+   * cadastro). Ver as regras de negócio no OS.
+   *
+   * Desde 17/12/2026 (Renato) a RGT só compra dívida estadual do Estado de
+   * Alagoas. Aqui o estadual continua `true` de propósito: este campo decide o
+   * que o robô do Diário traz pro Banco, e a regra do estado é aplicada depois,
+   * na nota (fim da fila) e na triagem. Ver `estadoPeloNome`.
    */
   comprado: boolean;
   /** O padrão que decidiu, pro broker conferir em vez de confiar cego. */
@@ -53,7 +58,16 @@ interface Regra {
  * qualquer regra genérica de "defensoria".
  */
 const REGRAS: Regra[] = [
-  // --- Marcadores municipais inequívocos, antes de tudo ------------------
+  // --- Empresa ou entidade privada pelo nome, antes de tudo ---------------
+  // "VIAÇÃO UNIÃO LTDA" não é a União; "SINDICATO ... DO ESTADO DE ALAGOAS"
+  // não é o Estado.
+  {
+    classe: 'privado',
+    motivo: 'empresa ou entidade privada',
+    re: /\b(LTDA|EIRELI|EPP)\b|^(SINDICATO|ASSOCIA[ÇC][ÃA]O|COOPERATIVA|CONFEDERA[ÇC][ÃA]O|CONDOM[ÍI]NIO)\b/,
+  },
+
+  // --- Marcadores municipais inequívocos ---------------------------------
   // Vêm primeiro porque nenhum ente federal ou estadual tem "Município de" ou
   // "Prefeitura" no nome, e sem isso "Município de União" (que existe, no
   // Piauí) cairia na regra da União e viraria federal.
@@ -96,7 +110,14 @@ const REGRAS: Regra[] = [
   {
     classe: 'estadual',
     motivo: 'órgão ou autarquia estadual',
-    re: /DEFENSORIA P[ÚU]BLICA DO ESTADO|PROCURADORIA[-\s]GERAL DO ESTADO|ASSEMBLEIA LEGISLATIVA|POL[ÍI]CIA (MILITAR|CIVIL)|CORPO DE BOMBEIROS|UNIVERSIDADE ESTADUAL|\bDETRAN\b|\bDER[- ]?[A-Z]{2}\b/,
+    re: /DEFENSORIA P[ÚU]BLICA DO ESTADO|PROCURADORIA[-\s]GERAL DO ESTADO|ASSEMBLEIA LEGISLATIVA|POL[ÍI]CIA (MILITAR|CIVIL)|CORPO DE BOMBEIROS|UNIVERSIDADE ESTADUAL|\bDETRAN\b|\bDER ?[-/( ] ?(AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\b|\bDER D[EO] ALAGOAS\b|DEPARTAMENTO ESTADUAL DE TR[ÂA]NSITO|DEPARTAMENTO DE ESTRADAS DE RODAGEM/,
+  },
+  // Autarquias e fundações de Alagoas pelo nome próprio, como aparecem na lista
+  // de precatórios do TJAL (a regra do Renato inclui as autarquias do Estado).
+  {
+    classe: 'estadual',
+    motivo: 'autarquia ou fundação de Alagoas',
+    re: /ALAGOAS PREVID[ÊE]NCIA|\bAL PREVID[ÊE]NCIA\b|\b(UNCISAL|UNEAL|IPASEAL|FAPEAL|ITERAL|ADEAL|ARSAL)\b|INSTITUTO DE TERRAS E REFORMA AGR[ÁA]RIA DE ALAGOAS|AG[ÊE]NCIA DE DEFESA E INSPE[ÇC][ÃA]O AGROPECU[ÁA]RIA DE ALAGOAS|FUNDA[ÇC][ÃA]O UNIVERSIT[ÁA]RIA DE CI[ÊE]NCIAS DA SA[ÚU]DE DE ALAGOAS/,
   },
 
   // --- Estatal (não gera precatório, salvo ECT) --------------------------
@@ -123,6 +144,67 @@ const RE_PJ_PRIVADA =
  */
 export function normalizarNome(nome: string): string {
   return nome.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+}
+
+/**
+ * Ministério Público e Defensoria são intimados pra fiscalizar ou representar
+ * alguém, e não têm dinheiro próprio: nunca são quem paga. "Ministério Público
+ * do Estado de São Paulo" numa ação contra o INSS não diz que a dívida é de SP.
+ */
+export function soFiscalizaOuRepresenta(nome: string | null | undefined): boolean {
+  return (
+    Boolean(nome) &&
+    /MINISTERIO PUBLICO|DEFENSORIA PUBLICA|PROCURADORIA.GERAL DE JUSTICA|PROMOTORIA DE JUSTICA/.test(
+      normalizarNome(nome!),
+    )
+  );
+}
+
+/**
+ * Alagoas vem antes de tudo: "ESTADO DE ALAGOAS PARA" (lixo da extração) não
+ * pode cair no Pará. A sigla "AL" só conta colada num separador ("DETRAN/AL",
+ * "PGE-AL", "(AL)"), pra não pegar "AL" solto no meio de um nome.
+ */
+const RE_ALAGOAS =
+  /\bALAGOAS\b|\b(UNCISAL|UNEAL|IPASEAL|FAPEAL|ITERAL|ADEAL|ARSAL)\b|\b(DER|DETRAN) AL\b|\bAL PREVIDENCIA\b|\bESTADO D[EOA] AL\b|[-/(] ?AL\b/;
+
+/** Outros estados pelo nome, ou pela sigla colada num separador ("DER-SP"). */
+const RE_OUTRO_ESTADO = new RegExp(
+  [
+    '\\b(ACRE|AMAPA|AMAZONAS|BAHIA|CEARA|DISTRITO FEDERAL|ESPIRITO SANTO|GOIAS|MARANHAO|MATO GROSSO|MINAS GERAIS|PARAIBA|PARANA|PERNAMBUCO|PIAUI|RIO DE JANEIRO|RIO GRANDE|RONDONIA|RORAIMA|SANTA CATARINA|SAO PAULO|SERGIPE|TOCANTINS)\\b',
+    // "PARA" sozinho é preposição: o Pará só conta depois de "ESTADO DO".
+    '\\bESTADO D[EOA] PARA\\b',
+    '[-/(] ?(AC|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\\b',
+    // "DER SP", "DETRAN BA": a sigla do órgão com espaço antes da UF.
+    '\\b(DER|DETRAN) (AC|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)\\b',
+  ].join('|'),
+);
+
+/**
+ * De qual estado é uma dívida estadual, só pelo nome do devedor. Regra do
+ * Renato (17/12/2026): dívida estadual só serve se for do Estado de Alagoas
+ * ou de autarquia dele; qualquer outro estado não serve.
+ *
+ *   - 'alagoas': o nome fala de Alagoas ("ESTADO DE ALAGOAS", "Alagoas
+ *     Previdência", "DETRAN/AL", UNCISAL, UNEAL...);
+ *   - 'outro':   o nome fala de outro estado ("ESTADO DE BAHIA", "DER-SP");
+ *   - null:      o nome não diz o estado ("Estado", "DETRAN", "Fazenda
+ *     Pública Estadual"). Quem chama decide o que fazer com a falta de prova.
+ *
+ * Só faz sentido quando já se sabe que o devedor é estadual: "Universidade
+ * Federal de Alagoas" daria 'alagoas', mas é federal (e federal serve de
+ * qualquer lugar do Brasil).
+ *
+ * ⚠️ A mesma conta existe no banco, dentro da função `nota_processo` (proposta
+ * da migration 065, em RGT-OS/ia/triagem/065_nota_rpv_fim_da_fila.sql). Mudou
+ * um padrão aqui, muda lá também.
+ */
+export function estadoPeloNome(nome: string | null | undefined): 'alagoas' | 'outro' | null {
+  const k = normalizarNome(nome ?? '');
+  if (!k) return null;
+  if (RE_ALAGOAS.test(k)) return 'alagoas';
+  if (RE_OUTRO_ESTADO.test(k)) return 'outro';
+  return null;
 }
 
 /** Esferas que a RGT compra hoje. Municipal está bloqueada no banco. */

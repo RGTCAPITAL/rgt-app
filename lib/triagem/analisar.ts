@@ -5,7 +5,16 @@ import { buscarPorCnj } from '@/lib/djen/client';
 import { normalizarCnj } from '@/lib/djen/mappers';
 import { aplicarFreios, bomComDuvidaQueMata, montarPublicacoes } from './freios';
 import { INSTRUCOES_TRIAGEM } from './instrucoes';
+import {
+  cortarTexto,
+  MAX_TEXTO_PRA_IA,
+  MAX_TEXTO_TRIBUNAL,
+  passageiro,
+  podeTerCobrado,
+  tokensDe,
+} from './limites';
 import { decisaoIASchema, type ResultadoTriagem } from './schema';
+import { SEM_DADOS, TEMPO_MIN_CONSULTA_MS } from './tribunal';
 
 /**
  * A IA de triagem: lê as publicações, vai atrás do processo de origem quando
@@ -20,6 +29,49 @@ const PRECO = { entrada: 4, saida: 20, cacheEscrita: 5, cacheLeitura: 0.2 };
 
 /** Nos testes nenhum processo passou de 5 voltas. */
 const MAX_VOLTAS = 8;
+
+/**
+ * Saída máxima de uma chamada (raciocínio + decisão). Nos testes nenhuma
+ * passou de uns 3 mil; 8 mil limita o pior caso de uma chamada a US$ 0,16.
+ */
+const MAX_SAIDA = 8_000;
+
+/**
+ * Teto de uma leitura inteira, IA barata incluída: nos testes a mais cara custou
+ * US$ 0,33. Antes de cada chamada o pior custo dela (contado por cima) é somado
+ * ao que já foi gasto: se passar do teto, a leitura para.
+ */
+export const TETO_LEITURA_USD = 0.6;
+/** Prazo de uma leitura inteira, contado do começo (IA barata incluída). */
+export const PRAZO_LEITURA_MS = 5 * 60_000;
+/** Uma chamada da IA forte espera no máximo isso (8 mil tokens a ~60 por segundo). */
+const TEMPO_CHAMADA_MS = 150_000;
+/** Com menos tempo que isso no prazo, não começa outra chamada. */
+const TEMPO_MIN_CHAMADA_MS = 30_000;
+/**
+ * Tempo guardado, depois da consulta ao tribunal, pra IA decidir com os dados.
+ * A decisão final costuma levar 20 a 40 s; se a chamada for cortada, a falha
+ * fica registrada e a fila tenta de novo noutro dia (os dados ficam pagos).
+ */
+const TEMPO_PRA_DECIDIR_MS = 90_000;
+
+export const ERRO_TETO = 'A leitura passou do teto de gasto.';
+export const ERRO_PRAZO = 'A leitura passou do prazo.';
+export const ERRO_DEMOROU = 'A IA demorou demais para responder.';
+
+/**
+ * Falhas do próprio processo: se repetem a cada tentativa, então ninguém
+ * tenta de novo sozinho. As outras (IA fora do ar, sem saldo, Diário fora)
+ * são do sistema e passam.
+ */
+export const FALHAS_DO_PROCESSO: ReadonlySet<string> = new Set([
+  'Número de processo inválido.',
+  'A IA recusou ler este processo.',
+  'A resposta da IA ficou grande demais.',
+  'A IA não chegou a uma decisão.',
+  ERRO_TETO,
+  ERRO_PRAZO,
+]);
 
 const FERRAMENTAS: Anthropic.Tool[] = [
   {
@@ -55,7 +107,9 @@ const FERRAMENTAS: Anthropic.Tool[] = [
 ];
 
 export type Leitura = { custoUsd: number } & (
-  { ok: true; resultado: ResultadoTriagem } | { ok: false; erro: string }
+  | { ok: true; resultado: ResultadoTriagem }
+  /** `sistemico`: a falha não é do processo (IA fora do ar, sem saldo). */
+  | { ok: false; erro: string; sistemico?: boolean }
 );
 
 function custo(u: Anthropic.Usage): number {
@@ -68,55 +122,143 @@ function custo(u: Anthropic.Usage): number {
   );
 }
 
+/**
+ * O pior custo da próxima chamada: o que entrou de novo (inclusive a resposta
+ * anterior da IA, que volta no pedido) é escrito no cache, o que já estava é
+ * lido dele, e a saída vai até o máximo. As chamadas de uma leitura saem a
+ * segundos uma da outra, dentro dos 5 min do cache.
+ */
+export function piorCustoDaChamada(tokensNoCache: number, tokensNovos: number): number {
+  return (
+    (tokensNovos * PRECO.cacheEscrita +
+      tokensNoCache * PRECO.cacheLeitura +
+      MAX_SAIDA * PRECO.saida) /
+    1_000_000
+  );
+}
+
+const TOKENS_FIXOS = tokensDe(INSTRUCOES_TRIAGEM.length + JSON.stringify(FERRAMENTAS).length + 200);
+
 /** Nunca lança: o que já foi gasto precisa voltar pra quem grava, mesmo no erro. */
 export async function analisarProcesso(
   numero: string,
   hoje: string,
-  consultarTribunal: (cnj: string) => Promise<string>,
+  /** `ate`: hora (ms) em que a resposta precisa ter chegado. */
+  consultarTribunal: (cnj: string, ate: number) => Promise<string>,
+  limites: {
+    /** O que esta parte da leitura ainda pode gastar. */
+    tetoUsd?: number;
+    /** Hora (ms) em que a leitura inteira tem que ter acabado. */
+    fimEm?: number;
+    /**
+     * Dados do tribunal já pagos (releitura de quem esperava por eles): vão
+     * na primeira mensagem, sem passar pela conta de "vale pagar".
+     */
+    tribunal?: { numero: string; texto: string };
+  } = {},
 ): Promise<Leitura> {
+  const teto = limites.tetoUsd ?? TETO_LEITURA_USD;
+  const fimEm = limites.fimEm ?? Date.now() + PRAZO_LEITURA_MS;
   const cnj = normalizarCnj(numero);
   const lidos: string[] = [];
   let custoUsd = 0;
   let consultou = false;
   let avisou = false;
+  /** O processo que a IA quis consultar no tribunal, e se viu os dados (vai no resultado). */
+  let tribunal: { numero: string; viu_dados: boolean } | undefined;
+  // Tokens que a próxima chamada lê do cache, e os que ela manda de novo.
+  let noCache = 0;
+  let novos = TOKENS_FIXOS;
 
   try {
     if (cnj.length !== 20) return { ok: false, erro: 'Número de processo inválido.', custoUsd };
     const cliente = getCliente();
-    const mensagens: Anthropic.MessageParam[] = [
-      {
-        role: 'user',
-        content: `Hoje é ${hoje}. Processo ${cnj}. Analise e registre a decisão.`,
-      },
-    ];
+    let pedido = `Hoje é ${hoje}. Processo ${cnj}. Analise e registre a decisão.`;
+    if (limites.tribunal) {
+      // A consulta já foi feita: a IA não gasta outra.
+      const dados = cortarTexto(limites.tribunal.texto, MAX_TEXTO_TRIBUNAL);
+      consultou = true;
+      tribunal = { numero: limites.tribunal.numero, viu_dados: true };
+      lidos.push(dados);
+      pedido += `\n\nOs dados do tribunal do processo ${limites.tribunal.numero} já foram consultados:\n\n${dados}`;
+    }
+    novos += tokensDe(pedido.length);
+    const mensagens: Anthropic.MessageParam[] = [{ role: 'user', content: pedido }];
+
+    const chamar = async (): Promise<Anthropic.Message> => {
+      const pior = piorCustoDaChamada(noCache, novos);
+      for (let tentativa = 0; ; tentativa++) {
+        const restante = fimEm - Date.now();
+        if (restante < TEMPO_MIN_CHAMADA_MS) throw new Error(ERRO_PRAZO);
+        const inicio = Date.now();
+        try {
+          return await cliente.messages.create(
+            {
+              model: MODELO_TRIAGEM,
+              max_tokens: MAX_SAIDA,
+              output_config: { effort: 'medium' },
+              cache_control: { type: 'ephemeral' },
+              system: INSTRUCOES_TRIAGEM,
+              tools: FERRAMENTAS,
+              messages: mensagens,
+            },
+            // Sem nova tentativa automática: repetir uma chamada longa que
+            // estourou o tempo dobra o gasto e passa do prazo.
+            { timeout: Math.min(TEMPO_CHAMADA_MS, restante), maxRetries: 0 },
+          );
+        } catch (e) {
+          const demorou = Date.now() - inicio;
+          if (podeTerCobrado(e, demorou)) {
+            // A IA pode ter lido tudo antes de cair: conta o pior caso no gasto.
+            custoUsd += pior;
+            throw e;
+          }
+          if (tentativa === 0 && passageiro(e, demorou)) {
+            await new Promise((ok) => setTimeout(ok, 3_000));
+            continue;
+          }
+          throw e;
+        }
+      }
+    };
 
     for (let volta = 0; volta < MAX_VOLTAS; volta++) {
-      const r = await cliente.messages.create({
-        model: MODELO_TRIAGEM,
-        max_tokens: 16_000,
-        output_config: { effort: 'medium' },
-        cache_control: { type: 'ephemeral' },
-        system: INSTRUCOES_TRIAGEM,
-        tools: FERRAMENTAS,
-        messages: mensagens,
-      });
+      if (custoUsd + piorCustoDaChamada(noCache, novos) > teto)
+        return { ok: false, erro: ERRO_TETO, custoUsd };
+      const r = await chamar();
       custoUsd += custo(r.usage);
       if (r.stop_reason === 'refusal')
         return { ok: false, erro: 'A IA recusou ler este processo.', custoUsd };
       if (r.stop_reason === 'max_tokens')
         return { ok: false, erro: 'A resposta da IA ficou grande demais.', custoUsd };
 
+      const u = r.usage;
+      noCache =
+        u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+      // A resposta (raciocínio + pedidos) volta no próximo pedido como texto novo.
+      novos = u.output_tokens;
+      const juntar = (texto: string) => {
+        novos += tokensDe(texto.length) + 50;
+      };
+
       mensagens.push({ role: 'assistant', content: r.content });
       const pedidos = r.content.filter((b) => b.type === 'tool_use');
       if (pedidos.length === 0) {
-        mensagens.push({ role: 'user', content: 'Registre a decisão com registrar_decisao.' });
+        const lembrete = 'Registre a decisão com registrar_decisao.';
+        juntar(lembrete);
+        mensagens.push({ role: 'user', content: lembrete });
         continue;
       }
 
       const respostas: Anthropic.ToolResultBlockParam[] = [];
+      // Publicações ou dados do tribunal que chegaram nesta resposta: a IA
+      // ainda não leu, então não decide na mesma resposta.
+      let chegouAgora = false;
       for (const p of pedidos) {
-        const responder = (content: string, is_error = false) =>
+        const responder = (content: string, is_error = false) => {
+          juntar(content);
           respostas.push({ type: 'tool_result', tool_use_id: p.id, content, is_error });
+        };
 
         if (p.name === 'ler_publicacoes') {
           const n = normalizarCnj(String((p.input as { numero?: unknown }).numero ?? ''));
@@ -124,8 +266,20 @@ export async function analisarProcesso(
             responder('O número precisa ter 20 dígitos.', true);
             continue;
           }
-          const texto = montarPublicacoes(await buscarPorCnj(n));
+          // Processo enorme: corta as publicações mais antigas no que cabe no
+          // teto da leitura (a próxima chamada lê tudo), em vez de parar.
+          const folga = teto - custoUsd - piorCustoDaChamada(noCache, novos);
+          const cabe = Math.floor(((folga * 1_000_000) / PRECO.cacheEscrita) * 2.5) - 1_000;
+          if (cabe < 5_000) {
+            responder('Não dá para ler mais nada nesta leitura: decida com o que já leu.', true);
+            continue;
+          }
+          const texto = cortarTexto(
+            montarPublicacoes(await buscarPorCnj(n)),
+            Math.min(MAX_TEXTO_PRA_IA, cabe),
+          );
           lidos.push(texto);
+          chegouAgora = true;
           responder(texto);
         } else if (p.name === 'consultar_tribunal') {
           const n = normalizarCnj(String((p.input as { numero?: unknown }).numero ?? ''));
@@ -140,15 +294,32 @@ export async function analisarProcesso(
             // Número que não é deste processo nem foi citado no texto: seria
             // pagar por um processo que a IA inventou.
             responder('Esse número não aparece no que você leu.', true);
+          } else if (
+            // Paga a consulta só se depois dela ainda couber uma chamada pra
+            // decidir, no dinheiro e no tempo. Senão a consulta seria jogada fora.
+            custoUsd + piorCustoDaChamada(noCache, novos + tokensDe(MAX_TEXTO_TRIBUNAL + 200)) >
+              teto ||
+            fimEm - TEMPO_PRA_DECIDIR_MS - Date.now() < TEMPO_MIN_CONSULTA_MS
+          ) {
+            consultou = true;
+            tribunal = { numero: n, viu_dados: false };
+            responder(SEM_DADOS, true);
           } else {
             consultou = true;
-            const texto = await consultarTribunal(n);
+            const bruto = await consultarTribunal(n, fimEm - TEMPO_PRA_DECIDIR_MS);
+            tribunal = { numero: n, viu_dados: bruto !== SEM_DADOS };
+            const texto = cortarTexto(bruto, MAX_TEXTO_TRIBUNAL);
             lidos.push(texto);
+            if (bruto !== SEM_DADOS) chegouAgora = true;
             responder(texto);
           }
         } else if (p.name === 'registrar_decisao') {
           if (lidos.length === 0) {
             responder('Leia as publicações antes de decidir.', true);
+            continue;
+          }
+          if (chegouAgora) {
+            responder('Leia o que acabou de chegar antes de registrar a decisão.', true);
             continue;
           }
           const d = decisaoIASchema.safeParse(p.input);
@@ -161,7 +332,14 @@ export async function analisarProcesso(
             continue;
           }
           if (d.success)
-            return { ok: true, resultado: aplicarFreios(d.data, lidos.join('\n')), custoUsd };
+            return {
+              ok: true,
+              resultado: {
+                ...aplicarFreios(d.data, lidos.join('\n')),
+                ...(tribunal && { tribunal }),
+              },
+              custoUsd,
+            };
           responder('Decisão fora do formato. Registre de novo.', true);
         } else {
           responder('Ferramenta desconhecida.', true);
@@ -171,13 +349,17 @@ export async function analisarProcesso(
     }
     return { ok: false, erro: 'A IA não chegou a uma decisão.', custoUsd };
   } catch (e) {
+    if (e instanceof Error && e.message === ERRO_PRAZO)
+      return { ok: false, erro: ERRO_PRAZO, custoUsd };
     console.error('[triagem] falhou:', e);
     const erro =
-      e instanceof Anthropic.APIError
-        ? 'A IA não respondeu. Pode ser falta de saldo ou instabilidade.'
-        : e instanceof Error
-          ? e.message.slice(0, 300)
-          : 'Falha desconhecida.';
-    return { ok: false, erro, custoUsd };
+      e instanceof Anthropic.APIConnectionTimeoutError
+        ? ERRO_DEMOROU
+        : e instanceof Anthropic.APIError
+          ? 'A IA não respondeu. Pode ser falta de saldo ou instabilidade.'
+          : e instanceof Error
+            ? e.message.slice(0, 300)
+            : 'Falha desconhecida.';
+    return { ok: false, erro, custoUsd, sistemico: true };
   }
 }

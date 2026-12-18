@@ -160,6 +160,39 @@ describe('buscarPorNome — triagem pelo devedor', () => {
     expect(r.comprados).toBe(1);
   });
 
+  it('estadual só conta como comprado se for do Estado de Alagoas (Renato, 17/12/2026)', async () => {
+    // Nomes e números fictícios.
+    const r = await buscarPorNome('Pessoa de Teste', {
+      tribunais: ['TJAL'],
+      iterador: iteradorDe([
+        pub({
+          cnj: '00000010020268020001',
+          tribunal: 'TJAL',
+          data: '2026-05-14',
+          orgao: 'Vara da Fazenda',
+          partes: [
+            ['PESSOA DE TESTE', 'A'],
+            ['ESTADO DE PERNAMBUCO', 'P'],
+          ],
+        }),
+        pub({
+          cnj: '00000020020268020001',
+          tribunal: 'TJAL',
+          data: '2026-05-13',
+          orgao: 'Vara da Fazenda',
+          partes: [
+            ['PESSOA DE TESTE', 'A'],
+            ['ESTADO DE ALAGOAS', 'P'],
+          ],
+        }),
+      ]),
+    });
+
+    const porCnj = Object.fromEntries(r.processos.map((p) => [p.cnj, p.comprado]));
+    expect(porCnj).toEqual({ '00000010020268020001': false, '00000020020268020001': true });
+    expect(r.comprados).toBe(1);
+  });
+
   it('entre devedores públicos, o mais recente vem primeiro, qualquer que seja a esfera', async () => {
     // Na tela real, o TRF5 arquivado de 2009 (outra Waldiria) aparecia acima do
     // TJAL vivo de 2026 só por ser federal.

@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/**
+ * A leitura automática gasta saldo da IA e da Judit. Em produção ela só roda
+ * com a chave de ligar E o segredo do cron; no computador do Mateo, só com o
+ * segredo (o endereço não serve de prova: no `next dev` ele é sempre
+ * localhost). O portão em si tem bateria completa em ../indices.
+ */
+
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({})) }));
+vi.mock('@/lib/ia/client', () => ({ iaConfigurada: () => true }));
+vi.mock('@/lib/triagem/tribunal', () => ({
+  consultarTribunal: vi.fn(),
+  consultasDoDia: vi.fn(async () => 0),
+  juditConfigurada: () => true,
+  limiteDoDia: () => 5,
+  SEM_DADOS: 'sem dados',
+}));
+vi.mock('@/lib/triagem/fila-leitura', () => ({
+  bancoDaVolta: vi.fn(() => ({})),
+  proximosDaFila: vi.fn(async () => []),
+  publicacaoNovaNoDiario: vi.fn(),
+  rodarVolta: vi.fn(async () => ({
+    parou: 'acabou',
+    lidos: [],
+    gastoDia: 0,
+    limiteUsd: 4,
+    prontos: 0,
+    meta: 16,
+  })),
+}));
+
+const { rodarVolta, proximosDaFila } = await import('@/lib/triagem/fila-leitura');
+const { GET } = await import('./route');
+
+const SEGREDO = 'c'.repeat(64);
+const autorizado = { headers: { authorization: `Bearer ${SEGREDO}` } };
+
+beforeEach(() => {
+  vi.stubEnv('CRON_SECRET', SEGREDO);
+  vi.stubEnv('LEITURA_META_PRONTOS', '16');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+});
+
+describe('leitura automática: portão', () => {
+  it('em produção, sem a chave de ligar → 404 e não gasta, mesmo com o segredo', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const r = await GET(new Request('https://rgt.example/api/cron/leitura', autorizado));
+    expect(r.status).toBe(404);
+    expect(rodarVolta).not.toHaveBeenCalled();
+  });
+
+  it('em produção ligada, sem o segredo → 401 e não gasta', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('LEITURA_AUTOMATICA_LIGADA', '1');
+    const r = await GET(new Request('https://rgt.example/api/cron/leitura'));
+    expect(r.status).toBe(401);
+    expect(rodarVolta).not.toHaveBeenCalled();
+  });
+
+  it('em produção ligada e com o segredo → roda', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('LEITURA_AUTOMATICA_LIGADA', '1');
+    const r = await GET(new Request('https://rgt.example/api/cron/leitura', autorizado));
+    expect(r.status).toBe(200);
+    expect(rodarVolta).toHaveBeenCalledOnce();
+  });
+
+  it('no computador também exige o segredo', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    expect((await GET(new Request('http://localhost:3001/api/cron/leitura'))).status).toBe(401);
+    expect(rodarVolta).not.toHaveBeenCalled();
+    expect(
+      (await GET(new Request('http://localhost:3001/api/cron/leitura', autorizado))).status,
+    ).toBe(200);
+  });
+
+  it('simular=1 não lê nada', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const r = await GET(
+      new Request('http://localhost:3001/api/cron/leitura?simular=1', autorizado),
+    );
+    expect(await r.json()).toMatchObject({ simulacao: true });
+    expect(proximosDaFila).toHaveBeenCalledOnce();
+    expect(rodarVolta).not.toHaveBeenCalled();
+  });
+
+  it('o teto da leitura automática fica abaixo do total do dia', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('TRIAGEM_LIMITE_USD_DIA', '2');
+    vi.stubEnv('LEITURA_LIMITE_USD_DIA', '4');
+    await GET(new Request('http://localhost:3001/api/cron/leitura', autorizado));
+    expect(vi.mocked(rodarVolta).mock.calls[0][1].limiteUsdDia).toBe(2);
+  });
+
+  it('erro inesperado → 500 sem vazar a mensagem', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.mocked(rodarVolta).mockRejectedValueOnce(new Error('processo_triagens: coluna x'));
+    const r = await GET(new Request('http://localhost:3001/api/cron/leitura', autorizado));
+    expect(r.status).toBe(500);
+    expect(JSON.stringify(await r.json())).not.toContain('coluna');
+  });
+});

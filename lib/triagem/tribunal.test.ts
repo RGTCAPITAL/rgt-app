@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { consultarTribunal, SEM_DADOS, textoDoTribunal, type Resposta } from './tribunal';
+import {
+  consultarTribunal,
+  estadoDaConsulta,
+  SEM_DADOS,
+  textoDoTribunal,
+  type Resposta,
+} from './tribunal';
 
 /** Banco de mentira: só o que consultarTribunal usa, com a mesma ordem de criação. */
 type Linha = { id: string; numero_processo: string; payload_bruto: Record<string, unknown> };
@@ -12,8 +18,14 @@ function banco() {
       let id: string | null = null;
       let acao: 'ler' | 'contar' | 'gravar' | 'apagar' = 'ler';
       let mudanca: Partial<Linha> = {};
-      const valem = () =>
-        linhas.filter((l) => !l.payload_bruto.recusado && (!cnj || l.numero_processo === cnj));
+      /** `.or(... id.lte.X)`: só as linhas criadas até X (a ordem de criação). */
+      let ateId: string | null = null;
+      const valem = () => {
+        const fim = ateId ? linhas.findIndex((l) => l.id === ateId) : linhas.length - 1;
+        return linhas
+          .slice(0, fim + 1)
+          .filter((l) => !l.payload_bruto.recusado && (!cnj || l.numero_processo === cnj));
+      };
       const q = {
         select: (_: string, o?: { head?: boolean }) => {
           if (o?.head) acao = 'contar';
@@ -33,6 +45,7 @@ function banco() {
         },
         is: () => q,
         gte: () => q,
+        or: (expr: string) => ((ateId = /id\.lte\.(\w+)/.exec(expr)?.[1] ?? null), q),
         order: () => q,
         limit: () => q,
         maybeSingle: async () => ({ data: valem()[0] ?? null, error: null }),
@@ -149,6 +162,21 @@ describe('consultarTribunal: nunca paga duas vezes', () => {
     expect(pedidos).toBe(2);
   });
 
+  it('três leituras de processos diferentes ao mesmo tempo não passam do limite', async () => {
+    rede();
+    const { sb } = banco();
+    await Promise.all(['1', '2', '3'].map((n) => consultar(sb, CNJ.slice(0, 19) + n)));
+    expect(pedidos).toBe(2);
+  });
+
+  it('a leitura automática usa um teto menor que o do dia', async () => {
+    rede();
+    const { sb } = banco();
+    for (const n of ['1', '2'])
+      await consultarTribunal(sb, CNJ.slice(0, 19) + n, null, '2026-12-17', 1);
+    expect(pedidos).toBe(1);
+  });
+
   it('sem chave não pede nada', async () => {
     vi.stubEnv('JUDIT_API_KEY_TESTE', '');
     rede();
@@ -163,5 +191,20 @@ describe('textoDoTribunal', () => {
     expect(t).not.toContain('11122233344');
     expect(t).toContain('encontrado e guardado');
     expect(t.indexOf('novo')).toBeLessThan(t.indexOf('velho'));
+  });
+});
+
+describe('estadoDaConsulta: a fila só desconta vaga de quem vai pagar', () => {
+  const agora = Date.parse('2026-12-17T12:00:00Z');
+  it('resposta guardada é de graça; pedido sem número fica pra uma pessoa', () => {
+    expect(
+      estadoDaConsulta({ fonte: 'triagem', page_data: [] }, '2026-12-17T10:00:00Z', agora),
+    ).toBe('pronta');
+    expect(estadoDaConsulta({ fonte: 'triagem' }, '2026-12-17T10:00:00Z', agora)).toBe('travada');
+  });
+  it('pedido pago sem resposta: espera uma semana, depois é travada', () => {
+    const pago = { fonte: 'triagem' as const, request_id: 'r1' };
+    expect(estadoDaConsulta(pago, '2026-12-15T10:00:00Z', agora)).toBe('esperando');
+    expect(estadoDaConsulta(pago, '2026-12-09T10:00:00Z', agora)).toBe('travada');
   });
 });

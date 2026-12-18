@@ -43,3 +43,48 @@ describe('tiraComProva: a IA barata só tira com prova', () => {
     expect(comoResultado(m)).toMatchObject({ decisao: 'DESCARTAR', fase: 'Dívida de município' });
   });
 });
+
+describe('outro estado: dívida estadual só de Alagoas serve (Renato, 17/12/2026)', () => {
+  // Nomes fictícios: o repo é público.
+  const TEXTO =
+    'TRIBUNAL DE JUSTIÇA DO ESTADO DA BAHIA. Executado: Estado da Bahia. Exequente: Pessoa de Teste. Expeça-se precatório. ' +
+    'TRIBUNAL DE JUSTIÇA DO ESTADO DE SÃO PAULO. Réu: INSS. Executado: Estado de Alagoas.';
+  const estado = (o: Partial<PrimeiraLeitura>) =>
+    l({
+      motivo: 'outro_estado',
+      trecho: 'Executado: Estado da Bahia',
+      devedor: 'Estado da Bahia',
+      esfera: 'estadual',
+      frase: 'Quem deve é o Estado da Bahia; a RGT só compra dívida estadual de Alagoas.',
+      ...o,
+    });
+
+  it('tira quando o devedor escrito é outro estado', () => {
+    expect(tiraComProva(estado({}), TEXTO)).toBe(true);
+    expect(comoResultado(estado({}))).toMatchObject({
+      decisao: 'DESCARTAR',
+      fase: 'Dívida de outro estado (só Alagoas serve)',
+    });
+  });
+
+  it('vale mesmo com vários credores: quem deve é o mesmo', () => {
+    expect(tiraComProva(estado({ varios_credores: true }), TEXTO)).toBe(true);
+  });
+
+  it.each([
+    [
+      'o devedor é Alagoas',
+      { devedor: 'Estado de Alagoas', trecho: 'Executado: Estado de Alagoas' },
+    ],
+    ['a IA diz que não é estadual', { esfera: 'federal' as const }],
+    [
+      'o trecho fala do tribunal, não de quem deve',
+      { trecho: 'TRIBUNAL DE JUSTIÇA DO ESTADO DE SÃO PAULO', devedor: 'Estado de São Paulo' },
+    ],
+    ['o devedor é o INSS', { trecho: 'Réu: INSS', devedor: 'INSS' }],
+    ['o trecho não diz o estado', { trecho: 'Expeça-se precatório' }],
+    ['trecho inventado', { trecho: 'Executado: Estado do Ceará', devedor: 'Estado do Ceará' }],
+  ])('segue pra leitura completa: %s', (_, mudanca) => {
+    expect(tiraComProva(estado(mudanca), TEXTO)).toBe(false);
+  });
+});

@@ -26,20 +26,14 @@ function ontemSP(): string {
 }
 
 async function rodar(req: Request): Promise<NextResponse> {
-  const emProducao = process.env.NODE_ENV === 'production';
-  if (emProducao) {
-    if (process.env.COLETA_DIARIO_LIGADA !== '1') {
-      return NextResponse.json({ erro: 'desligado' }, { status: 404 });
-    }
-    const auth = autorizarCron(req);
-    if (!auth.ok) return NextResponse.json({ erro: auth.erro }, { status: auth.status });
-  } else {
-    // Em desenvolvimento, só da própria máquina.
-    const host = new URL(req.url).hostname;
-    if (host !== 'localhost' && host !== '127.0.0.1') {
-      return NextResponse.json({ erro: 'só local' }, { status: 403 });
-    }
+  if (process.env.NODE_ENV === 'production' && process.env.COLETA_DIARIO_LIGADA !== '1') {
+    return NextResponse.json({ erro: 'desligado' }, { status: 404 });
   }
+  // Em qualquer ambiente, só com o CRON_SECRET: no `next dev` o endereço é
+  // sempre localhost, então ele não prova que o pedido veio desta máquina.
+  // O script scripts/coleta-noite.mjs lê o segredo do .env.local.
+  const auth = autorizarCron(req);
+  if (!auth.ok) return NextResponse.json({ erro: auth.erro }, { status: auth.status });
 
   const url = new URL(req.url);
   const dia = url.searchParams.get('dia') ?? ontemSP();

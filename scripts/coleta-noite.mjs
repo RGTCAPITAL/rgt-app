@@ -12,11 +12,21 @@
  *   node scripts/coleta-noite.mjs --todo-dia --as 02:00 toda madrugada às 2h,
  *                                                       busca o dia anterior
  *
+ * Leitura automática (a IA lê o Banco na ordem da nota; gasta saldo da IA):
+ *
+ *   node scripts/coleta-noite.mjs --ler                 busca e depois lê
+ *   node scripts/coleta-noite.mjs --so-ler              só lê, sem buscar
+ *   node scripts/coleta-noite.mjs --so-ler --simular    mostra os 20 próximos, sem gastar
+ *   node scripts/coleta-noite.mjs --so-ler --sem-tribunal --max 3
+ *                                                       lê 3, sem consultar a Judit
+ *
  * Chama a rota local em voltas de ~4 min até a fila do dia acabar e escreve
- * o andamento na tela e em scripts/coleta-AAAA-MM-DD.log.
+ * o andamento na tela e em scripts/coleta-AAAA-MM-DD.log (a leitura, em
+ * scripts/leitura-AAAA-MM-DD.log).
  */
 
 import { appendFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -32,17 +42,67 @@ const TRIBUNAIS = opt('tribunais');
 const DIA_FIXO = opt('dia');
 const AS = opt('as'); // HH:MM
 const TODO_DIA = flag('todo-dia');
+const LER = flag('ler');
+const SO_LER = flag('so-ler');
+const SIMULAR = flag('simular');
+const SEM_TRIBUNAL = flag('sem-tribunal');
+const MAX = opt('max');
 const PASTA = dirname(fileURLToPath(import.meta.url));
+
+// A rota da leitura gasta saldo: só responde a quem manda o CRON_SECRET, que
+// fica no .env.local (nunca aparece na tela nem no log).
+try {
+  process.loadEnvFile(join(PASTA, '..', '.env.local'));
+} catch {
+  // Sem o arquivo (ou Node antes do 20.12): o aviso abaixo diz o que falta.
+}
+if (!process.env.CRON_SECRET) {
+  console.error(
+    'Falta o CRON_SECRET no .env.local (o "vercel env pull" apaga: copie da Vercel, em Production). ' +
+      'Precisa também do Node 20.12 ou mais novo.',
+  );
+  process.exit(1);
+}
+
+/**
+ * GET na rota local esperando até `ms`. O fetch do Node desiste em 5 min sem
+ * resposta, e uma volta da leitura pode levar mais que isso.
+ */
+function pedirLocal(url, ms) {
+  return new Promise((ok, falha) => {
+    const req = request(
+      url,
+      { headers: { authorization: `Bearer ${process.env.CRON_SECRET ?? ''}` }, timeout: ms },
+      (resp) => {
+        let corpo = '';
+        resp.setEncoding('utf8');
+        resp.on('data', (p) => (corpo += p));
+        resp.on('end', () => {
+          try {
+            ok(JSON.parse(corpo));
+          } catch {
+            falha(new Error(`resposta ${resp.statusCode} sem JSON`));
+          }
+        });
+      },
+    );
+    req.on('timeout', () =>
+      req.destroy(new Error(`sem resposta em ${Math.round(ms / 60000)} min`)),
+    );
+    req.on('error', falha);
+    req.end();
+  });
+}
 
 const dois = (n) => String(n).padStart(2, '0');
 const isoLocal = (d) => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
 const ontem = () => isoLocal(new Date(Date.now() - 24 * 3600 * 1000));
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function log(dia, linha) {
+function log(dia, linha, arquivo = 'coleta') {
   const texto = `[${new Date().toLocaleTimeString('pt-BR')}] ${linha}`;
   console.log(texto);
-  appendFileSync(join(PASTA, `coleta-${dia}.log`), texto + '\n');
+  appendFileSync(join(PASTA, `${arquivo}-${dia}.log`), texto + '\n');
 }
 
 async function esperarAte(hhmm) {
@@ -69,8 +129,7 @@ async function coletar(dia, retentar = false) {
   for (;;) {
     let d;
     try {
-      const resp = await fetch(url, { signal: AbortSignal.timeout(330_000) });
-      d = await resp.json();
+      d = await pedirLocal(url, 330_000);
       if (d.erro) throw new Error(d.erro);
       falhasSeguidas = 0;
     } catch (e) {
@@ -106,14 +165,116 @@ async function coletarComRetentativa(dia) {
   await coletar(dia, true);
 }
 
-if (TODO_DIA) {
+const PARADAS = {
+  meta: 'bateu a meta de "Vale ligar" esperando a gestão',
+  limite: 'chegou no limite de gasto do dia da leitura automática',
+  erros: 'três falhas seguidas do sistema (saldo da IA, IA ou banco fora do ar)',
+  acabou: 'não sobrou processo para ler',
+  max: 'leu o máximo pedido',
+};
+const PASSADAS = {
+  tribunal: 'conferir (tribunal)',
+  novo: 'novo',
+  acompanhar: 'acompanhar (publicação nova)',
+  rpv: 'RPV',
+  alerta: 'alerta fraco',
+};
+
+/**
+ * A leitura automática, em voltas, até parar por um motivo. Cada volta começa
+ * leituras por ~2 min e espera as que começaram (até 5 min cada): o tempo de
+ * espera aqui é maior que isso, pra nunca abrir uma volta em cima da outra.
+ */
+async function ler() {
+  const hoje = isoLocal(new Date());
+  const l = (linha) => log(hoje, linha, 'leitura');
+  const p = new URLSearchParams();
+  if (SIMULAR) p.set('simular', '1');
+  if (SEM_TRIBUNAL) p.set('tribunal', '0');
+  if (MAX) p.set('max', MAX);
+  const url = `http://localhost:${PORTA}/api/cron/leitura?${p}`;
+  l(
+    `Leitura automática${SIMULAR ? ' (simulação, não gasta)' : ''}${SEM_TRIBUNAL ? ' · sem Judit' : ''}${MAX ? ` · no máximo ${MAX} por volta` : ''}`,
+  );
+  let falhasSeguidas = 0;
+  let voltasVazias = 0;
+  let tentouDepoisDeErro = false;
+  let total = 0;
+  for (;;) {
+    let d;
+    try {
+      d = await pedirLocal(url, 900_000);
+      if (d.erro) throw new Error(d.erro);
+      falhasSeguidas = 0;
+    } catch (e) {
+      falhasSeguidas++;
+      l(`  falhou (${e.message}).`);
+      if (falhasSeguidas >= 3) {
+        l('  3 falhas seguidas: parei. Veja se o `npm run dev` está aberto.');
+        return;
+      }
+      // Espera a volta que pode ter ficado rodando no servidor acabar.
+      l('  Tentando de novo em 10 min…');
+      await dormir(600_000);
+      continue;
+    }
+    if (d.simulacao) {
+      l(`  Os próximos ${d.proximos.length} da fila:`);
+      d.proximos.forEach((c, i) =>
+        l(
+          `  ${String(i + 1).padStart(3)}. ${c.numero_processo} · ${PASSADAS[c.passada] ?? c.passada}`,
+        ),
+      );
+      return;
+    }
+    for (const x of d.lidos) {
+      total++;
+      l(
+        `  ${x.numero} · ${PASSADAS[x.passada] ?? x.passada} · ${x.decisao ?? '-'}${x.erro ? ' · erro: ' + x.erro : ''} · US$ ${x.custoUsd.toFixed(4)}`,
+      );
+    }
+    l(
+      `  volta: ${d.lidos.length} lidos · "Vale ligar" esperando ${d.prontos} de ${d.meta} · gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}`,
+    );
+    // Uma volta que leu sem terminar em erro: a próxima instabilidade ganha outra chance.
+    if (d.lidos.length > 0 && d.parou !== 'erros') tentouDepoisDeErro = false;
+    if (d.parou === 'tempo') {
+      // Conferir o Diário sem achar novidade também é andar a fila.
+      const andou = d.lidos.length > 0 || (d.conferidos ?? 0) > 0;
+      voltasVazias = andou ? 0 : voltasVazias + 1;
+      if (voltasVazias >= 2) {
+        l('Parou: duas voltas seguidas sem ler nada.');
+        return;
+      }
+      continue;
+    }
+    if (d.parou === 'erros' && !tentouDepoisDeErro) {
+      // Uma instabilidade curta da IA derruba três leituras juntas: tenta mais uma vez.
+      tentouDepoisDeErro = true;
+      l('  Três falhas seguidas. Tentando mais uma volta em 15 min…');
+      await dormir(900_000);
+      continue;
+    }
+    l(
+      `Parou: ${PARADAS[d.parou] ?? d.parou}. ${total} lidos nesta sessão; "Vale ligar" esperando ${d.prontos} de ${d.meta}; gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}.`,
+    );
+    return;
+  }
+}
+
+if (SO_LER) {
+  if (AS) await esperarAte(AS);
+  await ler();
+} else if (TODO_DIA) {
   const hora = AS ?? '02:00';
   console.log(`Modo todo dia: às ${hora} busca o dia anterior. Deixe esta janela aberta.`);
   for (;;) {
     await esperarAte(hora);
     await coletarComRetentativa(ontem());
+    if (LER) await ler();
   }
 } else {
   if (AS) await esperarAte(AS);
   await coletarComRetentativa(DIA_FIXO ?? ontem());
+  if (LER) await ler();
 }

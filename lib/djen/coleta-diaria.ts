@@ -19,7 +19,11 @@
 
 import { consultarPagina } from './client';
 import { consolidarProcesso, peritosCitados } from './consolidar';
-import { classificarDevedor, type DevedorClassificado } from './devedor-publico';
+import {
+  classificarDevedor,
+  type DevedorClassificado,
+  soFiscalizaOuRepresenta,
+} from './devedor-publico';
 import { esferaPeloTribunal, naturezaCredito, tipoRequisicao } from './tipo-ativo';
 import type { Publicacao } from './types';
 
@@ -82,15 +86,41 @@ function devedorRotulado(texto: string): DevedorClassificado | null {
 const RE_TIMBRE =
   /^[A-Z ]{0,25}?\s*[-–,.]?\s*(?:PODER|TRIBUNAL|COMARCA|JUIZO|JUIZADO|VARA|\d+ ?[AO]? VARA|GABINETE|DIRETORIA|SECRETARIA|FORUM|NUCLEO|CENTRAL|UNIDADE|CARTORIO)\b/;
 const RE_ANTES_TIMBRE = /(?:TRIBUNAL DE JUSTICA|JUSTICA|JUDICIARIO|DIARIO|OAB|COMARCA)[^.]{0,12}$/;
+/**
+ * "Ministério Público do Estado de X" e "Defensoria Pública do Estado de X"
+ * não são o Estado devedor. Só colado ("... DO ESTADO"): "a Defensoria e o
+ * Estado de Alagoas" fala do Estado.
+ */
+const RE_ANTES_ORGAO =
+  /(?:MINISTERIO PUBLICO|DEFENSORIA PUBLICA|PROCURADORIA[- ]GERAL DE JUSTICA) D[OA]\s*$/;
 
-/** O devedor provável do processo: ente público intimado, senão o que o texto cita. */
+/**
+ * Quem deve está no polo passivo. Ente público no polo ativo costuma ser o
+ * devedor recorrendo (no recurso ele vira o "A"). O terceiro (ex.: a União
+ * chamada na execução trabalhista pelo INSS) vem por último.
+ */
+const ORDEM_DO_POLO: Record<string, number> = { P: 0, A: 1, T: 3 };
+
+/**
+ * O devedor provável do processo: ente público intimado, senão o que o texto
+ * cita. Entre os intimados vale primeiro o polo (réu, depois autor ou
+ * recorrente, depois sem polo; o terceiro por último) e, no mesmo polo, o
+ * federal (a RGT compra de qualquer lugar), depois o que a RGT compra. MP e
+ * Defensoria não são devedor.
+ */
 export function devedorDoProcesso(pubs: readonly Publicacao[]): DevedorClassificado | null {
+  const peso = (c: DevedorClassificado) => (c.classe === 'federal' ? 2 : c.comprado ? 1 : 0);
+  let melhor: { c: DevedorClassificado; polo: number } | null = null;
   for (const p of pubs) {
     for (const d of p.destinatarios) {
       const c = classificarDevedor(d.nome);
-      if (c.classe !== 'privado') return c;
+      if (c.classe === 'privado' || soFiscalizaOuRepresenta(d.nome)) continue;
+      const polo = ORDEM_DO_POLO[d.polo] ?? 2;
+      if (!melhor || polo < melhor.polo || (polo === melhor.polo && peso(c) > peso(melhor.c)))
+        melhor = { c, polo };
     }
   }
+  if (melhor) return melhor.c;
   const texto = normal(pubs.map((p) => p.texto).join(' '))
     .replace(/<[^>]+>/g, ' ')
     .replace(/&NBSP;/g, ' ')
@@ -104,7 +134,8 @@ export function devedorDoProcesso(pubs: readonly Publicacao[]): DevedorClassific
   for (const m of texto.matchAll(/\bESTADO D[OEA] ([A-Z]+(?: [A-Z]+)?)/g)) {
     const depois = texto.slice(m.index + 'ESTADO DE '.length, m.index + 80);
     const antes = texto.slice(Math.max(0, m.index - 40), m.index);
-    if (RE_TIMBRE.test(depois) || RE_ANTES_TIMBRE.test(antes)) continue;
+    if (RE_TIMBRE.test(depois) || RE_ANTES_TIMBRE.test(antes) || RE_ANTES_ORGAO.test(antes))
+      continue;
     return classificarDevedor(`ESTADO DE ${m[1]}`);
   }
   return null;

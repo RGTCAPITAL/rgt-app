@@ -15,6 +15,16 @@ const pub = (texto: string, nomes: string[] = ['Fulano de Teste'], classe = 'Cum
     advogados: [],
   }) as unknown as Publicacao;
 const dev = (texto: string, nomes?: string[]) => devedorDoProcesso([pub(texto, nomes)]);
+/** Intimados com polo (os do DJEN vêm em ordem alfabética, com P/A/T). */
+const comPolo = (texto: string, partes: [string, 'A' | 'P' | 'T'][]) => {
+  const p = pub(texto, []);
+  (p as { destinatarios: unknown }).destinatarios = partes.map(([nome, polo]) => ({
+    nome,
+    polo,
+    mascarado: false,
+  }));
+  return devedorDoProcesso([p]);
+};
 
 describe('devedorDoProcesso', () => {
   it('o timbre do tribunal não é o devedor', () => {
@@ -39,6 +49,67 @@ describe('devedorDoProcesso', () => {
 
   it('citação do Estado no meio do texto continua valendo', () => {
     expect(dev('condenou o ESTADO DE ALAGOAS ao pagamento do valor')?.classe).toBe('estadual');
+  });
+
+  it('MP de outro estado intimado antes do INSS: o devedor é o INSS', () => {
+    const d = dev('Vista ao Ministério Público.', [
+      'MINISTERIO PUBLICO DO ESTADO DE SAO PAULO',
+      'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS',
+    ]);
+    expect(d).toMatchObject({ classe: 'federal' });
+  });
+
+  it('o réu vem antes: sindicato ou União chamados no processo não passam na frente', () => {
+    expect(
+      comPolo('Intime-se.', [
+        ['MUNICIPIO DE TESTE', 'P'],
+        ['SINDICATO DOS TRABALHADORES EM EDUCACAO DO ESTADO DE ALAGOAS - SINTEAL', 'A'],
+      ])?.classe,
+    ).toBe('municipal');
+    expect(
+      comPolo('Intime-se.', [
+        ['FULANO DE TESTE', 'A'],
+        ['MUNICIPIO DE TESTE', 'P'],
+        ['UNIAO FEDERAL (PGF)', 'T'],
+      ])?.classe,
+    ).toBe('municipal');
+  });
+
+  it('no recurso, o município que recorre vira autor e ainda vence a União terceira', () => {
+    expect(
+      comPolo('Intime-se.', [
+        ['MUNICIPIO DE TESTE', 'A'],
+        ['FULANO DE TESTE', 'P'],
+        ['UNIAO FEDERAL (PGF)', 'T'],
+      ])?.classe,
+    ).toBe('municipal');
+  });
+
+  it('no mesmo polo, vale o federal', () => {
+    expect(
+      comPolo('Intime-se.', [
+        ['ESTADO DE SAO PAULO', 'P'],
+        ['INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS', 'P'],
+      ])?.classe,
+    ).toBe('federal');
+  });
+
+  it('o Ministério Público do Estado citado no texto não vira o Estado devedor', () => {
+    expect(
+      dev('Expeça-se o precatório. Ciência ao Ministério Público do Estado de Alagoas.'),
+    ).toBeNull();
+    expect(dev('Vista à Defensoria Pública do Estado de São Paulo.')).toBeNull();
+    // A Defensoria representa o credor contra o Estado: aí o Estado é o devedor.
+    expect(dev('Ação proposta pela Defensoria Pública em face do Estado de Alagoas.')?.nome).toBe(
+      'ESTADO DE ALAGOAS',
+    );
+    expect(dev('Intimem-se a Defensoria Pública e o Estado de Alagoas.')?.nome).toBe(
+      'ESTADO DE ALAGOAS',
+    );
+  });
+
+  it('a Defensoria sozinha não vira devedor', () => {
+    expect(dev('Intime-se.', ['DEFENSORIA PUBLICA DO ESTADO DE SAO PAULO'])).toBeNull();
   });
 
   it('só o timbre não tira o processo do banco: entra sem devedor', () => {

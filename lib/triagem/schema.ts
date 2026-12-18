@@ -11,6 +11,11 @@ export const decisaoIASchema = z.strictObject({
   confianca: z.enum(['alta', 'media', 'baixa']),
   motivo_em_uma_frase: z.string(),
   fase: z.string(),
+  pago_em_parte: z
+    .boolean()
+    .describe(
+      'Já foi paga uma parte do crédito (ex.: prioridade por idade ou doença) e ainda sobra saldo a receber? false se nada foi pago, se foi pago tudo ou se o texto não mostra.',
+    ),
   tipo: z.enum(['precatorio', 'rpv', 'direito_creditorio', 'nao_e_credito', 'indefinido']),
   credor: z.string(),
   outros_credores: z.array(z.string()),
@@ -36,6 +41,12 @@ export type DecisaoIA = z.infer<typeof decisaoIASchema>;
 /** Depois dos freios do app: cada prova diz se o trecho existe mesmo no texto lido. */
 export type ResultadoTriagem = Omit<DecisaoIA, 'provas'> & {
   provas: { trecho: string; data: string; confere: boolean }[];
+  /**
+   * Gravado pelo app (não pela IA): o processo que a IA quis consultar no
+   * tribunal e se ela chegou a ver os dados. A fila usa pra reler com o
+   * tribunal só quem ficou sem os dados, e consultando o número certo.
+   */
+  tribunal?: { numero: string; viu_dados: boolean };
 };
 
 /** A leitura como a tela recebe. */

@@ -3,7 +3,9 @@ import {
   classeDominante,
   classificarDevedor,
   devedoresProvaveis,
+  estadoPeloNome,
   normalizarNome,
+  soFiscalizaOuRepresenta,
 } from './devedor-publico';
 
 /**
@@ -177,5 +179,106 @@ describe('classeDominante', () => {
 
   it('sem devedor identificado, assume privado em vez de inventar prospect', () => {
     expect(classeDominante([])).toBe('privado');
+  });
+});
+
+describe('estadoPeloNome — dívida estadual só do Estado de Alagoas (Renato, 17/12/2026)', () => {
+  it.each([
+    'ESTADO DE ALAGOAS',
+    'Estado de Alagoas',
+    'ESTADO DE ALAGOAS PARA', // lixo da extração no fim: não é o Pará
+    'Alagoas Previdência',
+    'DETRAN/AL',
+    'PGE - AL',
+    'UNCISAL',
+    'Universidade Estadual de Alagoas (UNEAL)',
+    'Polícia Militar de Alagoas',
+  ])('Alagoas: %s', (nome) => {
+    expect(estadoPeloNome(nome)).toBe('alagoas');
+  });
+
+  it.each([
+    'ESTADO DE BAHIA',
+    'FAZENDA PúBLICA DO ESTADO DE SãO PAULO',
+    'ESTADO DE RIO GRANDE',
+    'ESTADO DE PARA VARA',
+    'ESTADO DO PARANá',
+    'DER-SP - DEPARTAMENTO DE ESTRADAS DE RODAGEM',
+    'CONTROLADORIA-GERAL DO ESTADO (CGE/SC)',
+  ])('outro estado: %s', (nome) => {
+    expect(estadoPeloNome(nome)).toBe('outro');
+  });
+
+  it.each(['Estado', 'DETRAN', 'FAZENDA PUBLICA ESTADUAL', 'FUNDACAO PARA O VESTIBULAR', '', null])(
+    'o nome não diz o estado: %s',
+    (nome) => {
+      expect(estadoPeloNome(nome)).toBeNull();
+    },
+  );
+});
+
+describe('autarquias de Alagoas e quem não é devedor (lista do TJAL, 17/12/2026)', () => {
+  it.each([
+    'ALAGOAS PREVIDÊNCIA',
+    'AL PREVIDENCIA',
+    'DEPARTAMENTO ESTADUAL DE TRÂNSITO DE ALAGOAS',
+    'DEPARTAMENTO DE ESTRADAS DE RODAGEM DE ALAGOAS',
+    'DER/AL',
+    'UNCISAL',
+    'UNEAL',
+    'INSTITUTO DE TERRAS E REFORMA AGRÁRIA DE ALAGOAS - ITERAL',
+    'AGÊNCIA DE DEFESA E INSPEÇÃO AGROPECUÁRIA DE ALAGOAS - ADEAL',
+  ])('%s é estadual de Alagoas', (nome) => {
+    expect(classificarDevedor(nome)).toMatchObject({ classe: 'estadual', comprado: true });
+    expect(estadoPeloNome(nome)).toBe('alagoas');
+  });
+
+  it('a federal de Alagoas continua federal', () => {
+    expect(classificarDevedor('UNIVERSIDADE FEDERAL DE ALAGOAS').classe).toBe('federal');
+  });
+
+  it('MP e Defensoria fiscalizam ou representam: nunca são quem paga', () => {
+    expect(soFiscalizaOuRepresenta('MINISTÉRIO PÚBLICO DO ESTADO DE SÃO PAULO')).toBe(true);
+    expect(soFiscalizaOuRepresenta('Defensoria Pública do Estado de São Paulo')).toBe(true);
+    expect(soFiscalizaOuRepresenta('ESTADO DE SAO PAULO')).toBe(false);
+    expect(soFiscalizaOuRepresenta(null)).toBe(false);
+    expect(soFiscalizaOuRepresenta('PROCURADORIA-GERAL DE JUSTIÇA DO ESTADO DE SÃO PAULO')).toBe(
+      true,
+    );
+    expect(soFiscalizaOuRepresenta('PROCURADORIA GERAL DO ESTADO DE ALAGOAS')).toBe(false);
+  });
+});
+
+describe('nomes que pareciam órgão público (revisão de 17/12/2026)', () => {
+  it.each([
+    'DERCI MARIA DA SILVA',
+    'DEREK SOUZA',
+    'MARIA DER DA SILVA',
+    'DERSA DESENVOLVIMENTO RODOVIARIO S/A',
+  ])('%s não é o DER', (nome) => {
+    expect(classificarDevedor(nome).classe).not.toBe('estadual');
+  });
+
+  it('DER com a sigla do estado continua estadual, e diz o estado', () => {
+    for (const nome of [
+      'DER-AL',
+      'DER/AL',
+      'DER AL',
+      'DER - SP',
+      'DER (AL)',
+      'DER(AL)',
+      'DER DE ALAGOAS',
+    ])
+      expect(classificarDevedor(nome).classe).toBe('estadual');
+    expect(estadoPeloNome('DER AL')).toBe('alagoas');
+    expect(estadoPeloNome('DETRAN SP')).toBe('outro');
+  });
+
+  it('empresa e sindicato não viram a União ou o Estado', () => {
+    expect(classificarDevedor('VIACAO UNIAO LTDA').classe).toBe('privado');
+    expect(
+      classificarDevedor('SINDICATO DOS TRABALHADORES EM EDUCACAO DO ESTADO DE ALAGOAS - SINTEAL')
+        .classe,
+    ).toBe('privado');
   });
 });

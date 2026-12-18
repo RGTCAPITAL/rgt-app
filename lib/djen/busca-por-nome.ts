@@ -19,6 +19,7 @@ import { iterarPublicacoes } from './client';
 import {
   classeDominante,
   devedoresProvaveis,
+  estadoPeloNome,
   normalizarNome,
   ordemDeRelevancia,
   type ClasseDevedor,
@@ -68,7 +69,10 @@ export interface ProcessoEncontrado {
   nosAutos: string[];
   devedores: DevedorClassificado[];
   classe: ClasseDevedor;
-  /** A RGT compra precatório dessa esfera hoje? */
+  /**
+   * A RGT compra precatório desse devedor hoje? Federal de qualquer lugar;
+   * estadual só do Estado de Alagoas (Renato, 17/12/2026).
+   */
   comprado: boolean;
   publicacoes: number;
   primeiraPublicacao: string;
@@ -149,6 +153,15 @@ function acumular(acc: Map<string, Acumulado>, pub: Publicacao, nomeBuscado: str
   }
 }
 
+/**
+ * Estadual só serve do Estado de Alagoas. A busca varre os tribunais de
+ * Alagoas, então nome sem estado ("DETRAN") continua valendo: só sai o que
+ * diz com todas as letras que é outro estado.
+ */
+function temEstadualDeAlagoas(devedores: readonly DevedorClassificado[]): boolean {
+  return devedores.some((d) => d.classe === 'estadual' && estadoPeloNome(d.nome) !== 'outro');
+}
+
 function finalizar(a: Acumulado): ProcessoEncontrado {
   const devedores = [...a.devedores.values()];
   const classe = classeDominante(devedores);
@@ -165,7 +178,7 @@ function finalizar(a: Acumulado): ProcessoEncontrado {
     nosAutos: [...a.nosAutos],
     devedores,
     classe,
-    comprado: classe === 'federal' || classe === 'estadual',
+    comprado: classe === 'federal' || (classe === 'estadual' && temEstadualDeAlagoas(devedores)),
     publicacoes: a.publicacoes,
     primeiraPublicacao: datas[0] ?? '',
     ultimaPublicacao: datas[datas.length - 1] ?? '',

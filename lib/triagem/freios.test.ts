@@ -11,10 +11,11 @@ const bom = (extra: Partial<DecisaoIA> = {}): DecisaoIA => ({
   confianca: 'alta',
   motivo_em_uma_frase: 'Precatório expedido.',
   fase: 'expedido',
+  pago_em_parte: false,
   tipo: 'precatorio',
   credor: 'Pessoa de Teste',
   outros_credores: [],
-  devedor: 'Estado de Teste',
+  devedor: 'Estado de Alagoas',
   esfera: 'estadual',
   duvidas: [],
   provas: [{ trecho: 'Expeça-se o precatório em favor da parte autora', data: '2026-12-01' }],
@@ -57,6 +58,8 @@ describe('aplicarFreios', () => {
     ['RPV', { tipo: 'rpv' as const }],
     ['sem devedor', { devedor: ' ' }],
     ['dúvida que mata', { pendencias: ['Se for só do advogado, não serve.'] }],
+    ['estado que não é Alagoas', { devedor: 'Estado da Bahia' }],
+    ['estado que não se sabe qual é', { devedor: 'Fazenda Pública Estadual' }],
   ])('BOM vira CONFERIR: %s', (_, extra) => {
     const r = aplicarFreios(bom(extra), LIDO);
     expect(r.decisao).toBe('CONFERIR');
@@ -71,6 +74,97 @@ describe('aplicarFreios', () => {
       LIDO,
     );
     expect(r.decisao).toBe('CONFERIR');
+  });
+
+  it('Alagoas e autarquia de Alagoas passam', () => {
+    expect(aplicarFreios(bom({ devedor: 'Alagoas Previdência' }), LIDO).decisao).toBe('BOM');
+    expect(aplicarFreios(bom({ devedor: 'ESTADO DE ALAGOAS' }), LIDO).decisao).toBe('BOM');
+  });
+
+  it('federal passa de qualquer lugar do Brasil', () => {
+    const r = aplicarFreios(bom({ esfera: 'federal', devedor: 'INSS' }), LIDO);
+    expect(r.decisao).toBe('BOM');
+  });
+
+  it('descarta outro estado quando a IA traz a prova', () => {
+    const r = aplicarFreios(
+      bom({ decisao: 'DESCARTAR', devedor: 'Estado da Bahia', gancho_para_ligacao: '' }),
+      LIDO,
+    );
+    expect(r.decisao).toBe('DESCARTAR');
+  });
+
+  describe('valor mínimo (federal R$ 100 mil, Alagoas R$ 70 mil)', () => {
+    it.each([
+      [
+        'federal abaixo de R$ 100 mil',
+        { esfera: 'federal' as const, devedor: 'União', valor_do_credor: 99_000 },
+      ],
+      ['Alagoas abaixo de R$ 70 mil', { valor_do_credor: 69_999.9 }],
+    ])('vale ligar vira conferir para a gestão: %s', (_, extra) => {
+      const r = aplicarFreios(bom(extra), LIDO);
+      expect(r.decisao).toBe('CONFERIR');
+      expect(r.quem_resolve).toBe('regra_da_rgt');
+      expect(r.pendencias[0]).toMatch(/abaixo do mínimo/);
+    });
+
+    it.each([
+      [
+        'federal a partir de R$ 100 mil',
+        { esfera: 'federal' as const, devedor: 'União', valor_do_credor: 100_000 },
+      ],
+      ['Alagoas a partir de R$ 70 mil', { valor_do_credor: 70_000 }],
+      // Valor que não aparece não descarta nem segura: vira pendência.
+      [
+        'valor que não apareceu',
+        {
+          valor_do_credor: 0,
+          pendencias: [
+            'O valor não apareceu; o mínimo é R$ 70 mil para dívida do Estado de Alagoas.',
+          ],
+        },
+      ],
+    ])('vale ligar continua: %s', (_, extra) => {
+      expect(aplicarFreios(bom(extra), LIDO).decisao).toBe('BOM');
+    });
+
+    it('problema de prova junto com o valor: vai para o jurídico', () => {
+      const r = aplicarFreios(bom({ valor_do_credor: 10_000, provas: [] }), LIDO);
+      expect(r.decisao).toBe('CONFERIR');
+      expect(r.quem_resolve).toBe('juridico');
+    });
+  });
+
+  it.each([
+    ['na fase', { fase: 'Precatório pago em parte (prioridade por idade)' }],
+    [
+      'na pendência',
+      { pendencias: ['Credora recebeu a parcela superpreferencial; há saldo a receber.'] },
+    ],
+    [
+      'na dúvida',
+      {
+        duvidas: [
+          {
+            pergunta: 'Já recebeu?',
+            como_resolveu: 'leitura',
+            resposta: 'Já recebeu uma parte pela doença.',
+          },
+        ],
+      },
+    ],
+  ])('pago em parte nunca vale ligar sozinho: vai para a gestão (%s)', (_, extra) => {
+    const r = aplicarFreios(bom(extra), LIDO);
+    expect(r.decisao).toBe('CONFERIR');
+    expect(r.quem_resolve).toBe('regra_da_rgt');
+  });
+
+  it('"prioridade na tramitação" não é pagamento', () => {
+    const r = aplicarFreios(
+      bom({ pendencias: ['Credora idosa, com prioridade na tramitação.'] }),
+      LIDO,
+    );
+    expect(r.decisao).toBe('BOM');
   });
 
   it('descarta dívida de município quando a prova existe', () => {
@@ -111,4 +205,47 @@ it('a decisão recusa campo a mais ou faltando', () => {
   expect(decisaoIASchema.safeParse(bom()).success).toBe(true);
   expect(decisaoIASchema.safeParse({ ...bom(), extra: 1 }).success).toBe(false);
   expect(decisaoIASchema.safeParse({ decisao: 'BOM' }).success).toBe(false);
+});
+
+describe('pago em parte: uma pessoa decide (Renato, 17/12/2026)', () => {
+  const lido = `${LIDO} Requisição da parcela superpreferencial paga.`;
+  const prova = [{ trecho: 'parcela superpreferencial paga', data: '2026-12-01' }];
+  const decide = (extra: Partial<DecisaoIA>) =>
+    aplicarFreios(bom({ provas: prova, gancho_para_ligacao: '', ...extra }), lido);
+
+  it('"não serve" de crédito que a IA marcou como pago em parte vira conferir da gestão', () => {
+    const r = decide({
+      decisao: 'DESCARTAR',
+      pago_em_parte: true,
+      motivo_em_uma_frase: 'A prioridade por idade já foi paga e o que sobra é pequeno.',
+    });
+    expect(r).toMatchObject({ decisao: 'CONFERIR', quem_resolve: 'regra_da_rgt' });
+  });
+
+  it('"vale ligar" pago em parte também vai pra gestão', () => {
+    expect(decide({ pago_em_parte: true })).toMatchObject({
+      decisao: 'CONFERIR',
+      quem_resolve: 'regra_da_rgt',
+    });
+  });
+
+  it('pago por inteiro (a IA marca false) continua "não serve", com qualquer palavra', () => {
+    for (const motivo_em_uma_frase of [
+      'O precatório já foi pago por inteiro, sem saldo remanescente.',
+      'Prioridade por idade concedida e o precatório foi quitado.',
+      'Credor em estado de saúde grave recebeu todo o valor.',
+    ])
+      expect(
+        decide({ decisao: 'DESCARTAR', pago_em_parte: false, motivo_em_uma_frase }).decisao,
+      ).toBe('DESCARTAR');
+  });
+
+  it('pago em parte, mas com outro motivo que vale sozinho: continua "não serve"', () => {
+    const base = { decisao: 'DESCARTAR' as const, pago_em_parte: true };
+    expect(decide({ ...base, esfera: 'municipal', devedor: 'Município de Teste' }).decisao).toBe(
+      'DESCARTAR',
+    );
+    expect(decide({ ...base, devedor: 'Estado de São Paulo' }).decisao).toBe('DESCARTAR');
+    expect(decide({ ...base, tipo: 'rpv' }).decisao).toBe('DESCARTAR');
+  });
 });

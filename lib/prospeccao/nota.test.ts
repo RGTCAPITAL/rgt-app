@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { faixaNota, notaProcesso, resolverOrdem, type LinhaNota } from './nota';
+import { estadoDoDevedor, faixaNota, notaProcesso, resolverOrdem, type LinhaNota } from './nota';
 
 // Nomes fictícios: o repo é público.
 const base: LinhaNota = {
@@ -8,6 +8,8 @@ const base: LinhaNota = {
   cedente_nome_provavel: null,
   advogado_nome: null,
   esfera: null,
+  ente_devedor_nome: null,
+  tribunal: null,
   valor_face: null,
   vencimento_ano: null,
 };
@@ -43,6 +45,7 @@ describe('notaProcesso', () => {
       L({
         tipo_requisicao: 'Precatório',
         esfera: 'Estadual',
+        ente_devedor_nome: 'ESTADO DE ALAGOAS',
         cedente_nome_provavel: 'Ciclana',
         valor_face: 250_000,
         vencimento_ano: 2027,
@@ -117,6 +120,77 @@ describe('notaProcesso', () => {
     expect(notaProcesso(L({ vencimento_ano: 2025 }), ANO).nota).toBe(10);
   });
 
+  describe('dívida estadual: só o Estado de Alagoas serve (Renato, 17/12/2026)', () => {
+    const estadual = (o: Partial<LinhaNota>) =>
+      notaProcesso(
+        L({
+          tipo_requisicao: 'Precatório',
+          esfera: 'Estadual',
+          cedente_nome_provavel: 'Fulano',
+          ...o,
+        }),
+        ANO,
+      );
+
+    it('Alagoas mantém o bônus', () => {
+      const n = estadual({ ente_devedor_nome: 'ESTADO DE ALAGOAS', tribunal: 'TJAL' });
+      expect(n.nota).toBe(55); // 25 + 20 + 10
+      expect(n.sinais.map((s) => s.texto)).toContain('Dívida do Estado de Alagoas');
+    });
+
+    it('outro estado vai pro fim da fila, como município', () => {
+      const n = estadual({ ente_devedor_nome: 'ESTADO DE BAHIA', tribunal: 'TJBA' });
+      expect(n.nota).toBe(0);
+      expect(n.bloqueado).toBe(false);
+      expect(n.sinais).toContainEqual({
+        texto: 'Dívida de outro estado: a RGT só compra de Alagoas',
+        pontos: -60,
+      });
+    });
+
+    it('o nome manda; o tribunal só ajuda quando o nome não diz o estado', () => {
+      expect(estadoDoDevedor({ ente_devedor_nome: 'ESTADO DE ALAGOAS', tribunal: 'TRF5' })).toBe(
+        'alagoas',
+      );
+      expect(estadoDoDevedor({ ente_devedor_nome: 'ESTADO DE SAO PAULO', tribunal: 'TJAL' })).toBe(
+        'outro',
+      );
+      // Nome sem estado: o TJ e o TRT dizem de onde é.
+      expect(estadoDoDevedor({ ente_devedor_nome: 'DETRAN', tribunal: 'TJAL' })).toBe('alagoas');
+      expect(estadoDoDevedor({ ente_devedor_nome: 'DETRAN', tribunal: 'TRT19' })).toBe('alagoas');
+      expect(
+        estadoDoDevedor({
+          ente_devedor_nome: 'UNIVERSIDADE ESTADUAL DE CAMPINAS',
+          tribunal: 'TRT15',
+        }),
+      ).toBe('outro');
+      // TRF atende vários estados: não diz nada.
+      expect(estadoDoDevedor({ ente_devedor_nome: 'DETRAN', tribunal: 'TRF5' })).toBeNull();
+    });
+
+    it('sem saber o estado, não soma nem desconta', () => {
+      const n = estadual({ ente_devedor_nome: 'FAZENDA PUBLICA ESTADUAL', tribunal: 'TRF1' });
+      expect(n.nota).toBe(45); // 25 + 20
+    });
+
+    it('federal serve de qualquer lugar, mesmo julgado na Justiça estadual de outro estado', () => {
+      const n = notaProcesso(
+        L({
+          tipo_requisicao: 'Precatório',
+          esfera: 'Federal',
+          ente_devedor_nome: 'INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS',
+          tribunal: 'TJSP',
+        }),
+        ANO,
+      );
+      expect(n.nota).toBe(40); // 25 + 15
+    });
+
+    it('regime especial de pagamento não desconta mais', () => {
+      expect(estadual({ ente_devedor_nome: 'ESTADO DE ALAGOAS', red_flags: ['6'] }).nota).toBe(55);
+    });
+  });
+
   it('nome só com espaços não conta', () => {
     expect(notaProcesso(L({ cedente_nome_provavel: '   ' }), ANO).nota).toBe(0);
   });
@@ -138,5 +212,16 @@ describe('resolverOrdem', () => {
     expect(resolverOrdem('xyz')).toBe('melhores');
     expect(resolverOrdem('valor')).toBe('valor');
     expect(resolverOrdem('recentes')).toBe('recentes');
+  });
+});
+
+describe('estadoDoDevedor: MP ou Defensoria guardados como devedor', () => {
+  it('não dizem o estado da dívida (a IA lê)', () => {
+    expect(
+      estadoDoDevedor({
+        ente_devedor_nome: 'MINISTERIO PUBLICO DO ESTADO DE SAO PAULO',
+        tribunal: 'TJSP',
+      }),
+    ).toBeNull();
   });
 });
