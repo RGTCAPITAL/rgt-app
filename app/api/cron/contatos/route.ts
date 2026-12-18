@@ -23,6 +23,7 @@ import { todosValeLigar } from '@/lib/triagem/fila-leitura';
  *   simular=1   só mostra quem seria buscado e se já tem CPF; não gasta nem grava
  *   tribunal=0  não paga consulta na Judit pra achar o CPF
  *   max=N       busca no máximo N credores
+ *   processos=A,B  só estes números (dos que já são "Vale ligar")
  *   desde=ISO   começo da sessão: não repete quem já foi tentado depois disso
  */
 
@@ -50,13 +51,23 @@ async function rodar(req: Request): Promise<NextResponse> {
   if (max !== null && !/^\d+$/.test(max)) {
     return NextResponse.json({ erro: 'max_invalido' }, { status: 400 });
   }
+  // Lista vazia ou número incompleto não pode virar "todos".
+  const so =
+    q
+      .get('processos')
+      ?.split(',')
+      .map((n) => n.replace(/\D/g, '')) ?? null;
+  if (so?.some((n) => n.length !== 20)) {
+    return NextResponse.json({ erro: 'processos_invalidos' }, { status: 400 });
+  }
   const ate = Date.now() + TEMPO_MS;
   const acabouOTempo = () => Date.now() > ate || req.signal.aborted;
 
   try {
     const sb = createServiceClient();
     const fonte = fonteDoContato();
-    const bons = await todosValeLigar(sb);
+    const todos = await todosValeLigar(sb);
+    const bons = so ? todos.filter((b) => so.includes(b.numero)) : todos;
     const pendentes = await semContatoNaFonte(sb, bons, desde);
     const vez = max === null ? pendentes : pendentes.slice(0, Number(max));
 

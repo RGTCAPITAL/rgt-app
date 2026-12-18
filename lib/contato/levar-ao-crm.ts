@@ -25,6 +25,8 @@ export async function levarContatoAoCrm(
     .from('contato_buscas')
     .select('prospeccao_id, busca_por, encontrado, resultado, created_at')
     .in('prospeccao_id', prospeccaoIds)
+    // Tentativa que falhou (fonte fora, sem CPF) não esconde um resultado que já existe.
+    .is('erro', null)
     .order('created_at', { ascending: false })
     .returns<Busca[]>();
   const ultima = new Map<string, Busca>();

@@ -23,6 +23,8 @@ export async function contatoDoProcesso(prospeccaoId: string): Promise<ContatoDo
     .from('contato_buscas')
     .select('fonte, busca_por, cpf_origem, encontrado, motivo, resultado, created_at')
     .eq('prospeccao_id', prospeccaoId)
+    // Tentativa que falhou (fonte fora, sem CPF) não esconde um resultado que já existe.
+    .order('erro', { ascending: true, nullsFirst: true })
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle<{

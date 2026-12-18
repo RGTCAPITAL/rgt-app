@@ -13,6 +13,7 @@ function banco(buscas: object[], leads: Lead[]) {
       const q = {
         select: () => q,
         in: () => q,
+        is: () => q,
         order: () => q,
         returns: () =>
           Promise.resolve({ data: tabela === 'contato_buscas' ? buscas : leads, error: null }),

@@ -26,7 +26,8 @@
  *
  *   node scripts/coleta-noite.mjs --so-contato --simular  mostra quem falta, sem gastar
  *   node scripts/coleta-noite.mjs --so-contato            busca quem falta
- *                          (aceita --max N e --sem-tribunal, que não paga a Judit)
+ *                          (aceita --max N, --processos A,B e --sem-tribunal,
+ *                          que não paga a Judit)
  *
  * Chama a rota local em voltas de ~4 min até a fila do dia acabar e escreve
  * o andamento na tela e em scripts/coleta-AAAA-MM-DD.log (a leitura, em
@@ -57,6 +58,7 @@ const SEM_TRIBUNAL = flag('sem-tribunal');
 const SEM_CONTATO = flag('sem-contato');
 const SO_CONTATO = flag('so-contato');
 const MAX = opt('max');
+const PROCESSOS = opt('processos');
 const PASTA = dirname(fileURLToPath(import.meta.url));
 
 // A rota da leitura gasta saldo: só responde a quem manda o CRON_SECRET, que
@@ -202,6 +204,7 @@ async function soContato() {
   l(
     `Só telefone${SIMULAR ? ' (simulação, não gasta)' : ''}${SEM_TRIBUNAL ? ' · sem Judit' : ''}${MAX ? ` · no máximo ${MAX}` : ''}`,
   );
+  if (args.includes('--processos')) p.set('processos', PROCESSOS ?? '');
   const todos = [];
   for (;;) {
     if (MAX) p.set('max', String(Number(MAX) - todos.length));
