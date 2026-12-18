@@ -247,5 +247,9 @@ describe('pago em parte: uma pessoa decide (Renato, 17/12/2026)', () => {
     );
     expect(decide({ ...base, devedor: 'Estado de São Paulo' }).decisao).toBe('DESCARTAR');
     expect(decide({ ...base, tipo: 'rpv' }).decisao).toBe('DESCARTAR');
+    expect(decide({ ...base, esfera: 'privada', devedor: 'Empresa de Teste' }).decisao).toBe(
+      'DESCARTAR',
+    );
+    expect(decide({ ...base, tipo: 'nao_e_credito' }).decisao).toBe('DESCARTAR');
   });
 });

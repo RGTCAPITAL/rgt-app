@@ -259,6 +259,22 @@ describe('nomes que pareciam órgão público (revisão de 17/12/2026)', () => {
     expect(classificarDevedor(nome).classe).not.toBe('estadual');
   });
 
+  it('sindicato, associação e federação são privados em qualquer posição do nome', () => {
+    for (const nome of [
+      'SINTEAL - SINDICATO DOS TRABALHADORES EM EDUCACAO DO ESTADO DE ALAGOAS',
+      '1. ASSOCIACAO DOS MILITARES DO ESTADO DE ALAGOAS (AGRAVADO)',
+      'FEDERACAO DOS TRABALHADORES NA AGRICULTURA DO ESTADO DE ALAGOAS - FETAG/AL',
+      'APLB SINDICATO DOS TRAB EM EDUCACAO DO ESTADO DA BAHIA',
+    ])
+      expect(classificarDevedor(nome).classe, nome).toBe('privado');
+  });
+
+  it('a numeração da lista do tribunal não atrapalha', () => {
+    expect(classificarDevedor('1. ESTADO DO PIAUÍ (AGRAVANTE)').classe).toBe('estadual');
+    expect(classificarDevedor('2. MUNICIPIO DE TESTE (AGRAVADO)').classe).toBe('municipal');
+    expect(classificarDevedor('2) UNIÃO FEDERAL').classe).toBe('federal');
+  });
+
   it('DER com a sigla do estado continua estadual, e diz o estado', () => {
     for (const nome of [
       'DER-AL',

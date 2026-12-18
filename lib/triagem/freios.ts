@@ -138,14 +138,17 @@ export function bomPagoEmParte(d: DecisaoIA): boolean {
  * "Não serve" de um crédito que a IA mesma marcou como pago em parte, com
  * saldo a receber. Pela regra do Renato, quem decide é uma pessoa. Continua
  * "não serve" se a IA provou outro motivo que vale sozinho: município, outro
- * estado ou RPV.
+ * estado, devedor privado, RPV ou o que não é crédito. Saldo vendido, cedido ou
+ * penhorado não é "pago em parte": a IA marca false (ver o schema).
  */
 export function descartePorPagoEmParte(d: DecisaoIA): boolean {
   if (d.decisao !== 'DESCARTAR' || !d.pago_em_parte) return false;
   const outroMotivo =
     d.esfera === 'municipal' ||
+    d.esfera === 'privada' ||
     (d.esfera === 'estadual' && estadoPeloNome(d.devedor) === 'outro') ||
-    d.tipo === 'rpv';
+    d.tipo === 'rpv' ||
+    d.tipo === 'nao_e_credito';
   return !outroMotivo;
 }
 

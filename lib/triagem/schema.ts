@@ -14,7 +14,7 @@ export const decisaoIASchema = z.strictObject({
   pago_em_parte: z
     .boolean()
     .describe(
-      'Já foi paga uma parte do crédito (ex.: prioridade por idade ou doença) e ainda sobra saldo a receber? false se nada foi pago, se foi pago tudo ou se o texto não mostra.',
+      'O credor já recebeu uma parte (ex.: prioridade por idade ou doença) e o saldo que sobra ainda é dele, a receber? false se nada foi pago, se foi pago tudo, se o saldo foi vendido, cedido ou penhorado, ou se o texto não mostra.',
     ),
   tipo: z.enum(['precatorio', 'rpv', 'direito_creditorio', 'nao_e_credito', 'indefinido']),
   credor: z.string(),

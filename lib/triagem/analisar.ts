@@ -252,9 +252,15 @@ export async function analisarProcesso(
 
       const respostas: Anthropic.ToolResultBlockParam[] = [];
       // Publicações ou dados do tribunal que chegaram nesta resposta: a IA
-      // ainda não leu, então não decide na mesma resposta.
+      // ainda não leu, então não decide na mesma resposta. A decisão é tratada
+      // por último, pra valer qualquer que seja a ordem dos pedidos.
       let chegouAgora = false;
-      for (const p of pedidos) {
+      let chegouDoTribunal = false;
+      const naOrdem = [
+        ...pedidos.filter((p) => p.name !== 'registrar_decisao'),
+        ...pedidos.filter((p) => p.name === 'registrar_decisao'),
+      ];
+      for (const p of naOrdem) {
         const responder = (content: string, is_error = false) => {
           juntar(content);
           respostas.push({ type: 'tool_result', tool_use_id: p.id, content, is_error });
@@ -310,7 +316,7 @@ export async function analisarProcesso(
             tribunal = { numero: n, viu_dados: bruto !== SEM_DADOS };
             const texto = cortarTexto(bruto, MAX_TEXTO_TRIBUNAL);
             lidos.push(texto);
-            if (bruto !== SEM_DADOS) chegouAgora = true;
+            if (bruto !== SEM_DADOS) chegouAgora = chegouDoTribunal = true;
             responder(texto);
           }
         } else if (p.name === 'registrar_decisao') {
@@ -318,10 +324,18 @@ export async function analisarProcesso(
             responder('Leia as publicações antes de decidir.', true);
             continue;
           }
-          if (chegouAgora) {
+          // Só pede pra ler antes se ainda couber outra chamada (volta, tempo e
+          // dinheiro). Senão fica a decisão como veio: melhor que perder a leitura.
+          const cabeOutra =
+            volta < MAX_VOLTAS - 1 &&
+            fimEm - Date.now() >= TEMPO_PRA_DECIDIR_MS &&
+            custoUsd + piorCustoDaChamada(noCache, novos + 100) <= teto;
+          if (chegouAgora && cabeOutra) {
             responder('Leia o que acabou de chegar antes de registrar a decisão.', true);
             continue;
           }
+          // Decidiu sem ter lido os dados do tribunal: a passada 1 relê de graça.
+          if (chegouDoTribunal && tribunal) tribunal = { ...tribunal, viu_dados: false };
           const d = decisaoIASchema.safeParse(p.input);
           if (d.success && bomComDuvidaQueMata(d.data) && !avisou) {
             avisou = true;
@@ -345,6 +359,9 @@ export async function analisarProcesso(
           responder('Ferramenta desconhecida.', true);
         }
       }
+      // As respostas voltam na ordem dos pedidos.
+      const posicao = new Map(pedidos.map((p, i) => [p.id, i]));
+      respostas.sort((a, b) => posicao.get(a.tool_use_id)! - posicao.get(b.tool_use_id)!);
       mensagens.push({ role: 'user', content: respostas });
     }
     return { ok: false, erro: 'A IA não chegou a uma decisão.', custoUsd };

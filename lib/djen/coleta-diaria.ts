@@ -22,6 +22,7 @@ import { consolidarProcesso, peritosCitados } from './consolidar';
 import {
   classificarDevedor,
   type DevedorClassificado,
+  normalizarNome,
   soFiscalizaOuRepresenta,
 } from './devedor-publico';
 import { esferaPeloTribunal, naturezaCredito, tipoRequisicao } from './tipo-ativo';
@@ -102,9 +103,22 @@ const RE_ANTES_ORGAO =
 const ORDEM_DO_POLO: Record<string, number> = { P: 0, A: 1, T: 3 };
 
 /**
+ * Na Justiça do Trabalho a União pela PGF ou PGFN cobra (contribuição do INSS,
+ * multa): é credora, venha no polo que vier. O DJEN quase nunca usa o "T" no
+ * TRT. Já no TRF a PGFN defende a União, que pode ser a devedora.
+ */
+function cobraNoTrabalho(nome: string, tribunal: string): boolean {
+  return (
+    /^TRT/i.test(tribunal) &&
+    /\bPGFN?\b|PROCURADORIA.GERAL (FEDERAL|DA FAZENDA)/.test(normalizarNome(nome))
+  );
+}
+
+/**
  * O devedor provável do processo: ente público intimado, senão o que o texto
  * cita. Entre os intimados vale primeiro o polo (réu, depois autor ou
- * recorrente, depois sem polo; o terceiro por último) e, no mesmo polo, o
+ * recorrente, depois sem polo; o terceiro e a União que cobra na Justiça do
+ * Trabalho por último) e, no mesmo polo, o
  * federal (a RGT compra de qualquer lugar), depois o que a RGT compra. MP e
  * Defensoria não são devedor.
  */
@@ -115,7 +129,7 @@ export function devedorDoProcesso(pubs: readonly Publicacao[]): DevedorClassific
     for (const d of p.destinatarios) {
       const c = classificarDevedor(d.nome);
       if (c.classe === 'privado' || soFiscalizaOuRepresenta(d.nome)) continue;
-      const polo = ORDEM_DO_POLO[d.polo] ?? 2;
+      const polo = cobraNoTrabalho(d.nome, p.siglaTribunal) ? 3 : (ORDEM_DO_POLO[d.polo] ?? 2);
       if (!melhor || polo < melhor.polo || (polo === melhor.polo && peso(c) > peso(melhor.c)))
         melhor = { c, polo };
     }

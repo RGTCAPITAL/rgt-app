@@ -59,12 +59,13 @@ interface Regra {
  */
 const REGRAS: Regra[] = [
   // --- Empresa ou entidade privada pelo nome, antes de tudo ---------------
-  // "VIAÇÃO UNIÃO LTDA" não é a União; "SINDICATO ... DO ESTADO DE ALAGOAS"
-  // não é o Estado.
+  // "VIAÇÃO UNIÃO LTDA" não é a União; "SINTEAL - SINDICATO ... DO ESTADO DE
+  // ALAGOAS" e "FEDERAÇÃO DOS TRABALHADORES ... DE ALAGOAS" não são o Estado.
+  // Nenhum ente público tem essas palavras no nome.
   {
     classe: 'privado',
     motivo: 'empresa ou entidade privada',
-    re: /\b(LTDA|EIRELI|EPP)\b|^(SINDICATO|ASSOCIA[ÇC][ÃA]O|COOPERATIVA|CONFEDERA[ÇC][ÃA]O|CONDOM[ÍI]NIO)\b/,
+    re: /\b(LTDA|EIRELI|EPP|SINDICATO|ASSOCIA[ÇC][ÃA]O|COOPERATIVA|FEDERA[ÇC][ÃA]O|CONFEDERA[ÇC][ÃA]O|CONDOM[ÍI]NIO)\b/,
   },
 
   // --- Marcadores municipais inequívocos ---------------------------------
@@ -215,7 +216,8 @@ const COMPRADAS: ReadonlySet<ClasseDevedor> = new Set<ClasseDevedor>(['federal',
  * consultar banco, pra ser testável e rodar em lote sem round-trip.
  */
 export function classificarDevedor(nome: string): DevedorClassificado {
-  const alvo = normalizarNome(nome);
+  // "1. ESTADO DO PIAUÍ (AGRAVANTE)": a numeração da lista não faz parte do nome.
+  const alvo = normalizarNome(nome).replace(/^\d+\s*[.)-]\s*/, '');
 
   // Regex sem acento: normalizamos o nome, então normalizamos o padrão também.
   for (const regra of REGRAS) {

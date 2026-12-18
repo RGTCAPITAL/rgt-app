@@ -16,8 +16,9 @@ const pub = (texto: string, nomes: string[] = ['Fulano de Teste'], classe = 'Cum
   }) as unknown as Publicacao;
 const dev = (texto: string, nomes?: string[]) => devedorDoProcesso([pub(texto, nomes)]);
 /** Intimados com polo (os do DJEN vêm em ordem alfabética, com P/A/T). */
-const comPolo = (texto: string, partes: [string, 'A' | 'P' | 'T'][]) => {
+const comPolo = (texto: string, partes: [string, 'A' | 'P' | 'T'][], tribunal = 'TJXX') => {
   const p = pub(texto, []);
+  (p as { siglaTribunal: string }).siglaTribunal = tribunal;
   (p as { destinatarios: unknown }).destinatarios = partes.map(([nome, polo]) => ({
     nome,
     polo,
@@ -83,6 +84,49 @@ describe('devedorDoProcesso', () => {
         ['UNIAO FEDERAL (PGF)', 'T'],
       ])?.classe,
     ).toBe('municipal');
+  });
+
+  it('o sindicato do credor no polo do réu não passa na frente do município que recorre', () => {
+    expect(
+      comPolo('Intime-se.', [
+        ['MUNICIPIO DE TESTE', 'A'],
+        ['SINTEAL - SINDICATO DOS TRABALHADORES EM EDUCACAO DO ESTADO DE ALAGOAS', 'P'],
+      ])?.classe,
+    ).toBe('municipal');
+  });
+
+  it('na Justiça do Trabalho a União pela PGF cobra: vem por último em qualquer polo', () => {
+    const partes: [string, 'A' | 'P' | 'T'][] = [
+      ['MUNICIPIO DE TESTE', 'A'],
+      ['FULANO DE TESTE', 'P'],
+      ['UNIAO FEDERAL (PGF)', 'P'],
+    ];
+    expect(comPolo('Intime-se.', partes, 'TRT19')?.classe).toBe('municipal');
+    expect(
+      comPolo(
+        'Intime-se.',
+        [
+          ['ESTADO DE TESTE', 'A'],
+          ['UNIAO FEDERAL (PGFN)', 'A'],
+        ],
+        'TRT1',
+      )?.nome,
+    ).toBe('ESTADO DE TESTE');
+    // Sozinha, continua sendo a única pista.
+    expect(comPolo('Intime-se.', [['UNIAO FEDERAL (PGF)', 'P']], 'TRT19')?.classe).toBe('federal');
+  });
+
+  it('no TRF a União pela PGFN é a devedora (repetição de indébito)', () => {
+    expect(
+      comPolo(
+        'Intime-se.',
+        [
+          ['UNIAO FEDERAL (PGFN)', 'P'],
+          ['MUNICIPIO DE TESTE', 'A'],
+        ],
+        'TRF5',
+      )?.classe,
+    ).toBe('federal');
   });
 
   it('no mesmo polo, vale o federal', () => {
