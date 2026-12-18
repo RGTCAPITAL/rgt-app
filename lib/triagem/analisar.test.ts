@@ -1,3 +1,4 @@
+import Anthropic from '@anthropic-ai/sdk';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecisaoIA } from './schema';
 
@@ -157,5 +158,114 @@ describe('decidir só depois de ler o que chegou', () => {
     );
     expect((await analisar()).ok).toBe(true);
     expect(criar).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('decisão guardada (sétima revisão)', () => {
+  // Texto já lido (dados do tribunal pagos antes), pra os trechos citados conferirem.
+  const TEXTO =
+    'Precatório federal expedido em favor de Pessoa de Teste. Crédito cedido a terceiro.';
+  const comTexto = (limites: Parameters<typeof analisarProcesso>[3] = {}) =>
+    analisarProcesso(CNJ, '2026-12-17', tribunal, {
+      tribunal: { numero: CNJ, texto: TEXTO },
+      ...limites,
+    });
+  const registrar = (d: DecisaoIA) => ({ name: 'registrar_decisao', input: d });
+  const descartar: DecisaoIA = {
+    ...decisao,
+    decisao: 'DESCARTAR',
+    motivo_em_uma_frase: 'O crédito foi cedido.',
+    quem_resolve: 'nada',
+    provas: [{ trecho: 'Crédito cedido a terceiro', data: '2026-12-01' }],
+  };
+  const bomPagoEmParte: DecisaoIA = {
+    ...decisao,
+    decisao: 'BOM',
+    esfera: 'federal',
+    devedor: 'União',
+    pago_em_parte: true,
+    valor_do_credor: 50_000,
+    quem_resolve: 'nada',
+    gancho_para_ligacao: 'Ligar para a credora.',
+    provas: [{ trecho: 'Precatório federal expedido', data: '2026-12-01' }],
+  };
+
+  it('decidida antes da consulta ao tribunal: grava que não viu os dados (a fila relê de graça)', async () => {
+    roteiro(
+      resposta(ler()),
+      resposta(decidir(), ler(ORIGEM)),
+      resposta(consultar()),
+      ...Array.from({ length: 5 }, () => resposta(ler())),
+    );
+    const r = await analisar();
+    expect(tribunal).toHaveBeenCalledTimes(1);
+    expect(r.ok && r.resultado.decisao).toBe('CONFERIR');
+    expect(r.ok && r.resultado.tribunal).toEqual({ numero: CNJ, viu_dados: false });
+  });
+
+  it('decidida depois de ler os dados do tribunal: grava que viu', async () => {
+    roteiro(
+      resposta(ler()),
+      resposta(consultar()),
+      resposta(decidir(), ler(ORIGEM)),
+      ...Array.from({ length: 5 }, () => resposta(ler())),
+    );
+    const r = await analisar();
+    expect(r.ok && r.resultado.tribunal).toEqual({ numero: CNJ, viu_dados: true });
+  });
+
+  it('queda do sistema depois de guardar: falha que passa (a fila tenta de novo), não decisão', async () => {
+    roteiro(resposta(ler()), resposta(registrar(descartar), ler(ORIGEM)));
+    criar.mockRejectedValueOnce(new Anthropic.APIError(402, undefined, 'Sem saldo.', undefined));
+    const r = await comTexto();
+    expect(r).toMatchObject({ ok: false, sistemico: true });
+    expect(r.custoUsd).toBeGreaterThan(0);
+  });
+
+  it('"não serve" guardado e a leitura passa do prazo: vira conferir', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      roteiro(resposta(ler()), resposta(registrar(descartar), ler(ORIGEM)));
+      criar.mockImplementationOnce(async () => {
+        vi.setSystemTime(Date.now() + 180_000);
+        return resposta(ler());
+      });
+      const r = await comTexto({ fimEm: Date.now() + 200_000 });
+      expect(criar).toHaveBeenCalledTimes(3);
+      expect(r.ok && r.resultado).toMatchObject({ decisao: 'CONFERIR', quem_resolve: 'juridico' });
+      expect(r.ok && r.resultado.pendencias.join(' ')).toMatch(/não serve/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('"vale ligar" guardado: os freios vêm primeiro (pago em parte e valor baixo vão pra gestão)', async () => {
+    roteiro(
+      resposta(ler()),
+      resposta(registrar(bomPagoEmParte), ler(ORIGEM)),
+      ...Array.from({ length: 6 }, () => resposta(ler())),
+    );
+    const r = await comTexto();
+    expect(r.ok && r.resultado).toMatchObject({
+      decisao: 'CONFERIR',
+      quem_resolve: 'regra_da_rgt',
+    });
+    const pendencias = r.ok ? r.resultado.pendencias.join(' ') : '';
+    expect(pendencias).toMatch(/abaixo do mínimo/);
+    expect(pendencias).toMatch(/pago em parte/);
+  });
+
+  it('a chamada seguinte para em max_tokens: vale a guardada, em vez de bloquear', async () => {
+    const duvida = {
+      ...decisao,
+      decisao: 'BOM' as const,
+      pendencias: ['Se o crédito foi cedido, não serve.'],
+    };
+    roteiro(resposta(ler()), resposta(registrar(duvida)), {
+      ...resposta(),
+      stop_reason: 'max_tokens',
+    });
+    const r = await analisar();
+    expect(r.ok && r.resultado.decisao).toBe('CONFERIR');
   });
 });

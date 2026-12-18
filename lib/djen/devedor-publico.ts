@@ -91,7 +91,12 @@ const REGRAS: Regra[] = [
   { classe: 'federal', motivo: 'União', re: /\bUNI[ÃA]O\b(?!\s+D[OE]S?\s)/ },
   { classe: 'federal', motivo: 'AGU', re: /ADVOCACIA[-\s]GERAL DA UNI[ÃA]O|\bAGU\b/ },
   { classe: 'federal', motivo: 'Fazenda Nacional', re: /FAZENDA NACIONAL/ },
-  { classe: 'federal', motivo: 'INSS', re: /\bINSS\b|INSTITUTO NACIONAL DO SEGURO SOCIAL/ },
+  // Também com o nome trocado: "de Seguridade Social", "de Previdência Social".
+  {
+    classe: 'federal',
+    motivo: 'INSS',
+    re: /\bINSS\b|INSTITUTO NACIONAL D[EO] (SEGURO|SEGURIDADE|PREVID[ÊE]NCIA) SOCIAL/,
+  },
   {
     classe: 'federal',
     motivo: 'autarquia ou fundação federal',

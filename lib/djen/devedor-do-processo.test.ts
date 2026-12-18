@@ -225,6 +225,117 @@ describe('devedorDoProcesso', () => {
     ).toBeNull();
   });
 
+  // Sétima revisão (lote real de 03/12/2026): ~40 do INSS por dia saíam como "sem devedor".
+  const triarNoTJ = (
+    texto: string,
+    orgao = 'Foro de Teste - 2ª Vara Cível',
+    nomes?: string[],
+    classe = 'Precatório',
+  ) => {
+    const p = noTribunal('TJSP', texto, nomes);
+    (p as { orgao: { nome: string } }).orgao = { nome: orgao };
+    (p as { classe: { nome: string } }).classe = { nome: classe };
+    return triarProcesso([p]);
+  };
+  const federal = { entra: true, processo: { esfera: 'Federal' } };
+
+  it('INSS no TJ por outros assuntos do Diário, e pela transmissão ao TRF', () => {
+    for (const assunto of [
+      'PRECATÓRIO - BENEFÍCIOS EM ESPÉCIE',
+      'PRECATÓRIO - INCAPACIDADE LABORATIVA PERMANENTE',
+      'REQUISIÇÃO DE PEQUENO VALOR - INCAPACIDADE LABORATIVA PARCIAL',
+      'CUMPRIMENTO DE SENTENÇA CONTRA A FAZENDA PÚBLICA - APOSENTADORIA POR TEMPO DE CONTRIBUIÇÃO (ART. 55/6)',
+      'PRECATÓRIO - DIREITO PREVIDENCIÁRIO',
+      'PRECATÓRIO - REDUÇÃO DA CAPACIDADE AUDITIVA',
+      'PRECATÓRIO - MOVIMENTOS REPETITIVOS/TENOSSINOVITE/LER/DORT',
+    ])
+      expect(
+        triarNoTJ(
+          `PROCESSO 0000001-01.2026.8.26.0001/01 - ${assunto} - FULANO DE TESTE - VISTOS. Expeça-se o ofício.`,
+        ),
+        assunto,
+      ).toMatchObject(federal);
+    expect(
+      triarNoTJ(
+        'Fica a parte exequente intimada da expedição de RPV/precatório, com transmissão ao TRF-6.',
+      ),
+    ).toMatchObject(federal);
+    // Aposentadoria de servidor (sem o artigo da Lei 8.213) não é do INSS.
+    expect(
+      triarNoTJ(
+        'PROCESSO 0000001-01.2026.8.26.0001/01 - PRECATÓRIO - APOSENTADORIA POR TEMPO DE CONTRIBUIÇÃO - FULANO DE TESTE - VISTOS. Expeça-se o ofício.',
+      ),
+    ).toEqual({ entra: false, motivo: 'devedor_nao_comprado' });
+  });
+
+  it('Vara de Acidentes do Trabalho do TJ: o devedor é o INSS; a vara que também é Juizado, não', () => {
+    const texto =
+      'PROCESSO 0000001-01.2026.8.26.0053/01 - PRECATÓRIO - FAZENDA PÚBLICA - FULANO DE TESTE - VISTOS. Expeça-se o precatório.';
+    for (const orgao of [
+      'Foro Central - Fazenda Pública/Acidentes - 4ª Vara de Acidentes do Trabalho',
+      'Núcleo 4.0 Acid. Trabalho Inter. e Lit. - Vara do Núcleo Especializado',
+    ])
+      expect(triarNoTJ(texto, orgao), orgao).toMatchObject(federal);
+    expect(
+      triarNoTJ(
+        texto,
+        'Foro de Teste - 1ª Vara de Acidentes do Trabalho e do Juizado Especial da Fazenda Pública',
+      ),
+    ).toEqual({ entra: false, motivo: 'devedor_nao_comprado' });
+  });
+
+  it('o INSS com o nome trocado entre os intimados: entra como federal', () => {
+    expect(
+      triarNoTJ('Expeça-se o precatório definitivo.', 'Vara Única', [
+        'INSTITUTO NACIONAL DE SEGURIDADE SOCIAL',
+      ]),
+    ).toMatchObject(federal);
+    expect(
+      dev('Intime-se o Instituto Nacional de Previdência Social. Expeça-se o precatório.', []),
+    ).toMatchObject({ classe: 'federal' });
+  });
+
+  it('"acidentária" citada numa ementa não faz o caso de banco virar do INSS', () => {
+    expect(
+      triarNoTJ(
+        'PROCESSO 0000001-01.2026.8.26.0077 - CUMPRIMENTO DE SENTENÇA - DEFEITO, NULIDADE OU ANULAÇÃO - FULANO DE TESTE - BANCO DE TESTE S/A - Vistos. Expeça-se o ofício. Conforme a ementa: "AÇÃO ACIDENTÁRIA EM FASE DE EXECUÇÃO."',
+        undefined,
+        undefined,
+        'Cumprimento de Sentença',
+      ),
+    ).toEqual({ entra: false, motivo: 'sem_sinal_de_fazenda' });
+  });
+
+  it('"e-PrecWeb ou SRP" no despacho padrão não diz que é do INSS; o e-PrecWeb sozinho diz', () => {
+    expect(
+      dev(
+        'Expeça-se a requisição por meio do sistema adequado (e-PrecWeb ou SRP). Fazenda Pública executada.',
+        [],
+      ),
+    ).toBeNull();
+    expect(
+      devedorDoProcesso([
+        noTribunal(
+          'TJMT',
+          'Certifico que não foi possível o cadastro junto ao sistema e-PrecWeb para a expedição do RPV/precatório.',
+          [],
+        ),
+      ])?.classe,
+    ).toBe('federal');
+  });
+
+  it('"Parte ré: Município" ganha do timbre "... do Estado do Rio Grande do Norte"', () => {
+    expect(
+      dev(
+        'JUIZADO ESPECIAL DA FAZENDA PÚBLICA DO ESTADO DO RIO GRANDE DO NORTE PARTE AUTORA: FULANO DE TESTE PARTE RÉ: MUNICÍPIO DE TESTE. Expeça-se o precatório.',
+        [],
+      ),
+    ).toMatchObject({ classe: 'municipal', nome: 'MUNICIPIO DE TESTE' });
+    expect(
+      dev('PARTE RÉ: ESTADO DO RIO GRANDE DO NORTE PROJETO DE SENTENÇA Fulano de Teste', [])?.nome,
+    ).toBe('ESTADO DO RIO GRANDE DO NORTE');
+  });
+
   it('polo passivo no texto: a universidade federal, não o sindicato "do Estado da Bahia"', () => {
     const d = devedorDoProcesso([
       noTribunal(

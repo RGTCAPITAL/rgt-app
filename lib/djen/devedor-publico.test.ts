@@ -305,6 +305,15 @@ describe('nomes que pareciam órgão público (revisão de 17/12/2026)', () => {
     expect(estadoPeloNome('DETRAN SP')).toBe('outro');
   });
 
+  it('o INSS com o nome trocado continua federal', () => {
+    for (const nome of [
+      'INSTITUTO NACIONAL DE SEGURIDADE SOCIAL',
+      'INSTITUTO NACIONAL DE SEGURO SOCIAL',
+      'Instituto Nacional de Previdência Social',
+    ])
+      expect(classificarDevedor(nome), nome).toMatchObject({ classe: 'federal', motivo: 'INSS' });
+  });
+
   it('empresa e sindicato não viram a União ou o Estado', () => {
     expect(classificarDevedor('VIACAO UNIAO LTDA').classe).toBe('privado');
     expect(

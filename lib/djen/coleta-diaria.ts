@@ -55,9 +55,13 @@ export function processoMaduro(pubs: readonly Publicacao[], redFlags: readonly s
   return pubs.some((p) => RE_TEXTO_MADURO.test(normal(p.texto)));
 }
 
-/** "EXECUTADO: ...", "Réu(s): ...", "Ente devedor: ...": o texto diz quem deve. */
+/**
+ * "EXECUTADO: ...", "Réu(s): ...", "Parte ré: ...", "Ente devedor: ...": o texto
+ * diz quem deve. Sem "PARTE RÉ", o Município rotulado perdia para o timbre
+ * ("... DA FAZENDA PÚBLICA DO ESTADO DO RN") e saía como o Estado.
+ */
 const RE_ROTULO_DEVEDOR =
-  /\b(?:EXECUTAD[OA]|REQUERID[OA]|REU|RECLAMAD[OA]|DEVEDORA?|ENTE DEVEDOR|ENTIDADE DEVEDORA|POLO PASSIVO)(?:\(?A?S?\)?)?\s*:\s*([^:;|\n]{4,90})/g;
+  /\b(?:EXECUTAD[OA]|REQUERID[OA]|(?:PARTE )?REU?|RECLAMAD[OA]|DEVEDORA?|ENTE DEVEDOR|ENTIDADE DEVEDORA|POLO PASSIVO)(?:\(?A?S?\)?)?\s*:\s*([^:;|\n]{4,90})/g;
 /** Só vale se o ente vem logo depois do rótulo, e não um nome de pessoa antes. */
 const ENTE =
   '(?:[OA] )?(?:MUNICIPIO|PREFEITURA|CAMARA MUNICIPAL|FAZENDA|ESTADO D|GOVERNO|UNIAO|INSS|INSTITUTO|FUNDO|CAIXA|SERVICO|FUNDACAO|AUTARQUIA|UNIVERSIDADE|DEPARTAMENTO)';
@@ -69,7 +73,7 @@ const RE_COMECA_ENTE = new RegExp(`^${ENTE}`);
 const RE_SEPARA_ENTES = new RegExp(`,| E (?=${ENTE})`);
 
 const RE_FIM_DO_NOME =
-  /\s(?:ADVOGAD|PROCURADOR|REPRESENTANTE|CPF|CNPJ|SENTENCA|DECISAO|DESPACHO|ATO ORD|CERTIDAO|INTIMACAO|RELATORIO|VISTO|TRATA|E OUTR|DESTINAT|EMENTA|FINALIDADE|ENDERECO|POLO|EXEQUENTE|REQUERENTE)|\s[A-Z] [A-Z] [A-Z] |\(|\d|\.(?:\s|$)/;
+  /\s(?:ADVOGAD|PROCURADOR|REPRESENTANTE|CPF|CNPJ|SENTENCA|DECISAO|DESPACHO|ATO ORD|CERTIDAO|INTIMACAO|RELATORIO|VISTO|TRATA|E OUTR|DESTINAT|EMENTA|FINALIDADE|ENDERECO|POLO|EXEQUENTE|REQUERENTE|PROJETO DE)|\s[A-Z] [A-Z] [A-Z] |\(|\d|\.(?:\s|$)/;
 
 /** Devedor escrito com rótulo no texto. Com dois, vale o que a RGT compra. */
 function devedorRotulado(texto: string): DevedorClassificado | null {
@@ -100,15 +104,36 @@ const RE_ANTES_TIMBRE =
  */
 const RE_ESTADO_NO_TEXTO =
   /\bESTADO (D[OEA]) (ACRE|ALAGOAS|AMAPA|AMAZONAS|BAHIA|CEARA|ESPIRITO SANTO|GOIAS|MARANHAO|MATO GROSSO DO SUL|MATO GROSSO|MINAS GERAIS|PARAIBA|PARANA|PARA|PERNAMBUCO|PIAUI|RIO DE JANEIRO|RIO GRANDE DO NORTE|RIO GRANDE DO SUL|RONDONIA|RORAIMA|SANTA CATARINA|SAO PAULO|SERGIPE|TOCANTINS|AC|AL|AP|AM|BA|CE|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP)\b/g;
-const RE_INSS_NO_TEXTO = /INSTITUTO NACIONAL DO SEGURO SOCIAL|\bINSS\b/;
+/** O INSS, também com o nome trocado ("de Seguridade Social", "de Previdência Social"). */
+const RE_INSS = /\bINSS\b|INSTITUTO NACIONAL D[EO] (?:SEGURO|SEGURIDADE|PREVIDENCIA) SOCIAL/;
 /**
  * Na Justiça estadual, o INSS também pelo assunto: a ação acidentária e a de
  * competência delegada correm no TJ, mas quem paga é o INSS, e o Diário do
  * TJSP só traz "PRECATÓRIO - AUXÍLIO-ACIDENTE (ART. 86) - FULANO". Só no
- * formato de assunto (" - ... - "): uma lista de verbas no meio do texto não conta.
+ * formato de assunto (" - ... - "): uma lista de verbas no meio do texto não
+ * conta. "Aposentadoria por tempo" só com o artigo da Lei 8.213 ("(ART. 52/4)"),
+ * que é do INSS. Nem "acidentária" solta (uma ementa citada num caso de banco),
+ * nem o e-PrecWeb do despacho padrão "e-PrecWeb ou SRP", que ainda não sabe
+ * quem paga. Medido no lote de 03/12/2026: ~40 do INSS por dia só se
+ * reconhecem assim.
  */
-const RE_INSS_NO_TJ =
-  / - (?:AUXILIO[- ]ACIDENTE|AUXILIO[- ]DOENCA|AUXILIO[- ]RECLUSAO|APOSENTADORIA POR INVALIDEZ|APOSENTADORIA POR IDADE|APOSENTADORIA RURAL|APOSENTADORIA ESPECIAL \(ART|BENEFICIO ASSISTENCIAL|SALARIO[- ]MATERNIDADE)\b|\bACIDENTARI[OA]\b|COMPETENCIA DELEGADA|COMPETENCIA DA JUSTICA FEDERAL|\bPRECWEB\b|PROCURADORIA FEDERAL|(?:PELO|AO) TRIBUNAL REGIONAL FEDERAL|PARCELAS DE AUXILIO[- ]ACIDENTE/;
+const RE_INSS_NO_TJ = new RegExp(
+  [
+    ' - (?:AUXILIO[- ]ACIDENTE|AUXILIO[- ]DOENCA|AUXILIO[- ]RECLUSAO|APOSENTADORIA POR INVALIDEZ|APOSENTADORIA POR IDADE|APOSENTADORIA RURAL|APOSENTADORIA ESPECIAL \\(ART|APOSENTADORIA POR TEMPO DE (?:SERVICO|CONTRIBUICAO) \\(ART|BENEFICIO ASSISTENCIAL|BENEFICIOS EM ESPECIE|SALARIO[- ]MATERNIDADE|INCAPACIDADE LABORATIVA (?:PERMANENTE|PARCIAL|TEMPORARIA)|DIREITO PREVIDENCIARIO|REDUCAO DA CAPACIDADE AUDITIVA|MOVIMENTOS REPETITIVOS)\\b',
+    'COMPETENCIA DELEGADA|COMPETENCIA DA JUSTICA FEDERAL|PROCURADORIA FEDERAL',
+    '\\bPRECWEB\\b(?! OU SRP)',
+    // "Expedição de RPV/precatório com transmissão ao TRF-6".
+    '(?:PELO|AO) TRIBUNAL REGIONAL FEDERAL|\\bAO TRF[- ]?\\d',
+    'PARCELAS DE AUXILIO[- ]ACIDENTE',
+  ].join('|'),
+);
+/**
+ * Vara de Acidentes do Trabalho do TJ (e o Núcleo 4.0 de "Acid. Trabalho"):
+ * o réu é o INSS. Menos a vara que também é Juizado da Fazenda (em Santos ela
+ * atende a Prefeitura).
+ */
+const RE_VARA_DE_ACIDENTES = /^(?!.*JUIZADO).*(?:VARA DE ACIDENTES DO TRABALHO|ACID\. TRABALHO)/;
+
 /** "Cumprimento de sentença em desfavor do Município de X": dívida municipal. */
 const RE_MUNICIPIO_NO_TEXTO =
   /\b(?:EM DESFAVOR D[OA]|EM FACE D[OA]|CONTRA [OA]) ((?:MUNICIPIO|PREFEITURA MUNICIPAL) D[EOA] [A-Z]+)/;
@@ -167,7 +192,10 @@ export function devedorDoProcesso(pubs: readonly Publicacao[]): DevedorClassific
   const rotulado = devedorRotulado(texto);
   if (rotulado) return rotulado;
   const noTJ = pubs.some((p) => /^TJ/.test(p.siglaTribunal));
-  if (RE_INSS_NO_TEXTO.test(texto) || (noTJ && RE_INSS_NO_TJ.test(texto))) {
+  const varaDeAcidentes = pubs.some(
+    (p) => /^TJ/.test(p.siglaTribunal) && RE_VARA_DE_ACIDENTES.test(normal(p.orgao.nome)),
+  );
+  if (RE_INSS.test(texto) || varaDeAcidentes || (noTJ && RE_INSS_NO_TJ.test(texto))) {
     return classificarDevedor('INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS');
   }
   if (/UNIAO FEDERAL|FAZENDA NACIONAL/.test(texto)) return classificarDevedor('UNIÃO FEDERAL');

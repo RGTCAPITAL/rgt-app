@@ -51,7 +51,9 @@ const TEMPO_MIN_CHAMADA_MS = 30_000;
 /**
  * Tempo guardado, depois da consulta ao tribunal, pra IA decidir com os dados.
  * A decisão final costuma levar 20 a 40 s; se a chamada for cortada, a falha
- * fica registrada e a fila tenta de novo noutro dia (os dados ficam pagos).
+ * fica registrada e a fila tenta de novo noutro dia (os dados ficam pagos). Se
+ * havia decisão guardada, ela vale marcada como "não viu os dados", e a fila
+ * relê de graça com eles.
  */
 const TEMPO_PRA_DECIDIR_MS = 90_000;
 /**
@@ -184,31 +186,39 @@ export async function analisarProcesso(
   let novos = TOKENS_FIXOS;
   /**
    * A última decisão válida que foi devolvida pra IA (ler o que chegou,
-   * resolver a dúvida). Se a leitura acabar sem outra (voltas, prazo, teto,
-   * queda), vale esta, rebaixada: melhor que perder a leitura e bloquear.
+   * resolver a dúvida). Se a leitura acabar sem outra por falha do processo
+   * (voltas, prazo, teto, resposta grande demais), vale esta, rebaixada: melhor
+   * que perder a leitura e bloquear. Queda do sistema não usa a guardada: a
+   * fila tenta de novo, como antes. `viuDados`: se, quando a IA decidiu, ela já
+   * tinha lido os dados do tribunal (a consulta pode ter vindo depois).
    */
-  let guardada: { d: DecisaoIA; semVerTribunal: boolean } | undefined;
+  let guardada: { d: DecisaoIA; viuDados: boolean } | undefined;
+  const guardar = (d: DecisaoIA, chegouDoTribunal: boolean) => {
+    guardada = { d, viuDados: tribunal?.viu_dados === true && !chegouDoTribunal };
+  };
   const comGuardada = (): Leitura | undefined => {
     if (!guardada) return undefined;
-    const d: DecisaoIA =
-      guardada.d.decisao === 'BOM'
+    // Os freios primeiro: as regras de compra (pago em parte, valor mínimo,
+    // outro estado) valem com o motivo escrito, pra gestão.
+    const freada = aplicarFreios(guardada.d, lidos.join('\n'));
+    // "Vale ligar" e "não serve" que a IA ainda ia confirmar com o que leu por
+    // último não ficam valendo sozinhos: uma pessoa confere.
+    const resultado: ResultadoTriagem =
+      freada.decisao === 'BOM' || freada.decisao === 'DESCARTAR'
         ? {
-            ...guardada.d,
+            ...freada,
             decisao: 'CONFERIR',
             quem_resolve: 'juridico',
             gancho_para_ligacao: '',
             pendencias: [
-              ...guardada.d.pendencias,
-              'A leitura acabou antes de a IA confirmar o "vale ligar" com o que leu por último.',
+              ...freada.pendencias,
+              `A leitura acabou antes de a IA confirmar o "${freada.decisao === 'BOM' ? 'vale ligar' : 'não serve'}" com o que leu por último.`,
             ],
           }
-        : guardada.d;
-    const t = tribunal && guardada.semVerTribunal ? { ...tribunal, viu_dados: false } : tribunal;
-    return {
-      ok: true,
-      resultado: { ...aplicarFreios(d, lidos.join('\n')), ...(t && { tribunal: t }) },
-      custoUsd,
-    };
+        : freada;
+    // Decidida antes de ver os dados do tribunal: a fila relê de graça com eles.
+    const t = tribunal && { ...tribunal, viu_dados: guardada.viuDados };
+    return { ok: true, resultado: { ...resultado, ...(t && { tribunal: t }) }, custoUsd };
   };
 
   try {
@@ -271,7 +281,9 @@ export async function analisarProcesso(
       if (r.stop_reason === 'refusal')
         return { ok: false, erro: 'A IA recusou ler este processo.', custoUsd };
       if (r.stop_reason === 'max_tokens')
-        return { ok: false, erro: 'A resposta da IA ficou grande demais.', custoUsd };
+        return (
+          comGuardada() ?? { ok: false, erro: 'A resposta da IA ficou grande demais.', custoUsd }
+        );
 
       const u = r.usage;
       noCache =
@@ -380,12 +392,12 @@ export async function analisarProcesso(
             custoUsd + piorCustoDaChamada(noCache, novos + FOLGA_RECUSA_TOKENS) <= teto;
           const d = decisaoIASchema.safeParse(p.input);
           if (chegouAgora && cabeOutra) {
-            if (d.success) guardada = { d: d.data, semVerTribunal: chegouDoTribunal };
+            if (d.success) guardar(d.data, chegouDoTribunal);
             responder('Leia o que acabou de chegar antes de registrar a decisão.', true);
             continue;
           }
           if (d.success && bomComDuvidaQueMata(d.data) && !avisou && cabeOutra) {
-            guardada = { d: d.data, semVerTribunal: false };
+            guardar(d.data, chegouDoTribunal);
             avisou = true;
             responder(
               'Você marcou BOM, mas uma pendência diz que pode não servir. Resolva essa dúvida com as ferramentas. Se não der, é CONFERIR.',
@@ -423,10 +435,10 @@ export async function analisarProcesso(
     }
     return comGuardada() ?? { ok: false, erro: 'A IA não chegou a uma decisão.', custoUsd };
   } catch (e) {
-    const salva = comGuardada();
-    if (salva) return salva;
+    // Sem tempo é falha do processo: vale a guardada. Queda do sistema (IA fora,
+    // sem saldo, demorou, Diário fora) passa e a fila tenta de novo.
     if (e instanceof Error && e.message === ERRO_PRAZO)
-      return { ok: false, erro: ERRO_PRAZO, custoUsd };
+      return comGuardada() ?? { ok: false, erro: ERRO_PRAZO, custoUsd };
     console.error('[triagem] falhou:', e);
     const erro =
       e instanceof Anthropic.APIConnectionTimeoutError
