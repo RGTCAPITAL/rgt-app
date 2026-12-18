@@ -57,6 +57,8 @@ export async function contatoDosBons(
       .from('contato_buscas')
       .select('id', { count: 'exact', head: true })
       .eq('prospeccao_id', proc.id)
+      // Busca que falhou (Credilink fora, acesso vencido) não conta: tenta de novo.
+      .is('erro', null)
       .gte('created_at', desde);
     if ((count ?? 0) > 0) continue;
 

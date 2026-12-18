@@ -43,6 +43,7 @@ import {
  * Parâmetros (todos opcionais):
  *   simular=1   só lista os próximos que leria, sem gastar nem gravar
  *   tribunal=0  não consulta a Judit nesta volta
+ *   contato=0   não busca o contato de quem sair "Vale ligar" (sem Credilink)
  *   max=N       lê no máximo N processos nesta volta
  *
  * Tetos (variáveis de ambiente, com o padrão):
@@ -163,7 +164,7 @@ async function rodar(req: Request): Promise<NextResponse> {
     // Quem a IA marcou "Vale ligar" ganha a busca de contato (Credilink).
     // Falha aqui não derruba a volta: a leitura já está gravada.
     let contatos: Awaited<ReturnType<typeof contatoDosBons>> = [];
-    if (contatoAutomaticoLigado()) {
+    if (contatoAutomaticoLigado() && url.searchParams.get('contato') !== '0') {
       try {
         contatos = await contatoDosBons(
           sb,

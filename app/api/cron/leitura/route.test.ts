@@ -157,6 +157,13 @@ describe('leitura automática: contato de quem sai "Vale ligar"', () => {
     expect(contatoDosBons).not.toHaveBeenCalled();
   });
 
+  it('contato=0 na chamada: não busca nem gasta', async () => {
+    vi.mocked(rodarVolta).mockResolvedValueOnce(volta([{ numero: '1', decisao: 'BOM' }]) as never);
+    const r = await GET(new Request('http://localhost/api/cron/leitura?contato=0', autorizado));
+    expect(r.status).toBe(200);
+    expect(contatoDosBons).not.toHaveBeenCalled();
+  });
+
   it('a Credilink falha: a leitura não perde o resultado', async () => {
     vi.mocked(contatoDosBons).mockRejectedValueOnce(new Error('rede'));
     vi.mocked(rodarVolta).mockResolvedValueOnce(volta([{ numero: '1', decisao: 'BOM' }]) as never);

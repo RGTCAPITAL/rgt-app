@@ -20,6 +20,8 @@
  *   node scripts/coleta-noite.mjs --so-ler --sem-tribunal --max 3
  *                                                       lê 3, sem consultar a Judit
  *
+ *   --sem-contato  não busca telefone (enquanto a Credilink não está contratada)
+ *
  * Chama a rota local em voltas de ~4 min até a fila do dia acabar e escreve
  * o andamento na tela e em scripts/coleta-AAAA-MM-DD.log (a leitura, em
  * scripts/leitura-AAAA-MM-DD.log).
@@ -46,6 +48,7 @@ const LER = flag('ler');
 const SO_LER = flag('so-ler');
 const SIMULAR = flag('simular');
 const SEM_TRIBUNAL = flag('sem-tribunal');
+const SEM_CONTATO = flag('sem-contato');
 const MAX = opt('max');
 const PASTA = dirname(fileURLToPath(import.meta.url));
 
@@ -191,10 +194,11 @@ async function ler() {
   const p = new URLSearchParams();
   if (SIMULAR) p.set('simular', '1');
   if (SEM_TRIBUNAL) p.set('tribunal', '0');
+  if (SEM_CONTATO) p.set('contato', '0');
   if (MAX) p.set('max', MAX);
   const url = `http://localhost:${PORTA}/api/cron/leitura?${p}`;
   l(
-    `Leitura automática${SIMULAR ? ' (simulação, não gasta)' : ''}${SEM_TRIBUNAL ? ' · sem Judit' : ''}${MAX ? ` · no máximo ${MAX} por volta` : ''}`,
+    `Leitura automática${SIMULAR ? ' (simulação, não gasta)' : ''}${SEM_TRIBUNAL ? ' · sem Judit' : ''}${SEM_CONTATO ? ' · sem buscar contato' : ''}${MAX ? ` · no máximo ${MAX} por volta` : ''}`,
   );
   let falhasSeguidas = 0;
   let voltasVazias = 0;
