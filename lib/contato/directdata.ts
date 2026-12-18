@@ -12,6 +12,7 @@
  */
 
 import {
+  cpfDe,
   lerSimNao,
   normalizarData,
   normalizarEmail,
@@ -44,7 +45,10 @@ export function lerDirectData(resposta: unknown): ResultadoFonte {
     return {
       fonte: 'directdata',
       encontrado: false,
+      motivo: textoOuNull(resultado) ?? 'não encontrado',
+      cpf: null,
       nome: null,
+      situacaoReceita: null,
       dataNascimento: null,
       obito: 'nao_verificado',
       obitoData: null,
@@ -101,7 +105,10 @@ export function lerDirectData(resposta: unknown): ResultadoFonte {
   return {
     fonte: 'directdata',
     encontrado: true,
+    motivo: null,
+    cpf: cpfDe(ret.cpf),
     nome: textoOuNull(ret.nome),
+    situacaoReceita: textoOuNull(ret.situacaoCadastral),
     dataNascimento: normalizarData(String(ret.dataNascimento ?? '')),
     obito,
     obitoData,

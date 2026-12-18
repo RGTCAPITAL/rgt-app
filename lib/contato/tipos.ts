@@ -52,7 +52,13 @@ export type ResultadoFonte = {
   fonte: Fonte;
   /** false = a fonte não achou ninguém com esse CPF (e cobra mesmo assim). */
   encontrado: boolean;
+  /** Por que não achou ("menor de idade", "CPF inválido"...); null quando achou. */
+  motivo: string | null;
+  /** CPF que a fonte devolveu: só dígitos, 11, com os zeros à esquerda. */
+  cpf: string | null;
   nome: string | null;
+  /** Situação do CPF na Receita como a fonte escreve ("REGULAR", "SUSPENSA", "TITULAR FALECIDO"...). */
+  situacaoReceita: string | null;
   /** AAAA-MM-DD */
   dataNascimento: string | null;
   obito: Obito;

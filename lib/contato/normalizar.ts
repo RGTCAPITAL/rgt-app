@@ -72,6 +72,17 @@ export function lerSimNao(v: unknown): boolean | null {
   return null;
 }
 
+/**
+ * CPF só em dígitos, com 11 casas. As APIs mandam como número ou como texto e
+ * comem os zeros à esquerda (a Credilink já mandou CPF com 8, 9 e 10 dígitos).
+ * null se vazio ou se tem mais de 11 dígitos (aí é CNPJ).
+ */
+export function cpfDe(v: unknown): string | null {
+  const d = String(v ?? '').replace(/\D/g, '');
+  if (!d || d.length > 11 || /^0+$/.test(d)) return null;
+  return d.padStart(11, '0');
+}
+
 export function textoOuNull(v: unknown): string | null {
   const s = typeof v === 'string' ? v.trim() : '';
   return s ? s : null;
