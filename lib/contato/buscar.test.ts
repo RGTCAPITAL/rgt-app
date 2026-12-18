@@ -12,6 +12,18 @@ describe('nomeParaCredilink', () => {
   });
 });
 
+describe('limparNomeDoDiario', () => {
+  it('tira UF, curador, espólio e parênteses', () => {
+    expect(nomeParaCredilink('Nyvea Nayara da Silva Maia - Al')).toBe('NYVEA NAYARA DA SILVA MAIA');
+    expect(nomeParaCredilink('Laudiano dos Santos Silva Curador')).toBe(
+      'LAUDIANO DOS SANTOS SILVA',
+    );
+    expect(nomeParaCredilink('Espólio de José Pereira')).toBe('JOSE PEREIRA');
+    expect(nomeParaCredilink('Maria Souza (falecida)')).toBe('MARIA SOUZA');
+    expect(nomeParaCredilink('Ana Lima representada por João Lima')).toBe('ANA LIMA');
+  });
+});
+
 describe('cpfNoTexto', () => {
   it('um CPF válido só no texto: é ele', () => {
     expect(cpfNoTexto(`Exequente: MARIA DA SILVA, CPF ${CPF_A}`, 'Maria da Silva')).toBe(

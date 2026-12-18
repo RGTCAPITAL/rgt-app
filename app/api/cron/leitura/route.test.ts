@@ -30,7 +30,15 @@ vi.mock('@/lib/triagem/fila-leitura', () => ({
   })),
 }));
 
+vi.mock('@/lib/contato/automatico', () => ({
+  contatoAutomaticoLigado: vi.fn(() => true),
+  contatoDosBons: vi.fn(async (_sb: unknown, numeros: string[]) =>
+    numeros.map((numero) => ({ numero, encontrado: true })),
+  ),
+}));
+
 const { rodarVolta, proximosDaFila } = await import('@/lib/triagem/fila-leitura');
+const { contatoDosBons, contatoAutomaticoLigado } = await import('@/lib/contato/automatico');
 const { GET } = await import('./route');
 
 const SEGREDO = 'c'.repeat(64);
@@ -103,5 +111,56 @@ describe('leitura automática: portão', () => {
     const r = await GET(new Request('http://localhost:3001/api/cron/leitura', autorizado));
     expect(r.status).toBe(500);
     expect(JSON.stringify(await r.json())).not.toContain('coluna');
+  });
+});
+
+describe('leitura automática: contato de quem sai "Vale ligar"', () => {
+  const volta = (lidos: { numero: string; decisao: string | null }[]) => ({
+    parou: 'acabou',
+    lidos,
+    gastoDia: 0,
+    limiteUsd: 4,
+    prontos: 0,
+    meta: 16,
+  });
+
+  it('busca o contato só dos "Vale ligar" da volta', async () => {
+    vi.mocked(rodarVolta).mockResolvedValueOnce(
+      volta([
+        { numero: '1', decisao: 'BOM' },
+        { numero: '2', decisao: 'DESCARTAR' },
+        { numero: '3', decisao: 'ACOMPANHAR' },
+        { numero: '4', decisao: null },
+      ]) as never,
+    );
+    const r = await GET(new Request('http://localhost/api/cron/leitura', autorizado));
+    expect(r.status).toBe(200);
+    expect(vi.mocked(contatoDosBons).mock.calls[0][1]).toEqual(['1']);
+    expect((await r.json()).contatos).toHaveLength(1);
+  });
+
+  it('nenhum "Vale ligar": não chama a Credilink', async () => {
+    vi.mocked(rodarVolta).mockResolvedValueOnce(
+      volta([{ numero: '2', decisao: 'DESCARTAR' }]) as never,
+    );
+    await GET(new Request('http://localhost/api/cron/leitura', autorizado));
+    const chamadas = vi.mocked(contatoDosBons).mock.calls;
+    expect(chamadas.length === 0 || chamadas[0][1].length === 0).toBe(true);
+  });
+
+  it('Credilink desligada: a volta segue sem contato', async () => {
+    vi.mocked(contatoAutomaticoLigado).mockReturnValueOnce(false);
+    vi.mocked(rodarVolta).mockResolvedValueOnce(volta([{ numero: '1', decisao: 'BOM' }]) as never);
+    const r = await GET(new Request('http://localhost/api/cron/leitura', autorizado));
+    expect(r.status).toBe(200);
+    expect(contatoDosBons).not.toHaveBeenCalled();
+  });
+
+  it('a Credilink falha: a leitura não perde o resultado', async () => {
+    vi.mocked(contatoDosBons).mockRejectedValueOnce(new Error('rede'));
+    vi.mocked(rodarVolta).mockResolvedValueOnce(volta([{ numero: '1', decisao: 'BOM' }]) as never);
+    const r = await GET(new Request('http://localhost/api/cron/leitura', autorizado));
+    expect(r.status).toBe(200);
+    expect((await r.json()).lidos).toHaveLength(1);
   });
 });

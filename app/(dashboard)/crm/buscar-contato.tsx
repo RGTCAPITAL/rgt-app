@@ -89,7 +89,7 @@ export function BuscarContato({
               é do espólio. Falar com os herdeiros.
             </p>
           )}
-          {r.cpfAchado && r.cpfOrigem !== 'cadastro' && (
+          {r.cpfAchado && r.cpfOrigem !== 'cadastro' && !r.aConfirmar && (
             <button
               type="button"
               className="text-xs text-blue-700 underline"

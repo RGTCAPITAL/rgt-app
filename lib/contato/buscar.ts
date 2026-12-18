@@ -30,9 +30,24 @@ export function credilinkConfigurada(): boolean {
   );
 }
 
+/**
+ * Tira as sobras que o Diário cola no nome do credor: UF no fim ("- AL"),
+ * "curador", "espólio de", "representado por..." e o que vem em parênteses.
+ */
+export function limparNomeDoDiario(nome: string): string {
+  return nome
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/\s+-\s*[A-Za-z]{2}\s*$/, ' ')
+    .replace(/^\s*esp[oó]lio\s+(de|do|da)\s+/i, ' ')
+    .replace(/\b(representad[oa]|assistid[oa]|neste ato)\b.*$/i, ' ')
+    .replace(/\s+(curador[a]?|inventariante|herdeir[oa]s?|sucessor[a]?|e outros?)\s*$/i, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Nome do jeito que a Credilink casa: maiúsculo, sem acento, só letras. */
 export function nomeParaCredilink(nome: string): string {
-  return nome
+  return limparNomeDoDiario(nome)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()

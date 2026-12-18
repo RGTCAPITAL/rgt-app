@@ -1,5 +1,8 @@
 'use server';
 
+import { levarContatoAoCrm } from '@/lib/contato/levar-ao-crm';
+import { createServiceClient as servicoContato } from '@/lib/supabase/service';
+
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
@@ -183,6 +186,10 @@ export async function virarLead(
 
   if (error) return { ok: false, error: error.message };
   if (!leadId) return { ok: false, error: 'Não foi possível criar o lead.' };
+  // O contato já achado (Rita ou botão) vai junto pro cartão do credor.
+  await levarContatoAoCrm(servicoContato(), [prospeccaoId]).catch((e) =>
+    console.error('[contato] levar ao CRM:', e),
+  );
 
   revalidatePath('/admin/prospeccao');
   revalidatePath('/crm');
@@ -217,6 +224,10 @@ export async function distribuirProcessos(
     p_dia: dia,
   });
   if (error) return { ok: false, error: error.message };
+  // O contato já achado (Rita ou botão) vai junto pro cartão de cada credor.
+  await levarContatoAoCrm(servicoContato(), ids).catch((e) =>
+    console.error('[contato] levar ao CRM:', e),
+  );
 
   revalidatePath('/admin/prospeccao');
   revalidatePath('/crm');

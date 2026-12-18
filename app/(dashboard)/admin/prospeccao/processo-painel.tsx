@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { NOTA_CLS } from './nota-cls';
 import { ObservacaoCelula } from './observacao-celula';
 import type { TriagemDaTela } from '@/lib/triagem/schema';
+import { ContatoSecao } from './contato-secao';
 import { TriagemSecao } from './triagem-secao';
 import type { LinhaBanco } from './client-table';
 
@@ -266,6 +267,8 @@ export function ProcessoPainel({
                 podeAnalisar={podeDistribuir}
               />
             )}
+
+            {triagens && <ContatoSecao key={`c-${row.id}`} prospeccaoId={row.id} />}
 
             {/* Por que a nota */}
             <section className="border-t border-neutral-200 px-6 py-5">
