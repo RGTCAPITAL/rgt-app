@@ -18,8 +18,9 @@ import { SEM_DADOS } from '@/lib/triagem/tribunal';
  * DESLIGADA em produção, como a leitura automática: sem
  * LEITURA_AUTOMATICA_LIGADA=1 responde 404. Só responde a quem manda o
  * CRON_SECRET. Gasta a IA, dentro do limite do dia da leitura automática
- * (LEITURA_LIMITE_USD_DIA). Não consulta a Judit. `?sem_ler=1` só separa, sem
- * a IA ler nem gastar.
+ * (LEITURA_LIMITE_USD_DIA). A leitura não consulta a Judit; a busca do telefone
+ * paga uma consulta quando falta o CPF, a não ser com `?tribunal=0`.
+ * `?sem_ler=1` só separa, sem a IA ler nem gastar.
  */
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,7 @@ async function rodar(req: Request): Promise<NextResponse> {
   if (!iaConfigurada()) return NextResponse.json({ erro: 'sem_chave_da_ia' }, { status: 503 });
   if (rodando) return NextResponse.json({ erro: 'ja_rodando' }, { status: 409 });
 
+  const q = new URL(req.url).searchParams;
   rodando = true;
   try {
     const sb = createServiceClient();
@@ -50,7 +52,7 @@ async function rodar(req: Request): Promise<NextResponse> {
       limiteUsdDia: Math.min(numeroDoAmbiente('LEITURA_LIMITE_USD_DIA', 4), limiteUsdDia()),
       tempoMs: TEMPO_MS,
       paralelo: PARALELO,
-      semLer: new URL(req.url).searchParams.get('sem_ler') === '1',
+      semLer: q.get('sem_ler') === '1',
       deveParar: () => req.signal.aborted,
       ler: async (c) =>
         comMesmoCredor(
@@ -66,7 +68,7 @@ async function rodar(req: Request): Promise<NextResponse> {
     const bons = r.lidosAgora.filter((l) => l.decisao === 'BOM').map((l) => l.numero);
     if (bons.length > 0 && contatoAutomaticoLigado()) {
       try {
-        contatos = await contatoDosBons(sb, bons);
+        contatos = await contatoDosBons(sb, bons, q.get('tribunal') !== '0');
       } catch (e) {
         console.error('[cron/buscas] busca de contato falhou:', e);
       }

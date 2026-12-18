@@ -62,6 +62,6 @@ describe('buscas programadas: portão', () => {
       ],
     } as never);
     await pedir();
-    expect(contatoDosBons).toHaveBeenCalledWith(expect.anything(), ['1']);
+    expect(contatoDosBons).toHaveBeenCalledWith(expect.anything(), ['1'], true);
   });
 });

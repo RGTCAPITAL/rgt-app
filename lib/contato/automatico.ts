@@ -32,10 +32,12 @@ export function contatoAutomaticoLigado(): boolean {
 /**
  * Depois da leitura da IA: cada processo que ela marcou "Vale ligar" ganha a
  * busca de contato (CPF do Diário ou do tribunal) na fonte em uso. Um de cada vez.
+ * `pagarJudit: false` = sem CPF de graça, não paga a consulta do tribunal.
  */
 export async function contatoDosBons(
   sb: SupabaseClient,
   numeros: string[],
+  pagarJudit = true,
 ): Promise<ContatoAutomatico[]> {
   const saida: ContatoAutomatico[] = [];
   const desde = new Date(Date.now() - DIAS_SEM_REBUSCAR * 86_400_000).toISOString();
@@ -76,7 +78,11 @@ export async function contatoDosBons(
     if ((count ?? 0) > 0) continue;
 
     saida.push(
-      await buscarDoProcesso(sb, { id: proc.id, numero, credor: proc.cedente_nome_provavel }, true),
+      await buscarDoProcesso(
+        sb,
+        { id: proc.id, numero, credor: proc.cedente_nome_provavel },
+        pagarJudit,
+      ),
     );
   }
   return saida;

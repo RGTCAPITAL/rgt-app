@@ -7,6 +7,7 @@
  *   node scripts/buscas-programadas.mjs          roda as que já deram a hora e sai
  *   node scripts/buscas-programadas.mjs --ficar  fica aberto e roda cada uma na hora
  *   ... --sem-ler                                só separa, sem a IA ler (de graça)
+ *   ... --sem-tribunal                           não paga a Judit para achar o CPF
  *
  * O andamento sai na tela e em scripts/buscas-AAAA-MM-DD.log.
  */
@@ -18,9 +19,12 @@ import { fileURLToPath } from 'node:url';
 
 const FICAR = process.argv.includes('--ficar');
 const PASTA = dirname(fileURLToPath(import.meta.url));
-const URL_LOCAL = `http://localhost:${process.env.PORTA ?? '3001'}/api/cron/buscas${
-  process.argv.includes('--sem-ler') ? '?sem_ler=1' : ''
-}`;
+const URL_LOCAL = `http://localhost:${process.env.PORTA ?? '3001'}/api/cron/buscas?${new URLSearchParams(
+  {
+    ...(process.argv.includes('--sem-ler') && { sem_ler: '1' }),
+    ...(process.argv.includes('--sem-tribunal') && { tribunal: '0' }),
+  },
+)}`;
 
 try {
   process.loadEnvFile(join(PASTA, '..', '.env.local'));
