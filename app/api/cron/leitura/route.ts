@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { contatoAutomaticoLigado, contatoDosBons } from '@/lib/contato/automatico';
 import { autorizarCron } from '@/lib/cron/autorizar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { normalizarCnj } from '@/lib/djen/mappers';
@@ -154,8 +155,21 @@ async function rodar(req: Request): Promise<NextResponse> {
         );
       },
     });
+    // Quem a IA marcou "Vale ligar" ganha a busca de contato (Credilink).
+    // Falha aqui não derruba a volta: a leitura já está gravada.
+    let contatos: Awaited<ReturnType<typeof contatoDosBons>> = [];
+    if (contatoAutomaticoLigado()) {
+      try {
+        contatos = await contatoDosBons(
+          sb,
+          r.lidos.filter((l) => l.decisao === 'BOM').map((l) => l.numero),
+        );
+      } catch (e) {
+        console.error('[cron/leitura] busca de contato falhou:', e);
+      }
+    }
     // `conferidos`: consultas ao Diário da passada 3. A volta andou mesmo sem ler.
-    return NextResponse.json({ ...r, conferidos: conferidos.n });
+    return NextResponse.json({ ...r, conferidos: conferidos.n, contatos });
   } catch (err) {
     console.error('[cron/leitura] abortou:', err);
     return NextResponse.json({ erro: 'falha_na_leitura' }, { status: 500 });

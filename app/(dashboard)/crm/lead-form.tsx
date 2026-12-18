@@ -31,6 +31,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
+import { BuscarContato } from './buscar-contato';
 
 export type DonoOption = { id: string; nome: string | null };
 
@@ -211,6 +212,15 @@ export function LeadForm({
               placeholder="000.000.000-00"
             />
           </Field>
+          {editando && podeTrocarDono && (
+            <div className="sm:col-span-2">
+              <BuscarContato
+                leadId={editando.id}
+                onUsarTelefone={(n) => setTelefone(fmtTelefone(n))}
+                onUsarCpf={(c) => setCpfCnpj(fmtCpfCnpj(c))}
+              />
+            </div>
+          )}
           <Field label="Origem *">
             <select
               value={origem}

@@ -233,6 +233,11 @@ async function ler() {
         `  ${x.numero} · ${PASSADAS[x.passada] ?? x.passada} · ${x.decisao ?? '-'}${x.erro ? ' · erro: ' + x.erro : ''} · US$ ${x.custoUsd.toFixed(4)}`,
       );
     }
+    for (const c of d.contatos ?? []) {
+      l(
+        `  contato ${c.numero} · ${c.buscaPor ?? '-'}${c.cpfOrigem ? ' (' + c.cpfOrigem + ')' : ''} · ${c.encontrado ? 'achou' : 'não achou'} · ${c.telefones} tel do credor${c.whatsapp ? ' · WhatsApp' : ''}${c.obito === 'sim' ? ' · FALECIDO' : ''}${c.motivo ? ' · ' + c.motivo : ''}${c.erro ? ' · erro: ' + c.erro : ''}`,
+      );
+    }
     l(
       `  volta: ${d.lidos.length} lidos · "Vale ligar" esperando ${d.prontos} de ${d.meta} · gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}`,
     );
