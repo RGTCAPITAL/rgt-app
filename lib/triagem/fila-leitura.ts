@@ -8,6 +8,7 @@ import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { FALHAS_DO_PROCESSO, type Leitura, TETO_LEITURA_USD } from './analisar';
 import { gastoDesde } from './limites';
+import { olhar, type Olhada } from './olhada';
 import type { Decisao } from './schema';
 import type { EstadoConsulta } from './tribunal';
 
@@ -20,11 +21,15 @@ import type { EstadoConsulta } from './tribunal';
  * Ordem (cada passada só começa quando a anterior acaba):
  *   1. "Conferir" que só esperava os dados do tribunal, enquanto houver
  *      consulta à Judit no dia (o tribunal é consultado antes da IA);
- *   2. nunca lidos, maior nota primeiro (no empate, maior valor);
+ *   2. nunca lidos, pela olhada grátis no texto do Diário (olhada.ts): os
+ *      prontos (valor acima do mínimo no texto) são lidos assim que aparecem;
+ *      os maduros, só depois que o Banco inteiro foi olhado. Dentro de cada
+ *      nível, maior nota primeiro;
  *   3. "Acompanhar" com publicação nova no Diário desde a última leitura;
  *   4. RPV nunca lidas (só de estado: RPV federal fica abaixo do mínimo);
  *   5. nunca lidos com alerta fraco (cessão ou penhora que pode ser só de
- *      parte do crédito): a IA barata tira barato os que são do crédito todo.
+ *      parte do crédito): a IA barata tira barato os que são do crédito todo;
+ *   6. os crus da passada 2 (Juizado Especial, valor baixo, sentença recente).
  * Nunca lê: processo que saiu do Banco (alguém distribuiu ou descartou),
  * alerta forte (vendido, fundo, pago), dívida de município, dívida de estado
  * que não é Alagoas (regra do Renato, 17/12/2026), e decisão de pessoa.
@@ -102,6 +107,8 @@ export type Candidato = {
   ultimaDecisaoId: string | null;
   /** Se der "vale ligar", a gestão consegue distribuir (tem o nome, sem alerta grave). */
   contaNaMeta: boolean;
+  /** Passada 2: o que a olhada grátis achou, pra mostrar por que veio nesta ordem. */
+  olhada?: Olhada;
   /** Passada 1: o processo (20 dígitos) cuja consulta ao tribunal a releitura usa. */
   cnjTribunal?: string;
 };
@@ -215,6 +222,9 @@ export function serve(l: LinhaBanco, passada: Passada): boolean {
   return true;
 }
 
+/** Dívida do Estado de Alagoas, que tem mínimo menor. */
+const deAlagoas = (l: LinhaBanco) => l.esfera !== 'Federal' && estadoDoDevedor(l) === 'alagoas';
+
 /** Se der "vale ligar", aparece pra gestão distribuir: tem o nome e nenhum alerta grave. */
 const contaNaMeta = (l: LinhaBanco) =>
   Boolean(l.cedente_nome_provavel?.trim()) && !l.red_flags.some((c) => ALERTAS.includes(c));
@@ -298,6 +308,11 @@ export type OpcoesCandidatos = {
    * próxima volta continua de onde parou.
    */
   maxConferenciasDiario?: number;
+  /**
+   * A olhada grátis no texto do Diário, que ordena a passada 2. Sem isto, a
+   * passada 2 segue só a nota do Banco.
+   */
+  olhar?: (p: { id: string; numero: string; deAlagoas: boolean }) => Promise<Olhada | null>;
   /** Conta as consultas ao Diário feitas (a volta andou mesmo sem ler nada). */
   conferidos?: { n: number };
 };
@@ -330,6 +345,66 @@ export async function publicacaoNovaNoDiario(numero: string, desde: string): Pro
  * Chave: processo + decisão; valor: o dia da conferência.
  */
 const semNovidadeHoje = new Map<string, string>();
+
+/**
+ * O que a olhada grátis já viu, pra não perguntar de novo ao Diário (só cabem
+ * 18 consultas por minuto). Vale 3 dias: depois disso pode ter saído o cálculo.
+ * Fica na memória do servidor: reiniciou, olha de novo (não custa dinheiro).
+ * Antes de ligar em produção precisa ir pro banco: na Vercel a memória some
+ * entre as voltas e a fila não passaria dos primeiros.
+ */
+const olhadas = new Map<string, { o: Olhada; em: number }>();
+const OLHADA_VALE_MS = 3 * 24 * 3600_000;
+/** Tantas seguidas sem resposta = o Diário caiu: para a volta em vez de ler às cegas. */
+const MAX_SEM_RESPOSTA = 3;
+
+/** Grátis: olha o texto no Diário. null = o Diário não respondeu. */
+export async function olharNoDiario(p: {
+  id: string;
+  numero: string;
+  deAlagoas: boolean;
+}): Promise<Olhada | null> {
+  try {
+    return olhar(await buscarPorCnj(normalizarCnj(p.numero)), p.deAlagoas);
+  } catch (e) {
+    console.error('[olhada] Diário não respondeu:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * Passada 2 na ordem da olhada. Solta os prontos (nível 1) assim que aparecem
+ * e devolve os outros em `espera`. `completa` = todos foram olhados: antes
+ * disso, ler um maduro seria gastar com ele na frente de um pronto.
+ */
+export async function* prontosPrimeiro<T extends { id: string }>(
+  novos: AsyncIterable<T>,
+  ver: (p: T) => Promise<Olhada | null>,
+  parar: () => boolean,
+  espera: { maduros: [T, Olhada][]; crus: [T, Olhada][]; completa: boolean },
+  agora: number,
+): AsyncGenerator<[T, Olhada]> {
+  let semResposta = 0;
+  for await (const p of novos) {
+    const guardada = olhadas.get(p.id);
+    let o = guardada && agora - guardada.em < OLHADA_VALE_MS ? guardada.o : null;
+    if (!o) {
+      if (parar()) return;
+      o = await ver(p);
+      if (o) {
+        semResposta = 0;
+        olhadas.set(p.id, { o, em: agora });
+      } else {
+        // Sem guardar: a próxima volta olha de novo. Um só não trava a fila.
+        if (++semResposta >= MAX_SEM_RESPOSTA) throw new Error('olhada: o Diário não responde');
+        o = { nivel: 2, motivo: 'o Diário não respondeu à olhada' };
+      }
+    }
+    if (o.nivel === 1) yield [p, o];
+    else (o.nivel === 2 ? espera.maduros : espera.crus).push([p, o]);
+  }
+  espera.completa = !parar();
+}
 
 /**
  * Passada 1: o tribunal não devolveu dados hoje (resposta que não veio,
@@ -433,6 +508,41 @@ export async function* candidatos(
     }
   }
 
+  /** Nunca lidos desta passada, página por página, na ordem da nota. */
+  async function* novosDoBanco(
+    passada: 'novo' | 'rpv' | 'alerta',
+  ): AsyncGenerator<{ id: string; l: LinhaBanco; a: LeituraAnterior[] }> {
+    for (let de = 0; ; de += PAGINA) {
+      if (parar()) return;
+      const { data, error } = await paginaDoBanco(sb, passada, de);
+      if (error) throw new Error(`fila de leitura: ${error.message}`);
+      const linhas = (data ?? []).filter((l) => serve(l, passada));
+      const ant = await leiturasDe(
+        sb,
+        linhas.map((l) => l.id),
+      );
+      for (const l of linhas) {
+        const a = ant.get(l.id) ?? [];
+        if (situacao(a, agora) === 'novo') yield { id: l.id, l, a };
+      }
+      if ((data ?? []).length < PAGINA) return;
+    }
+  }
+
+  type Novo = { id: string; l: LinhaBanco; a: LeituraAnterior[] };
+  const espera = {
+    maduros: [] as [Novo, Olhada][],
+    crus: [] as [Novo, Olhada][],
+    completa: false,
+  };
+  const soltar = async function* (lista: Iterable<[Novo, Olhada]>): AsyncGenerator<Candidato> {
+    for (const [{ l, a }, olhada] of lista) {
+      if (parar()) return;
+      if (await lidoNoutraLinha(l, a)) continue;
+      yield { ...comoCandidato(l, a, 'novo'), olhada };
+    }
+  };
+
   // 2, 4 e 5 varrem o Banco na ordem da nota; a 3 vai entre a 2 e a 4.
   for (const passada of ['novo', 'acompanhar', 'rpv', 'alerta'] as const) {
     if (passada === 'acompanhar') {
@@ -469,24 +579,31 @@ export async function* candidatos(
       }
       continue;
     }
-    for (let de = 0; ; de += PAGINA) {
-      if (parar()) return;
-      const { data, error } = await paginaDoBanco(sb, passada, de);
-      if (error) throw new Error(`fila de leitura: ${error.message}`);
-      const linhas = (data ?? []).filter((l) => serve(l, passada));
-      const ant = await leiturasDe(
-        sb,
-        linhas.map((l) => l.id),
+    const ver = o.olhar;
+    if (passada === 'novo' && ver) {
+      const prontos = prontosPrimeiro(
+        novosDoBanco('novo'),
+        ({ l }) => {
+          if (o.conferidos) o.conferidos.n++;
+          return ver({ id: l.id, numero: l.numero_processo, deAlagoas: deAlagoas(l) });
+        },
+        parar,
+        espera,
+        agora,
       );
-      for (const l of linhas) {
-        const a = ant.get(l.id) ?? [];
-        if (situacao(a, agora) !== 'novo') continue;
-        if (await lidoNoutraLinha(l, a)) continue;
-        yield comoCandidato(l, a, passada);
-      }
-      if ((data ?? []).length < PAGINA) break;
+      for await (const p of prontos) yield* soltar([p]);
+      // Falta olhar gente: a próxima volta continua daqui.
+      if (!espera.completa) return;
+      yield* soltar(espera.maduros);
+      continue;
+    }
+    for await (const { l, a } of novosDoBanco(passada)) {
+      if (await lidoNoutraLinha(l, a)) continue;
+      yield comoCandidato(l, a, passada);
     }
   }
+  // 6. Os crus, quando não sobrou mais nada.
+  yield* soltar(espera.crus);
 }
 
 /**
@@ -916,9 +1033,10 @@ export async function proximosDaFila(
   n: number,
   o: OpcoesCandidatos,
   agora: number = Date.now(),
+  parar?: () => boolean,
 ): Promise<Candidato[]> {
   const lista: Candidato[] = [];
-  for await (const c of candidatos(sb, agora, o)) {
+  for await (const c of candidatos(sb, agora, o, parar)) {
     lista.push(c);
     if (lista.length >= n) break;
   }

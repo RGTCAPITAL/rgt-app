@@ -8,6 +8,7 @@ import { iaConfigurada } from '@/lib/ia/client';
 import { createServiceClient } from '@/lib/supabase/service';
 import {
   bancoDaVolta,
+  olharNoDiario,
   proximosDaFila,
   publicacaoNovaNoDiario,
   rodarVolta,
@@ -111,12 +112,16 @@ async function rodar(req: Request): Promise<NextResponse> {
       vagasTribunal,
       publicacaoNova: publicacaoNovaNoDiario,
       consultasDoTribunal: (cnjs: string[]) => consultasGuardadas(sb, cnjs, Date.now()),
+      olhar: olharNoDiario,
       conferidos,
     };
 
     if (url.searchParams.get('simular') === '1') {
-      const proximos = await proximosDaFila(sb, maxLeituras ?? 20, opcoes);
-      return NextResponse.json({ simulacao: true, proximos });
+      // A olhada no Diário leva uns 3 s por processo: mostra o que achou no tempo da volta.
+      const ate = Date.now() + TEMPO_MS;
+      const acabou = () => Date.now() > ate || req.signal.aborted;
+      const proximos = await proximosDaFila(sb, maxLeituras ?? 20, opcoes, Date.now(), acabou);
+      return NextResponse.json({ simulacao: true, proximos, olhados: conferidos.n });
     }
     if (!iaConfigurada()) return NextResponse.json({ erro: 'sem_chave_da_ia' }, { status: 503 });
 

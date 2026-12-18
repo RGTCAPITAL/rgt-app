@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { buscarContato, credilinkConfigurada, type ResultadoBusca } from './buscar';
+import { buscarContato, textoDoDiario, credilinkConfigurada, type ResultadoBusca } from './buscar';
 
 /** Não busca de novo um processo que já teve busca nesse prazo. */
 const DIAS_SEM_REBUSCAR = 30;
@@ -60,18 +60,13 @@ export async function contatoDosBons(
       .gte('created_at', desde);
     if ((count ?? 0) > 0) continue;
 
-    const { data: pubs } = await sb
-      .from('djen_publicacoes')
-      .select('texto')
-      .eq('numero_processo', numero)
-      .limit(20);
-    const texto = (pubs ?? []).map((p: { texto: string | null }) => p.texto ?? '').join('\n');
+    const texto = await textoDoDiario(sb, numero);
 
     const r: ResultadoBusca = await buscarContato(sb, {
       prospeccaoId: proc.id,
       nome: proc.cedente_nome_provavel,
       numeroProcesso: numero,
-      textoDiario: texto || null,
+      textoDiario: texto,
       criadoPor: null,
       // "Vale ligar" sem CPF no Diário: paga a consulta do tribunal (teto do dia
       // da Judit) pra não ligar pra homônimo achado só pelo nome.

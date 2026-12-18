@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { hojeEmSaoPaulo } from '@/lib/datas';
+import { buscarPorCnj } from '@/lib/djen/client';
 import { inicioDoDia } from '@/lib/triagem/limites';
 import { consultarTribunal } from '@/lib/triagem/tribunal';
 
@@ -216,6 +217,29 @@ export type ResultadoBusca =
       ms: number;
     }
   | { ok: false; erro: string };
+
+/**
+ * O texto do Diário do processo, pra procurar o CPF: o guardado ou, sem ele,
+ * direto do Diário (grátis). Quase todo processo do Banco não tem texto
+ * guardado: só olhar o banco dava "sem CPF" e pagava a Judit à toa.
+ */
+export async function textoDoDiario(sb: SupabaseClient, numero: string): Promise<string | null> {
+  const { data } = await sb
+    .from('djen_publicacoes')
+    .select('texto')
+    .eq('numero_processo', numero)
+    .limit(20)
+    .returns<{ texto: string | null }[]>();
+  const guardado = (data ?? []).map((p) => p.texto ?? '').join('\n');
+  if (guardado.trim()) return guardado;
+  try {
+    const pubs = await buscarPorCnj(numero);
+    return pubs.map((p) => p.texto).join('\n') || null;
+  } catch (e) {
+    console.error('[contato] Diário não respondeu:', e instanceof Error ? e.message : e);
+    return null;
+  }
+}
 
 /** Acha o CPF, chama a Credilink, consolida e grava em contato_buscas. */
 export async function buscarContato(

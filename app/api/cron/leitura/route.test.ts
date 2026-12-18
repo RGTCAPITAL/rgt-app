@@ -19,6 +19,7 @@ vi.mock('@/lib/triagem/tribunal', () => ({
 vi.mock('@/lib/triagem/fila-leitura', () => ({
   bancoDaVolta: vi.fn(() => ({})),
   proximosDaFila: vi.fn(async () => []),
+  olharNoDiario: vi.fn(),
   publicacaoNovaNoDiario: vi.fn(),
   rodarVolta: vi.fn(async () => ({
     parou: 'acabou',

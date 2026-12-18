@@ -219,10 +219,12 @@ async function ler() {
       continue;
     }
     if (d.simulacao) {
-      l(`  Os próximos ${d.proximos.length} da fila:`);
+      l(
+        `  Os próximos ${d.proximos.length} da fila (olhou ${d.olhados ?? 0} processos no Diário, de graça):`,
+      );
       d.proximos.forEach((c, i) =>
         l(
-          `  ${String(i + 1).padStart(3)}. ${c.numero_processo} · ${PASSADAS[c.passada] ?? c.passada}`,
+          `  ${String(i + 1).padStart(3)}. ${c.numero_processo} · ${PASSADAS[c.passada] ?? c.passada}${c.olhada ? ' · ' + c.olhada.motivo : ''}`,
         ),
       );
       return;
@@ -239,7 +241,7 @@ async function ler() {
       );
     }
     l(
-      `  volta: ${d.lidos.length} lidos · "Vale ligar" esperando ${d.prontos} de ${d.meta} · gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}`,
+      `  volta: ${d.conferidos ?? 0} olhados de graça · ${d.lidos.length} lidos pela IA · "Vale ligar" esperando ${d.prontos} de ${d.meta} · gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}`,
     );
     // Uma volta que leu sem terminar em erro: a próxima instabilidade ganha outra chance.
     if (d.lidos.length > 0 && d.parou !== 'erros') tentouDepoisDeErro = false;

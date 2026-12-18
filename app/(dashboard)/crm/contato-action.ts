@@ -1,7 +1,7 @@
 'use server';
 
 import { exigirPerfil } from '@/lib/auth/roles';
-import { buscarContato, type ResultadoBusca } from '@/lib/contato/buscar';
+import { buscarContato, textoDoDiario, type ResultadoBusca } from '@/lib/contato/buscar';
 import { createServiceClient } from '@/lib/supabase/service';
 
 /**
@@ -31,13 +31,7 @@ export async function buscarContatoDoCredor(leadId: string): Promise<ResultadoBu
   let textoDiario: string | null = null;
   let prospeccaoId: string | null = null;
   if (numero) {
-    const { data: pubs } = await sb
-      .from('djen_publicacoes')
-      .select('texto')
-      .eq('numero_processo', numero)
-      .limit(20);
-    textoDiario =
-      (pubs ?? []).map((p: { texto: string | null }) => p.texto ?? '').join('\n') || null;
+    textoDiario = await textoDoDiario(sb, numero);
     const { data: proc } = await sb
       .from('prospeccao_precatorios')
       .select('id')

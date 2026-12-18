@@ -1,0 +1,118 @@
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/lib/djen/client', () => ({ buscarPorCnj: vi.fn() }));
+
+import { prontosPrimeiro } from './fila-leitura';
+import { maiorValor, olhar, type Olhada } from './olhada';
+
+const pub = (classe: string, texto: string) => ({ classe: { nome: classe }, texto });
+const CUMPRIMENTO = 'CUMPRIMENTO DE SENTENçA CONTRA A FAZENDA PúBLICA';
+const JUIZADO = 'PROCEDIMENTO DO JUIZADO ESPECIAL CíVEL';
+
+describe('olhar: em que ordem vale gastar com a IA', () => {
+  it('valor acima do mínimo no texto: pronto', () => {
+    expect(
+      olhar([pub('PRECATÓRIO', 'Requisite-se o valor de R$ 191.475,60 ao credor.')], false).nivel,
+    ).toBe(1);
+  });
+  it('sentença com o "após, expeça-se precatório ou RPV" padrão: cru', () => {
+    const t = 'JULGO PROCEDENTE o pedido. Após o trânsito, expeça-se precatório ou RPV.';
+    expect(olhar([pub('PROCEDIMENTO COMUM CíVEL', t)], false).nivel).toBe(3);
+  });
+  it('Juizado Especial sem valor: cru, mesmo com cálculo aprovado', () => {
+    expect(olhar([pub(JUIZADO, 'Homologo os cálculos. Expeça-se RPV.')], false).nivel).toBe(3);
+  });
+  it('Juizado com valor alto: não vai pro fim, mas não fura a fila', () => {
+    expect(olhar([pub(JUIZADO, 'Precatório de R$ 150.000,00.')], false).nivel).toBe(2);
+  });
+  it('fase de cobrança sem valor: maduro', () => {
+    expect(olhar([pub(CUMPRIMENTO, 'Intime-se o executado.')], false).nivel).toBe(2);
+  });
+  it('cálculo aprovado em ação comum: maduro', () => {
+    expect(
+      olhar([pub('PROCEDIMENTO COMUM CíVEL', 'HOMOLOGO os c&aacute;lculos do autor')], false).nivel,
+    ).toBe(2);
+  });
+  it('só valor abaixo do mínimo: cru, sem descartar', () => {
+    const o = olhar([pub(CUMPRIMENTO, 'RPV de R$ 16.358,53')], false);
+    expect(o).toEqual({ nivel: 3, motivo: 'maior valor citado é R$ 16.359' });
+  });
+  it('Alagoas tem mínimo de R$ 70 mil e o Juizado não derruba', () => {
+    const p = [pub('CUMPRIMENTO DE SENTENçA', 'crédito de R$ 80.000,00')];
+    expect(olhar(p, true).nivel).toBe(1);
+    expect(olhar(p, false).nivel).toBe(3);
+    expect(olhar([pub('RECURSO INOMINADO CíVEL', ''), pub(CUMPRIMENTO, '')], true).nivel).toBe(2);
+  });
+  it('sem publicação: cru', () => {
+    expect(olhar([], false).nivel).toBe(3);
+  });
+});
+
+describe('maiorValor', () => {
+  it('lê milhar, centavo e valor sem ponto', () => {
+    expect(maiorValor('R$ 1.234.567,89 E R$ 200000,00')).toBe(1234567.89);
+  });
+  it('valor da causa, multa e teto não são o crédito', () => {
+    expect(maiorValor('VALOR DA CAUSA: R$ 500.000,00. MULTA DE R$ 300.000,00')).toBe(0);
+    expect(maiorValor('VALOR DA CAUSA R$ 500.000,00; DEVIDO AO AUTOR R$ 120.000,00')).toBe(120000);
+    expect(maiorValor('VALOR ATRIBUIDO A CAUSA PELO AUTOR: R$ 500.000,00')).toBe(0);
+  });
+});
+
+describe('prontosPrimeiro: a ordem da passada 2', () => {
+  let seq = 0;
+  const itens = (niveis: (1 | 2 | 3 | null)[]) =>
+    niveis.map((nivel) => ({ id: `olhada-${++seq}`, nivel }));
+  async function* vindo<T>(l: T[]) {
+    yield* l;
+  }
+  const ver = vi.fn(async (p: { nivel: 1 | 2 | 3 | null }): Promise<Olhada | null> =>
+    p.nivel ? { nivel: p.nivel, motivo: 'x' } : null,
+  );
+  type Item = ReturnType<typeof itens>[number];
+  const novaEspera = () => ({
+    maduros: [] as [Item, Olhada][],
+    crus: [] as [Item, Olhada][],
+    completa: false,
+  });
+  const rodar = async (l: Item[], parar = () => false, espera = novaEspera(), agora = 0) => {
+    const saiu: string[] = [];
+    for await (const [p] of prontosPrimeiro(vindo(l), ver, parar, espera, agora)) saiu.push(p.id);
+    return { saiu, espera };
+  };
+
+  it('solta só os prontos e guarda maduros e crus separados', async () => {
+    const l = itens([3, 1, 2, 1]);
+    const { saiu, espera } = await rodar(l);
+    expect(saiu).toEqual([l[1].id, l[3].id]);
+    expect(espera.maduros.map(([p]) => p.id)).toEqual([l[2].id]);
+    expect(espera.crus.map(([p]) => p.id)).toEqual([l[0].id]);
+    expect(espera.completa).toBe(true);
+  });
+
+  it('acabou o tempo: não diz que olhou tudo, e a volta seguinte não repete consulta', async () => {
+    const l = itens([2, 3, 1]);
+    ver.mockClear();
+    const meio = await rodar(l, () => ver.mock.calls.length >= 2);
+    expect(meio.espera.completa).toBe(false);
+    expect(meio.saiu).toEqual([]);
+    const fim = await rodar(l);
+    expect(ver).toHaveBeenCalledTimes(3);
+    expect(fim.saiu).toEqual([l[2].id]);
+    expect(fim.espera.completa).toBe(true);
+  });
+
+  it('depois de 3 dias olha de novo: pode ter saído o cálculo', async () => {
+    const l = itens([3]);
+    await rodar(l);
+    ver.mockClear();
+    await rodar(l, undefined, undefined, 4 * 24 * 3600_000);
+    expect(ver).toHaveBeenCalledTimes(1);
+  });
+
+  it('um sem resposta não trava a fila; três seguidos param a volta', async () => {
+    const { espera } = await rodar(itens([null, 1, null]));
+    expect(espera.maduros).toHaveLength(2);
+    await expect(rodar(itens([null, null, null]))).rejects.toThrow('Diário não responde');
+  });
+});
