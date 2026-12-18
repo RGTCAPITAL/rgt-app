@@ -6,16 +6,51 @@ const de = (texto: string, classe = 'CUMPRIMENTO DE SENTENçA') =>
 
 describe('assuntosDoProcesso', () => {
   it.each([
-    ['concessão de aux&iacute;lio-acidente', ['auxilio_acidente']],
-    ['benefício de auxílio acidente', ['auxilio_acidente']],
-    ['aposentadoria por invalidez', ['incapacidade']],
-    ['aposentadoria por tempo de contribuição', ['aposentadoria']],
-    ['Benefício de Prestação Continuada (LOAS)', ['bpc']],
-    ['salário-maternidade', ['maternidade']],
-    ['servidora pública estadual, licença-prêmio', ['servidor']],
-    ['auxílio-doença e auxílio-acidente', ['auxilio_acidente', 'incapacidade']],
+    ['Objetiva a concessão de aux&iacute;lio-acidente', ['auxilio_acidente']],
+    ['condeno o INSS a implantar o benefício de auxílio acidente', ['auxilio_acidente']],
+    ['pedido de aposentadoria por invalidez', ['incapacidade']],
+    ['conceder aposentadoria por tempo de contribuição', ['aposentadoria']],
+    ['concessão do Benefício de Prestação Continuada (LOAS)', ['bpc']],
+    ['A autora pleiteia salário-maternidade', ['maternidade']],
+    ['pagamento de licença-prêmio a servidora pública estadual', ['servidor']],
+    [
+      'restabelecer o auxílio-doença e conceder auxílio-acidente',
+      ['auxilio_acidente', 'incapacidade'],
+    ],
   ])('%s', (texto, esperado) => {
     expect(de(texto)).toEqual(esperado);
+  });
+  it.each([
+    ['Assunto: [Aposentadoria Rural (Art. 48/51)]', ['aposentadoria']],
+    ['PROCEDIMENTO COMUM (7)/ [Pensão por Morte]', ['pensao']],
+    [
+      'Processo 0004488-05.2023.8.26.0127/01 - Precatório - Auxílio-Acidente (Art. 86) - Fulano - INSS',
+      ['auxilio_acidente'],
+    ],
+  ])('assunto declarado: %s', (texto, esperado) => {
+    expect(de(texto)).toEqual(esperado);
+  });
+  it.each([
+    'Justifique: quesitos específicos: auxílio-acidente. Quesitos para as hipóteses de pedido',
+    'Em caso de pedido de auxílio-acidente: caso tenha sido detectada doença',
+    'Em se tratando de benefício assistencial, deve-se observar o INPC',
+    'Não receber outro benefício, exceto auxílio-acidente e pensão por morte',
+  ])('citado de passagem não é o assunto: %s', (texto) => {
+    expect(de(texto)).toEqual([]);
+  });
+  it('lista de perguntas ao perito não conta, o pedido antes dela conta', () => {
+    expect(
+      de(
+        'Pretende a concessão de auxílio por incapacidade temporária. Quesito 1. Pedido de auxílio-acidente. Quesito 2. Quesito 3. Concessão de LOAS',
+      ),
+    ).toEqual(['incapacidade']);
+  });
+  it('fica o mais pedido, não o citado uma vez', () => {
+    expect(
+      de(
+        'Objetiva a concessão de pensão por morte. Julgo procedente para conceder pensão por morte. Pagamento da pensão por morte. O direito ao salário-maternidade tem outra regra',
+      ),
+    ).toEqual(['pensao']);
   });
   it('texto que não diz o assunto fica sem assunto, sem chute', () => {
     expect(de('Intime-se o INSS para pagar o precatório.')).toEqual([]);

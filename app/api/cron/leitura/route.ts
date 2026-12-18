@@ -17,6 +17,7 @@ import {
 import { inicioDoDia, limiteUsdDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { lerProcesso } from '@/lib/triagem/ler';
 import { comMesmoCredor } from '@/lib/triagem/mesmo-credor';
+import { olharEGuardar } from '@/lib/triagem/olhada-guardada';
 import {
   consultarTribunal,
   consultasDoDia,
@@ -110,15 +111,19 @@ async function rodar(req: Request): Promise<NextResponse> {
       ? { n: Math.max(0, consultasRobo - (await consultasDoDia(sb, meiaNoite))) }
       : undefined;
     const conferidos = { n: 0 };
+    const simular = url.searchParams.get('simular') === '1';
     const opcoes = {
       vagasTribunal,
       publicacaoNova: publicacaoNovaNoDiario,
       consultasDoTribunal: (cnjs: string[]) => consultasGuardadas(sb, cnjs, Date.now()),
-      olhar: olharNoDiario,
+      // A simulação promete não gravar nada.
+      olhar: simular
+        ? olharNoDiario
+        : (p: { id: string; numero: string; deAlagoas: boolean }) => olharEGuardar(sb, p),
       conferidos,
     };
 
-    if (url.searchParams.get('simular') === '1') {
+    if (simular) {
       // A olhada no Diário leva uns 3 s por processo: mostra o que achou no tempo da volta.
       const ate = Date.now() + TEMPO_MS;
       const acabou = () => Date.now() > ate || req.signal.aborted;

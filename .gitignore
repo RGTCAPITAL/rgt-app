@@ -45,3 +45,4 @@ supabase/.temp/
 scripts/coleta-*.log
 scripts/leitura-*.log
 scripts/contato-*.log
+scripts/buscas-*.log

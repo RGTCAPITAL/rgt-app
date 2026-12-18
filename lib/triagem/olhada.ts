@@ -50,6 +50,13 @@ export function maiorValor(textoNormal: string): number {
   return maior;
 }
 
+/** O texto ou a classe mostram que o precatório já foi pedido ao tribunal. */
+export function jaRequisitado(pubs: readonly Pub[]): boolean {
+  return pubs.some(
+    (p) => /^PRECATORIO/.test(normal(p.classe.nome)) || RE_REQUISICAO_FEITA.test(normal(p.texto)),
+  );
+}
+
 const reais = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
 
 export function olhar(pubs: readonly Pub[], deAlagoas: boolean): Olhada {

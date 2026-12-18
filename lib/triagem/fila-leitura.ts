@@ -9,6 +9,12 @@ import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { FALHAS_DO_PROCESSO, type Leitura, TETO_LEITURA_USD } from './analisar';
 import { gastoDesde } from './limites';
 import { olhar, type Olhada } from './olhada';
+import {
+  CAMPOS_OLHADA,
+  OLHADA_VALE_MS,
+  olhadaDaLinha,
+  type ColunasOlhada,
+} from './olhada-guardada';
 import type { Decisao } from './schema';
 import type { EstadoConsulta } from './tribunal';
 
@@ -73,7 +79,7 @@ const PAGINA = 200;
 /** Alerta grave que pode ser só de parte do crédito (honorários cedidos, penhora parcial). */
 const ALERTA_FRACO = ['3a', '8'];
 /** Os outros graves: vendido, fundo, pago. A fila nunca lê. */
-const ALERTA_FORTE = [...CODIGOS_ALERTA_GRAVE].filter((c) => !ALERTA_FRACO.includes(c));
+export const ALERTA_FORTE = [...CODIGOS_ALERTA_GRAVE].filter((c) => !ALERTA_FRACO.includes(c));
 const ALERTAS = [...CODIGOS_ALERTA_GRAVE];
 
 export type Parada = 'meta' | 'limite' | 'erros' | 'acabou' | 'tempo' | 'max';
@@ -167,7 +173,7 @@ export function situacao(anteriores: LeituraAnterior[], agora: number): Situacao
   return 'decidido';
 }
 
-const ultimaDecisao = (anteriores: LeituraAnterior[]) =>
+export const ultimaDecisao = (anteriores: LeituraAnterior[]) =>
   [...anteriores].reverse().find((l) => l.decisao) ?? null;
 
 export type LinhaBanco = {
@@ -179,10 +185,9 @@ export type LinhaBanco = {
   cedente_nome_provavel: string | null;
   tipo_requisicao: string | null;
   red_flags: string[];
-};
+} & ColunasOlhada;
 
-export const CAMPOS_BANCO =
-  'id, numero_processo, esfera, ente_devedor_nome, tribunal, cedente_nome_provavel, tipo_requisicao, red_flags';
+export const CAMPOS_BANCO = `id, numero_processo, esfera, ente_devedor_nome, tribunal, cedente_nome_provavel, tipo_requisicao, red_flags, ${CAMPOS_OLHADA}`;
 
 /** Passadas 2, 4 e 5: uma página do Banco na ordem da nota. */
 function paginaDoBanco(sb: SupabaseClient, passada: 'novo' | 'rpv' | 'alerta', de: number) {
@@ -223,16 +228,17 @@ export function serve(l: LinhaBanco, passada: Passada): boolean {
 }
 
 /** Dívida do Estado de Alagoas, que tem mínimo menor. */
-const deAlagoas = (l: LinhaBanco) => l.esfera !== 'Federal' && estadoDoDevedor(l) === 'alagoas';
+export const deAlagoas = (l: LinhaBanco) =>
+  l.esfera !== 'Federal' && estadoDoDevedor(l) === 'alagoas';
 
 /** Se der "vale ligar", aparece pra gestão distribuir: tem o nome e nenhum alerta grave. */
-const contaNaMeta = (l: LinhaBanco) =>
+export const contaNaMeta = (l: LinhaBanco) =>
   Boolean(l.cedente_nome_provavel?.trim()) && !l.red_flags.some((c) => ALERTAS.includes(c));
 
 const CAMPOS_LEITURA =
   'id, prospeccao_id, decisao, erro, modelo, custo_usd, created_at, criado_por, quem_resolve:resultado->>quem_resolve, esfera:resultado->>esfera, devedor:resultado->>devedor, tribunal_numero:resultado->tribunal->>numero, tribunal_viu:resultado->tribunal->>viu_dados';
 
-async function leiturasDe(
+export async function leiturasDe(
   sb: SupabaseClient,
   ids: string[],
 ): Promise<Map<string, LeituraAnterior[]>> {
@@ -347,18 +353,15 @@ export async function publicacaoNovaNoDiario(numero: string, desde: string): Pro
 const semNovidadeHoje = new Map<string, string>();
 
 /**
- * O que a olhada grátis já viu, pra não perguntar de novo ao Diário (só cabem
- * 18 consultas por minuto). Vale 3 dias: depois disso pode ter saído o cálculo.
- * Fica na memória do servidor: reiniciou, olha de novo (não custa dinheiro).
- * Antes de ligar em produção precisa ir pro banco: na Vercel a memória some
- * entre as voltas e a fila não passaria dos primeiros.
+ * O que a olhada grátis já viu nesta sessão, pra não perguntar de novo ao
+ * Diário. O que vale entre sessões é o que está no Banco (olhada-guardada.ts);
+ * isto cobre a simulação, que não grava.
  */
 const olhadas = new Map<string, { o: Olhada; em: number }>();
-const OLHADA_VALE_MS = 3 * 24 * 3600_000;
 /** Tantas seguidas sem resposta = o Diário caiu: para a volta em vez de ler às cegas. */
 const MAX_SEM_RESPOSTA = 3;
 
-/** Grátis: olha o texto no Diário. null = o Diário não respondeu. */
+/** Grátis: olha o texto no Diário, sem gravar (a simulação). null = o Diário não respondeu. */
 export async function olharNoDiario(p: {
   id: string;
   numero: string;
@@ -419,6 +422,45 @@ export function tribunalSemResposta(prospeccaoId: string, agora: number = Date.n
 }
 
 /**
+ * O mesmo processo pode estar em duas linhas do Banco (planilhas de lotes
+ * diferentes). Esta não é lida se: nunca foi lida e outra já foi (ou está
+ * sendo, ou falhou); ou outra está sendo lida agora; ou as duas já foram
+ * lidas e a outra tem a decisão mais nova (empate: a de menor id segue).
+ */
+export async function lidoNoutraLinha(
+  sb: SupabaseClient,
+  agora: number,
+  l: LinhaBanco,
+  minhas: LeituraAnterior[],
+): Promise<boolean> {
+  const cnj = normalizarCnj(l.numero_processo);
+  if (cnj.length !== 20) return false;
+  const formas = [...new Set([l.numero_processo, cnj, mascararCnj(cnj)])];
+  const { data, error } = await sb
+    .from('prospeccao_precatorios')
+    .select('id')
+    .in('numero_processo', formas)
+    .neq('id', l.id)
+    .returns<{ id: string }[]>();
+  if (error) throw new Error(`fila de leitura: ${error.message}`);
+  if (!data?.length) return false;
+  const ant = await leiturasDe(
+    sb,
+    data.map((x) => x.id),
+  );
+  const minha = ultimaDecisao(minhas);
+  return data.some((x) => {
+    const delas = ant.get(x.id) ?? [];
+    const s = situacao(delas, agora);
+    if (s === 'novo') return false;
+    if (!minha || s === 'ocupado') return true;
+    const dela = ultimaDecisao(delas);
+    if (!dela) return false;
+    return ms(dela) > ms(minha) || (ms(dela) === ms(minha) && x.id < l.id);
+  });
+}
+
+/**
  * Os próximos a ler, passada por passada. Preguiçoso: só busca a página
  * seguinte quando a anterior acabou. `parar` é conferido antes de cada página
  * e de cada consulta ao Diário: a volta tem tempo marcado.
@@ -437,40 +479,6 @@ export async function* candidatos(
     ultimaDecisaoId: ultimaDecisao(ant)?.id ?? null,
     contaNaMeta: contaNaMeta(l),
   });
-
-  /**
-   * O mesmo processo pode estar em duas linhas do Banco (planilhas de lotes
-   * diferentes). Esta não é lida se: nunca foi lida e outra já foi (ou está
-   * sendo, ou falhou); ou outra está sendo lida agora; ou as duas já foram
-   * lidas e a outra tem a decisão mais nova (empate: a de menor id segue).
-   */
-  const lidoNoutraLinha = async (l: LinhaBanco, minhas: LeituraAnterior[]): Promise<boolean> => {
-    const cnj = normalizarCnj(l.numero_processo);
-    if (cnj.length !== 20) return false;
-    const formas = [...new Set([l.numero_processo, cnj, mascararCnj(cnj)])];
-    const { data, error } = await sb
-      .from('prospeccao_precatorios')
-      .select('id')
-      .in('numero_processo', formas)
-      .neq('id', l.id)
-      .returns<{ id: string }[]>();
-    if (error) throw new Error(`fila de leitura: ${error.message}`);
-    if (!data?.length) return false;
-    const ant = await leiturasDe(
-      sb,
-      data.map((x) => x.id),
-    );
-    const minha = ultimaDecisao(minhas);
-    return data.some((x) => {
-      const delas = ant.get(x.id) ?? [];
-      const s = situacao(delas, agora);
-      if (s === 'novo') return false;
-      if (!minha || s === 'ocupado') return true;
-      const dela = ultimaDecisao(delas);
-      if (!dela) return false;
-      return ms(dela) > ms(minha) || (ms(dela) === ms(minha) && x.id < l.id);
-    });
-  };
 
   const hoje = diaEmBrasilia(agora);
 
@@ -502,7 +510,7 @@ export async function* candidatos(
       // Só quem ainda não tem consulta vai pagar: os outros leem de graça.
       const paga = consulta === undefined;
       if (paga && vagas.n <= 0) continue;
-      if (await lidoNoutraLinha(l, a)) continue;
+      if (await lidoNoutraLinha(sb, agora, l, a)) continue;
       if (paga) vagas.n--;
       yield { ...comoCandidato(l, a, 'tribunal'), cnjTribunal };
     }
@@ -538,7 +546,7 @@ export async function* candidatos(
   const soltar = async function* (lista: Iterable<[Novo, Olhada]>): AsyncGenerator<Candidato> {
     for (const [{ l, a }, olhada] of lista) {
       if (parar()) return;
-      if (await lidoNoutraLinha(l, a)) continue;
+      if (await lidoNoutraLinha(sb, agora, l, a)) continue;
       yield { ...comoCandidato(l, a, 'novo'), olhada };
     }
   };
@@ -564,7 +572,7 @@ export async function* candidatos(
         if (semNovidadeHoje.get(chave) === hoje) continue;
         if (parar()) return;
         // Antes do Diário: a outra linha do mesmo processo é a que segue.
-        if (await lidoNoutraLinha(l, a)) {
+        if (await lidoNoutraLinha(sb, agora, l, a)) {
           semNovidadeHoje.set(chave, hoje);
           continue;
         }
@@ -583,7 +591,9 @@ export async function* candidatos(
     if (passada === 'novo' && ver) {
       const prontos = prontosPrimeiro(
         novosDoBanco('novo'),
-        ({ l }) => {
+        async ({ l }) => {
+          const guardada = olhadaDaLinha(l, agora);
+          if (guardada) return guardada;
           if (o.conferidos) o.conferidos.n++;
           return ver({ id: l.id, numero: l.numero_processo, deAlagoas: deAlagoas(l) });
         },
@@ -598,7 +608,7 @@ export async function* candidatos(
       continue;
     }
     for await (const { l, a } of novosDoBanco(passada)) {
-      if (await lidoNoutraLinha(l, a)) continue;
+      if (await lidoNoutraLinha(sb, agora, l, a)) continue;
       yield comoCandidato(l, a, passada);
     }
   }

@@ -66,6 +66,6 @@ it('textos do cartão', () => {
   expect(quandoEmTexto(b())).toBe('Toda sexta, 22h');
   expect(quandoEmTexto(b({ diaDaSemana: 6, hora: 8 }))).toBe('Todo sábado, 8h');
   expect(filtrosEmTexto(b({ tribunais: ['TJSP', 'TJBA', 'TRF5'] }))).toBe(
-    'INSS · Auxílio-acidente · TJSP e mais 2 · a partir de R$ 100.000',
+    'INSS · Auxílio-acidente e acidente de trabalho · TJSP e mais 2 · a partir de R$ 100.000',
   );
 });

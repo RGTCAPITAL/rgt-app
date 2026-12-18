@@ -18,6 +18,7 @@ import {
   Workflow,
   Plus,
   Sun,
+  CalendarClock,
   type LucideIcon,
 } from 'lucide-react';
 import { veBanco, type Role } from '@/lib/auth/perfis';
@@ -38,6 +39,12 @@ export const NAV_BASE: NavItem[] = [
   { label: 'Dashboard', href: '/', icon: Home, mostrar: (p) => p !== 'comercial' },
   // O Comercial (estagiário) não vê: são dados de pessoas (Renato, 03/12).
   { label: 'Banco de processos', href: '/admin/prospeccao', icon: Search, mostrar: veBanco },
+  {
+    label: 'Busca programada',
+    href: '/admin/buscas',
+    icon: CalendarClock,
+    mostrar: (p) => p === 'admin' || p === 'gestao',
+  },
   { label: 'CRM', href: '/crm', icon: Users },
   { label: 'Conversas', href: '/conversas', icon: MessagesSquare },
   { label: 'Operações', href: '/operacoes', icon: Briefcase },

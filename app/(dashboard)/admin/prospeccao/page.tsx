@@ -33,6 +33,7 @@ import { ProspeccaoTable, type LinhaBanco } from './client-table';
 import { ReconsolidarDialog } from './reconsolidar-dialog';
 import { FaixaNoite, PastasAmanha } from './topo-banco';
 import { veBanco } from '@/lib/auth/perfis';
+import { idsDaBusca } from '@/lib/busca-programada/resumo';
 import type { TriagemDaTela } from '@/lib/triagem/schema';
 import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 
@@ -69,6 +70,8 @@ type SearchParams = {
   obs?: string;
   alerta?: string;
   dono?: string;
+  /** Só o que uma busca programada trouxe (vale nas listas da IA). */
+  busca?: string;
   pagina?: string;
   por?: string;
 };
@@ -147,9 +150,22 @@ export default async function ProspeccaoPage({
   if (!abas.includes(visao)) abas.push(visao);
   let itensIA: ItemIA[] = [];
   let erroIA = false;
+  let nomeDaBusca: string | null = null;
   if (abas.some(ehVisaoIA)) {
     try {
       itensIA = await lerListasIA(supabase);
+      if (sp.busca && /^[0-9a-f-]{36}$/i.test(sp.busca)) {
+        const { data: busca } = await supabase
+          .from('buscas_programadas')
+          .select('nome')
+          .eq('id', sp.busca)
+          .maybeSingle<{ nome: string }>();
+        if (busca) {
+          const ids = await idsDaBusca(supabase, sp.busca);
+          itensIA = itensIA.filter((i) => ids.has(i.id));
+          nomeDaBusca = busca.nome;
+        }
+      }
     } catch (e) {
       console.error('[banco] listas da IA:', e);
       erroIA = true;
@@ -407,6 +423,15 @@ export default async function ProspeccaoPage({
       >
         {noite && <FaixaNoite noite={noite} />}
       </SectionHero>
+
+      {nomeDaBusca && ehVisaoIA(visao) && (
+        <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          Mostrando só o que veio da busca <strong>{nomeDaBusca}</strong>.{' '}
+          <Link href={`/admin/prospeccao?visao=${visao}`} className="underline underline-offset-2">
+            Ver todos
+          </Link>
+        </p>
+      )}
 
       <ProspeccaoTable
         rows={rows ?? []}

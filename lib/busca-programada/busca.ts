@@ -68,7 +68,9 @@ export const buscaSchema = z
     limiteReais: z
       .number()
       .min(0, 'O limite não pode ser negativo.')
-      .max(5_000, 'O limite por vez é de até R$ 5.000,00.'),
+      .max(5_000, 'O limite por vez é de até R$ 5.000,00.')
+      // Uma leitura reserva até US$ 0,60: com menos que isso nenhuma começa.
+      .refine((v) => v === 0 || v >= 5, 'Use 0 (só separar, sem a IA ler) ou pelo menos R$ 5,00.'),
   })
   .refine((b) => b.devedor !== 'alagoas' || b.fase !== 'a_expedir', {
     path: ['fase'],
