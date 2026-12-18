@@ -26,6 +26,7 @@ import { NOTA_CLS } from './nota-cls';
 import { ObservacaoCelula } from './observacao-celula';
 import { devedorEValor } from '@/lib/triagem/devedor-e-valor';
 import { ESFERA_TEXTO, type TriagemDaTela } from '@/lib/triagem/schema';
+import { AutosSecao } from '../../_autos/autos-secao';
 import { ContatoSecao } from './contato-secao';
 import { TriagemSecao } from './triagem-secao';
 import type { LinhaBanco } from './client-table';
@@ -278,6 +279,14 @@ export function ProcessoPainel({
                 prospeccaoId={row.id}
                 triagem={triagens[row.id]}
                 podeAnalisar={podeDistribuir}
+              />
+            )}
+
+            {triagens && (
+              <AutosSecao
+                key={`a-${row.id}`}
+                numero={row.numero_processo}
+                className="border-t border-neutral-200 px-6 py-5"
               />
             )}
 

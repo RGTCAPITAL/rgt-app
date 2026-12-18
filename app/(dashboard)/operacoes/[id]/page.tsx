@@ -35,6 +35,9 @@ import { TIPOS_ATIVO, ESPECIES, NATUREZAS } from '../nova/schemas';
 import { fmtDataBR } from '@/lib/formatters';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
+/** A leitura dos autos continua depois da resposta, dentro deste prazo. */
+export const maxDuration = 300;
+
 type Operacao = {
   id: string;
   numero_processo: string;
@@ -652,6 +655,7 @@ export default async function OperacaoDetalhePage({
                     .filter((u) => u.perfil?.slug === 'admin')
                     .map((u) => ({ id: u.id, nome: u.nome ?? '—' }))}
                   juridicoAtualId={fluxo.ctx.juridicoId}
+                  numeroProcesso={op.numero_processo}
                   pareceres={pareceresView}
                   pedidoAberto={pedidoAberto}
                   resumo={resumoInvestimento}

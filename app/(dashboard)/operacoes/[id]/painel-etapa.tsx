@@ -20,6 +20,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
+import { AutosSecao } from '../../_autos/autos-secao';
 import { uploadDocumento } from './documentos-actions';
 import { AgendaCartorio, type CartorioMarcado } from './agenda-cartorio';
 import {
@@ -54,6 +55,7 @@ export type ParecerView = {
 
 type Props = {
   operacaoId: string;
+  numeroProcesso: string;
   etapa: string;
   comQuem: { nome: string; perfil: string; ehVoce: boolean };
   acoes: AcaoDisponivel[];
@@ -175,7 +177,7 @@ export function PainelEtapa(p: Props) {
       value={texto}
       onChange={(e) => setTexto(e.target.value)}
       placeholder={placeholder}
-      rows={4}
+      rows={texto.length > 600 ? 14 : 4}
       disabled={pending}
       className="w-full rounded-md border border-neutral-200 bg-white p-3 text-sm outline-none focus:border-neutral-900"
     />
@@ -261,6 +263,21 @@ export function PainelEtapa(p: Props) {
   } else if (tem('aprovar_juridico')) {
     corpo = (
       <div className="space-y-3">
+        <AutosSecao
+          numero={p.numeroProcesso}
+          className="rounded-lg border border-neutral-200 p-4"
+          aoUsarRascunho={(t) => {
+            const usar = () => {
+              setTexto(t);
+              toast.success('O texto está na caixa do parecer. Corrija e decida.');
+            };
+            if (!texto.trim() || texto === t) usar();
+            else
+              toast('A caixa do parecer já tem texto.', {
+                action: { label: 'Trocar', onClick: usar },
+              });
+          }}
+        />
         {caixaTexto(
           'Parecer: o que foi analisado e a conclusão. Pra devolver ao estagiário, escreva o que falta (ex.: "falta a decisão da folha 183").',
         )}
