@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { buscarContato, textoDoDiario, credilinkConfigurada, type ResultadoBusca } from './buscar';
+import {
+  buscarContato,
+  contatoConfigurado,
+  fonteDoContato,
+  textoDoDiario,
+  type ResultadoBusca,
+} from './buscar';
 
 /** Não busca de novo um processo que já teve busca nesse prazo. */
 const DIAS_SEM_REBUSCAR = 30;
@@ -18,13 +24,12 @@ export type ContatoAutomatico = {
 };
 
 export function contatoAutomaticoLigado(): boolean {
-  return credilinkConfigurada() && process.env.CONTATO_AUTOMATICO !== '0';
+  return contatoConfigurado() && process.env.CONTATO_AUTOMATICO !== '0';
 }
 
 /**
  * Depois da leitura da IA: cada processo que ela marcou "Vale ligar" ganha a
- * busca de contato (CPF do Diário ou do tribunal já pago; sem CPF, pelo nome,
- * marcado como "a confirmar"). Um de cada vez: a Credilink responde em ~1,3 s.
+ * busca de contato (CPF do Diário ou do tribunal) na fonte em uso. Um de cada vez.
  */
 export async function contatoDosBons(
   sb: SupabaseClient,
@@ -57,7 +62,9 @@ export async function contatoDosBons(
       .from('contato_buscas')
       .select('id', { count: 'exact', head: true })
       .eq('prospeccao_id', proc.id)
-      // Busca que falhou (Credilink fora, acesso vencido) não conta: tenta de novo.
+      // Por fonte: trocou a chave, busca os mesmos credores na outra pra comparar.
+      .eq('fonte', fonteDoContato() ?? 'credilink')
+      // Busca que falhou (fonte fora, acesso vencido, sem CPF) não conta: tenta de novo.
       .is('erro', null)
       .gte('created_at', desde);
     if ((count ?? 0) > 0) continue;

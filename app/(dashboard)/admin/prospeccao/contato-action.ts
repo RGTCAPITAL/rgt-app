@@ -1,9 +1,10 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import type { ContatoConsolidado } from '@/lib/contato/tipos';
+import type { ContatoConsolidado, Fonte } from '@/lib/contato/tipos';
 
 export type ContatoDoProcesso = {
+  fonte: Fonte;
   buscaPor: string;
   cpfOrigem: string | null;
   encontrado: boolean;
@@ -20,11 +21,12 @@ export async function contatoDoProcesso(prospeccaoId: string): Promise<ContatoDo
   const supabase = await createClient();
   const { data } = await supabase
     .from('contato_buscas')
-    .select('busca_por, cpf_origem, encontrado, motivo, resultado, created_at')
+    .select('fonte, busca_por, cpf_origem, encontrado, motivo, resultado, created_at')
     .eq('prospeccao_id', prospeccaoId)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle<{
+      fonte: Fonte;
       busca_por: string;
       cpf_origem: string | null;
       encontrado: boolean;
@@ -34,6 +36,7 @@ export async function contatoDoProcesso(prospeccaoId: string): Promise<ContatoDo
     }>();
   if (!data) return null;
   return {
+    fonte: data.fonte,
     buscaPor: data.busca_por,
     cpfOrigem: data.cpf_origem,
     encontrado: data.encontrado,

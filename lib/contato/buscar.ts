@@ -2,23 +2,29 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { buscarPorCnj } from '@/lib/djen/client';
-import { inicioDoDia } from '@/lib/triagem/limites';
+import { inicioDoDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { consultarTribunal } from '@/lib/triagem/tribunal';
 
 import { consolidar } from './consolidar';
 import { lerCredilink } from './credilink';
+import { DIRECTDATA_ENDPOINT_PLUS, DIRECTDATA_PRECO_PLUS, lerDirectData } from './directdata';
 import { cpfDe } from './normalizar';
-import type { ContatoConsolidado, ResultadoFonte } from './tipos';
+import { NOME_FONTE, type ContatoConsolidado, type Fonte, type ResultadoFonte } from './tipos';
 
 /**
- * Busca de contato do credor na Credilink: acha o CPF (cadastro, texto do
- * Diário, consulta do tribunal já paga), chama a API e guarda o resultado
- * consolidado em contato_buscas. Só roda no servidor: a senha vai na URL.
+ * Busca de contato do credor: acha o CPF (cadastro, texto do Diário, consulta
+ * do tribunal), chama UMA fonte de telefone e guarda o resultado consolidado em
+ * contato_buscas. Só roda no servidor: a senha ou o token vai na URL.
+ *
+ * Qual fonte: CONTATO_FONTE=credilink (padrão) ou directdata. Decisão do Mateo
+ * (18/12/2026): uma ou outra, nunca as duas juntas. A Direct Data só busca por
+ * CPF; a Credilink, sem CPF, ainda tenta pelo nome ("a confirmar").
  */
 
 const URL_CREDILINK =
   'https://consulta.confirmeonline.com.br/IntegracaoRest/webresources/integracao/completo';
 const TEMPO_MAX_MS = 20_000;
+const TEMPO_MAX_DD_MS = 40_000;
 /** Preço de referência por consulta (plano de R$ 750 com 1.000). */
 export const CUSTO_CREDILINK_BRL = 0.75;
 
@@ -45,6 +51,24 @@ export function limparNomeDoDiario(nome: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
+
+export function directDataConfigurada(): boolean {
+  return Boolean(process.env.DIRECTD_TOKEN);
+}
+
+/** A fonte de telefone em uso. Valor desconhecido não vira outra fonte: dá erro. */
+export function fonteDoContato(): Fonte | null {
+  const f = (process.env.CONTATO_FONTE ?? '').trim().toLowerCase() || 'credilink';
+  return f === 'credilink' || f === 'directdata' ? f : null;
+}
+
+export function contatoConfigurado(): boolean {
+  const f = fonteDoContato();
+  return f === 'directdata' ? directDataConfigurada() : f === 'credilink' && credilinkConfigurada();
+}
+
+/** Teto de buscas pagas por dia, do botão e do automático somados. */
+export const limiteDeBuscasDia = (): number => numeroDoAmbiente('CONTATO_LIMITE_DIA', 100);
 
 /** Nome do jeito que a Credilink casa: maiúsculo, sem acento, só letras. */
 export function nomeParaCredilink(nome: string): string {
@@ -172,14 +196,14 @@ export async function cpfNaJudit(
   return candidatos.find((c) => mesmoNome(c.nome, nome))?.cpf ?? null;
 }
 
-export type RespostaCredilink = { status: number; json: unknown; ms: number; erro: string | null };
+export type RespostaFonte = { status: number; json: unknown; ms: number; erro: string | null };
 
 /** Uma chamada à API. Nunca loga a URL (tem a senha). Nunca lança. */
 export async function chamarCredilink(q: {
   cpf?: string | null;
   nome?: string | null;
   telefone?: string | null;
-}): Promise<RespostaCredilink> {
+}): Promise<RespostaFonte> {
   const p = new URLSearchParams({
     usuario: process.env.CREDILINK_USUARIO ?? '',
     senha: process.env.CREDILINK_SENHA ?? '',
@@ -213,6 +237,38 @@ export async function chamarCredilink(q: {
   }
 }
 
+/** "Não achei essa pessoa" é resposta; qualquer outra recusa (saldo, token) é falha. */
+const RE_DD_NAO_ACHOU =
+  /n[aã]o\s+(foi\s+)?(encontrad|localizad)|inexistente|sem (registro|resultado)/i;
+
+/** Uma consulta por CPF na Direct Data. Nunca loga a URL (tem o token). Nunca lança. */
+export async function chamarDirectData(cpf: string): Promise<RespostaFonte> {
+  const p = new URLSearchParams({ CPF: cpf, TOKEN: process.env.DIRECTD_TOKEN ?? '' });
+  const t0 = Date.now();
+  const falha = (status: number, erro: string): RespostaFonte => ({
+    status,
+    json: null,
+    ms: Date.now() - t0,
+    erro,
+  });
+  try {
+    const r = await fetch(`${DIRECTDATA_ENDPOINT_PLUS}?${p}`, {
+      signal: AbortSignal.timeout(TEMPO_MAX_DD_MS),
+      cache: 'no-store',
+    });
+    const json = (await r.json().catch(() => null)) as {
+      metaDados?: { resultado?: string; mensagem?: string };
+    } | null;
+    if (!r.ok || !json) return falha(r.status, `resposta inesperada (HTTP ${r.status})`);
+    const { resultado = '', mensagem = '' } = json.metaDados ?? {};
+    if (!/sucesso/i.test(resultado) && !RE_DD_NAO_ACHOU.test(`${resultado} ${mensagem}`))
+      return falha(r.status, 'recusou a consulta (saldo, token ou instabilidade)');
+    return { status: r.status, json, ms: Date.now() - t0, erro: null };
+  } catch (e) {
+    return falha(0, `falha de rede (${e instanceof Error ? e.name : 'erro'})`);
+  }
+}
+
 export type PedidoBusca = {
   leadId?: string | null;
   prospeccaoId?: string | null;
@@ -229,6 +285,7 @@ export type PedidoBusca = {
 export type ResultadoBusca =
   | {
       ok: true;
+      fonte: Fonte;
       buscaPor: BuscaPor;
       cpfOrigem: CpfOrigem | null;
       encontrado: boolean;
@@ -266,14 +323,31 @@ export async function textoDoDiario(sb: SupabaseClient, numero: string): Promise
   }
 }
 
-/** Acha o CPF, chama a Credilink, consolida e grava em contato_buscas. */
+/** Acha o CPF, chama a fonte em uso, consolida e grava em contato_buscas. */
 export async function buscarContato(
   sb: SupabaseClient,
   pedido: PedidoBusca,
 ): Promise<ResultadoBusca> {
-  if (!credilinkConfigurada()) return { ok: false, erro: 'Credilink não configurada.' };
+  const fonte = fonteDoContato();
+  if (!fonte) return { ok: false, erro: 'CONTATO_FONTE inválida: use credilink ou directdata.' };
+  if (!contatoConfigurado()) return { ok: false, erro: `${NOME_FONTE[fonte]} não configurada.` };
   if (!pedido.leadId && !pedido.prospeccaoId) return { ok: false, erro: 'Sem credor.' };
 
+  // Teto do dia, antes de gastar. Sem conseguir contar, não gasta.
+  const { count, error: erroConta } = await sb
+    .from('contato_buscas')
+    .select('id', { count: 'exact', head: true })
+    .gte('created_at', inicioDoDia(hojeEmSaoPaulo()))
+    .gt('custo_brl', 0);
+  if (erroConta || count === null)
+    return { ok: false, erro: 'Não consegui conferir o limite de buscas do dia.' };
+  if (count >= limiteDeBuscasDia())
+    return {
+      ok: false,
+      erro: `Limite de ${limiteDeBuscasDia()} buscas de contato por dia atingido.`,
+    };
+
+  const custo = fonte === 'directdata' ? DIRECTDATA_PRECO_PLUS : CUSTO_CREDILINK_BRL;
   const numero = pedido.numeroProcesso?.replace(/\D/g, '') || null;
   // Da fonte mais barata pra mais cara. A próxima só roda se a anterior não
   // achou CPF ou achou o de outra pessoa.
@@ -297,7 +371,7 @@ export async function buscarContato(
 
   let cpf: string | null = null;
   let cpfOrigem: CpfOrigem | null = null;
-  let r: RespostaCredilink | null = null;
+  let r: RespostaFonte | null = null;
   let lido: ResultadoFonte | null = null;
   let nomeDiferente = false;
   let chamadas = 0;
@@ -305,9 +379,11 @@ export async function buscarContato(
   for (const [origem, achar] of fontes) {
     const c = await achar();
     if (!c || recusados.has(c)) continue;
-    r = await chamarCredilink({ cpf: c });
+    r = fonte === 'directdata' ? await chamarDirectData(c) : await chamarCredilink({ cpf: c });
     if (!r.erro) chamadas++;
-    lido = r.erro ? null : lerCredilink(r.json, { cpf: c, obitoContratado: true });
+    if (r.erro) lido = null;
+    else if (fonte === 'directdata') lido = lerDirectData(r.json);
+    else lido = lerCredilink(r.json, { cpf: c, obitoContratado: true });
     cpf = c;
     cpfOrigem = origem;
     // O CPF é de quem? Nome diferente = telefone de advogado ou de outra parte.
@@ -317,6 +393,41 @@ export async function buscarContato(
     recusados.add(c);
     cpf = cpfOrigem = r = lido = null;
     nomeDiferente = false;
+  }
+
+  // A Direct Data não busca pelo nome: sem CPF, para aqui. Fica gravado com
+  // `erro`, pra tentar de novo quando o CPF aparecer.
+  if (!r && fonte === 'directdata') {
+    const motivo = 'sem o CPF do credor (a Direct Data só busca pelo CPF)';
+    const { error } = await sb.from('contato_buscas').insert({
+      lead_id: pedido.leadId ?? null,
+      prospeccao_id: pedido.prospeccaoId ?? null,
+      fonte,
+      busca_por: 'cpf',
+      cpf_origem: null,
+      encontrado: false,
+      motivo,
+      resultado: null,
+      erro: 'sem_cpf',
+      custo_brl: chamadas * custo,
+      ms: null,
+      criado_por: pedido.criadoPor,
+    });
+    if (error) console.error('[contato] não gravou a busca:', error.message);
+    return {
+      ok: true,
+      fonte,
+      buscaPor: 'cpf',
+      cpfOrigem: null,
+      encontrado: false,
+      motivo,
+      contato: null,
+      nomeAchado: null,
+      cpfAchado: null,
+      situacaoReceita: null,
+      aConfirmar: false,
+      ms: 0,
+    };
   }
 
   const buscaPor: BuscaPor = cpf ? 'cpf' : 'nome';
@@ -336,7 +447,7 @@ export async function buscarContato(
   const { error } = await sb.from('contato_buscas').insert({
     lead_id: pedido.leadId ?? null,
     prospeccao_id: pedido.prospeccaoId ?? null,
-    fonte: 'credilink',
+    fonte,
     busca_por: buscaPor,
     cpf_origem: cpfOrigem,
     encontrado: Boolean(lido?.encontrado),
@@ -345,15 +456,16 @@ export async function buscarContato(
       ? { ...contato, cpf: lido?.cpf ?? null, situacaoReceita: lido?.situacaoReceita ?? null }
       : null,
     erro: r.erro,
-    custo_brl: chamadas * CUSTO_CREDILINK_BRL,
+    custo_brl: chamadas * custo,
     ms: r.ms,
     criado_por: pedido.criadoPor,
   });
   if (error) console.error('[contato] não gravou a busca:', error.message);
-  if (r.erro) return { ok: false, erro: `Credilink: ${r.erro}` };
+  if (r.erro) return { ok: false, erro: `${NOME_FONTE[fonte]}: ${r.erro}` };
 
   return {
     ok: true,
+    fonte,
     buscaPor,
     cpfOrigem,
     encontrado: Boolean(lido?.encontrado),

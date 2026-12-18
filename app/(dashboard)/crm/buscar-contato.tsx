@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 
 import type { ResultadoBusca } from '@/lib/contato/buscar';
+import { NOME_FONTE } from '@/lib/contato/tipos';
 
 import { buscarContatoDoCredor } from './contato-action';
 
@@ -21,7 +22,7 @@ const ORIGEM: Record<string, string> = {
 };
 
 /**
- * Busca o contato do credor na Credilink e mostra os telefones na ordem de
+ * Busca o contato do credor e mostra os telefones na ordem de
  * ligação. "Usar" põe o número (e o CPF, se faltava) no formulário; quem salva
  * é o botão Salvar do cartão, como qualquer edição.
  */
@@ -48,7 +49,9 @@ export function BuscarContato({
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="font-medium">Contato do credor</p>
-          <p className="text-xs text-neutral-500">Credilink · cada busca é cobrada</p>
+          <p className="text-xs text-neutral-500">
+            {r?.ok ? `${NOME_FONTE[r.fonte]} · ` : ''}cada busca é cobrada
+          </p>
         </div>
         <button
           type="button"

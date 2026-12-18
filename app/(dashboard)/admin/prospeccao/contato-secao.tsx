@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Phone } from 'lucide-react';
 
+import { NOME_FONTE } from '@/lib/contato/tipos';
+
 import { contatoDoProcesso, type ContatoDoProcesso } from './contato-action';
 
 function fmtNumero(n: string): string {
@@ -55,7 +57,7 @@ export function ContatoSecao({ prospeccaoId }: { prospeccaoId: string }) {
             {c.contato?.idade != null ? ` · ${c.contato.idade} anos` : ''}
             {c.contato?.idoso ? ' (prioridade por idade)' : ''}
             {' · '}
-            {new Date(c.quando).toLocaleDateString('pt-BR')}
+            {new Date(c.quando).toLocaleDateString('pt-BR')} · {NOME_FONTE[c.fonte]}
           </p>
           {c.contato?.obito === 'sim' && (
             <p className="rounded bg-red-50 px-2 py-1 text-xs text-red-700">

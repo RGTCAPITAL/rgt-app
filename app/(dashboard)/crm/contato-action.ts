@@ -5,7 +5,7 @@ import { buscarContato, textoDoDiario, type ResultadoBusca } from '@/lib/contato
 import { createServiceClient } from '@/lib/supabase/service';
 
 /**
- * Botão "Buscar contato" do cartão do credor: chama a Credilink (paga por
+ * Botão "Buscar contato" do cartão do credor: chama a fonte de contato em uso (paga por
  * consulta), por isso só gestão e admin, conferido ANTES de gastar.
  * O CPF vem do cadastro, do texto do Diário desse processo ou da consulta do
  * tribunal já paga; sem nenhum, busca pelo nome e avisa que é "a confirmar".
