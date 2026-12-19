@@ -223,6 +223,30 @@ describe('voltaDaBusca', () => {
     expect(pagos).toEqual(['p3', 'p1', 'p2']);
   });
 
+  it('já pago e sem conta aprovada não ocupam vaga, nem faltando bons', async () => {
+    const ver = async (_: SupabaseClient, p: { id: string }) => ({
+      nivel: p.id === 'p1' ? (1 as const) : (3 as const),
+      motivo: {
+        p1: 'cita R$ 150.000',
+        p2: 'já pago ou encerrado · requisição já feita',
+        p3: 'a conta ainda não foi aprovada · já está na fase de cobrança',
+      }[p.id]!,
+      assuntos: ['auxilio_acidente' as const],
+    });
+    expect(await volta({ ver })).toMatchObject({ fim: 'acabou', encontrados: 1 });
+    expect(pagos).toEqual(['p1']);
+
+    // Quem pede a fase de cobrança quer ver quem espera a conta; pago, nunca.
+    t.buscas_programadas[0] = {
+      ...t.buscas_programadas[0],
+      proxima_em: HORA,
+      campos: campos({ fases: ['cobranca', 'precatorio'] }),
+    };
+    pagos = [];
+    await volta({ ver });
+    expect(pagos).toEqual(['p3']);
+  });
+
   it('vários assuntos e vários devedores: entra quem tem qualquer um deles', async () => {
     t.buscas_programadas[0].campos = campos({
       devedores: ['inss', 'correios'],

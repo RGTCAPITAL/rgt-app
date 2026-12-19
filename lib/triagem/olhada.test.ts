@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/djen/client', () => ({ buscarPorCnj: vi.fn() }));
 
 import { prontosPrimeiro } from './fila-leitura';
-import { maiorValor, olhar, type Olhada } from './olhada';
+import { esperaConta, faseDoTexto, jaPago, maiorValor, olhar, type Olhada } from './olhada';
 
 const pub = (classe: string, texto: string) => ({ classe: { nome: classe }, texto });
 const CUMPRIMENTO = 'CUMPRIMENTO DE SENTENçA CONTRA A FAZENDA PúBLICA';
@@ -50,6 +50,93 @@ describe('olhar: em que ordem vale gastar com a IA', () => {
   });
   it('sem publicação: cru', () => {
     expect(olhar([], false).nivel).toBe(3);
+  });
+});
+
+describe('já pago: sai da frente da IA só com prova', () => {
+  const DEPOSITO =
+    'ATO ORDINATÓRIO (DEPÓSITO DE RPV/PRECATÓRIO) INTIME-SE a parte interessada para ciência quanto ao depósito da requisição de pagamento expedida nos presentes autos.';
+  const pago = (...p: Parameters<typeof olhar>[0]) => jaPago(olhar(p, false));
+
+  it('aviso de depósito da Justiça Federal', () => {
+    expect(pago(pub(CUMPRIMENTO, DEPOSITO))).toBe(true);
+  });
+  it('o depósito pode ser só o do advogado: com precatório ou valor alto, a IA lê', () => {
+    const t = 'Aguarde-se o pagamento do precatório expedido em favor do autor.';
+    expect(pago(pub(CUMPRIMENTO, DEPOSITO), pub(CUMPRIMENTO, t))).toBe(false);
+    expect(pago(pub(CUMPRIMENTO, DEPOSITO), pub(CUMPRIMENTO, 'crédito de R$ 200.000,00'))).toBe(
+      false,
+    );
+    expect(pago(pub(CUMPRIMENTO, 'Ciência do depósito da RPV de honorários.'))).toBe(false);
+  });
+  it('execução encerrada porque pagou, mesmo com valor alto no texto', () => {
+    const t = 'R$ 300.000,00. Ante o exposto, JULGO EXTINTA a presente execução, nos termos do ';
+    expect(pago(pub(CUMPRIMENTO, `${t}art. 924, inciso II, do CPC.`))).toBe(true);
+    expect(
+      pago(
+        pub(
+          CUMPRIMENTO,
+          'Com fundamento no inciso II do art. 924 do CPC, julgo extinto o presente cumprimento de sentença.',
+        ),
+      ),
+    ).toBe(true);
+  });
+  it('encerramento que ainda vai acontecer, ou só de uma parte, não conta', () => {
+    for (const t of [
+      'Efetuado o pagamento, julgo extinta a execução, nos termos do art. 924, II, do CPC.',
+      'Julgo extinta a execução em relação aos honorários, nos termos do art. 924, II, do CPC.',
+      'Julgo extinta a execução da obrigação de fazer, nos termos do art. 924, II, do CPC.',
+    ])
+      expect(pago(pub(CUMPRIMENTO, t)), t).toBe(false);
+  });
+  it('encerrado e depois reaberto: vale a última notícia', () => {
+    const velha = {
+      ...pub(CUMPRIMENTO, 'Julgo extinta a execução, nos termos do art. 924, II, do CPC.'),
+      dataDisponibilizacao: '2026-01-10',
+    };
+    const nova = {
+      ...pub(CUMPRIMENTO, 'Expeça-se precatório complementar.'),
+      dataDisponibilizacao: '2026-11-10',
+    };
+    expect(pago(velha, nova)).toBe(false);
+  });
+});
+
+describe('espera a conta: só quando o último texto mostra que ela falta', () => {
+  const espera = (...p: Parameters<typeof olhar>[0]) => esperaConta(olhar(p, false));
+
+  it.each([
+    'Intime-se o INSS para apresentar, no prazo de 45 dias, o cálculo das diferenças.',
+    'HOMOLOGO o acordo celebrado. Pagamento por meio de precatório/RPV, conforme o caso, a ser expedido por este juízo.',
+    'Intime-se o INSS para impugnar, nos termos do art. 535 do CPC. Não havendo impugnação, homologo os cálculos apresentados.',
+    'JULGO PROCEDENTE o pedido. O precatório a ser expedido deverá observar o art. 100 da CF.',
+  ])('%s', (t) => {
+    expect(espera(pub(CUMPRIMENTO, t))).toBe(true);
+    expect(faseDoTexto([pub(CUMPRIMENTO, t)])).toBe('cobranca');
+  });
+  it.each([
+    ['conta aprovada', 'Ante a ausência de impugnação, HOMOLOGO os cálculos do exequente.'],
+    [
+      'ofício expedido',
+      'Ficam as partes intimadas do teor do(s) ofício(s) requisitório(s) expedido(s).',
+    ],
+    ['ofício da Justiça do Trabalho', 'Para ciência da expedição do Ofício Precatório de ID. abc.'],
+  ])('%s em qualquer publicação: a IA lê', (_, t) => {
+    const nova = {
+      ...pub(CUMPRIMENTO, 'Intime-se o INSS para apresentar os cálculos da diferença.'),
+      dataDisponibilizacao: '2026-12-03',
+    };
+    expect(espera(nova)).toBe(true);
+    expect(espera(nova, { ...pub(CUMPRIMENTO, t), dataDisponibilizacao: '2026-05-01' })).toBe(
+      false,
+    );
+  });
+  it('valor acima do mínimo no texto: a IA lê', () => {
+    const t = 'Intime-se o INSS para impugnar (art. 535 do CPC) a conta de R$ 180.000,00.';
+    expect(olhar([pub(CUMPRIMENTO, t)], false).nivel).toBe(1);
+  });
+  it('sem prova de que falta a conta: segue maduro', () => {
+    expect(olhar([pub(CUMPRIMENTO, 'Intime-se o executado.')], false).nivel).toBe(2);
   });
 });
 

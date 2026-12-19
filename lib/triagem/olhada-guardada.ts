@@ -26,10 +26,14 @@ export type OlhadaGuardada = Olhada & { assuntos: Assunto[] };
 /** Depois disso pode ter saído o cálculo ou o ofício: olha de novo. */
 export const OLHADA_VALE_MS = 3 * 24 * 3600_000;
 
+/** A regra da olhada mudou aqui (já pago, espera a conta). Mudou de novo? Atualize. */
+const REGRA_DESDE = Date.parse('2026-12-18T21:00:00-03:00');
+
 /** A olhada que já está no Banco, se ainda vale. */
 export function olhadaDaLinha(l: ColunasOlhada, agora: number): OlhadaGuardada | null {
-  if (!l.olhada_em || !l.olhada_nivel || agora - Date.parse(l.olhada_em) >= OLHADA_VALE_MS)
-    return null;
+  if (!l.olhada_em || !l.olhada_nivel) return null;
+  const em = Date.parse(l.olhada_em);
+  if (em < REGRA_DESDE || agora - em >= OLHADA_VALE_MS) return null;
   return {
     nivel: l.olhada_nivel as Nivel,
     motivo: l.olhada_motivo ?? '',

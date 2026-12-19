@@ -23,7 +23,7 @@ import {
   type OpcoesVolta,
 } from '@/lib/triagem/fila-leitura';
 import { gastoDesde } from '@/lib/triagem/limites';
-import type { Olhada } from '@/lib/triagem/olhada';
+import { esperaConta, jaPago, type Olhada } from '@/lib/triagem/olhada';
 import {
   faseDaOlhada,
   olhadaDaLinha,
@@ -37,7 +37,8 @@ import { buscaSchema, proximaVez, SEM_ASSUNTO, type Busca, type Devedor } from '
  * A busca programada rodando, em voltas de ~2 min (quem chama repete):
  *   1. encontrar: percorre o Banco, olha cada processo no Diário de graça e
  *      separa os que combinam com a busca, até a quantidade pedida. Os fracos
- *      (Juizado, valor baixo, sentença) só entram se faltarem bons;
+ *      (Juizado, valor baixo, sentença) só entram se faltarem bons. Já pago
+ *      nunca entra, e quem espera a conta, só se a busca pedir essa fase;
  *   2. ler: a IA lê os separados, os mais promissores primeiro, até o limite
  *      do dia da leitura automática. Bateu no limite, continua no dia seguinte.
  * Tudo fica no banco: a volta seguinte continua de onde parou.
@@ -324,6 +325,8 @@ export async function encontrar(
         seguidas = 0;
       }
       if (!combina(b, o, deAlagoas(l))) continue;
+      // Aprovado pela IA vale mais que a regra da olhada.
+      if (decisao !== 'BOM' && (jaPago(o) || (esperaConta(o) && b.fases.length === 0))) continue;
       if (o.nivel === 3 && decisao !== 'BOM') fracos.push(l.id);
       else await separar(l.id);
       numeros.add(numero);

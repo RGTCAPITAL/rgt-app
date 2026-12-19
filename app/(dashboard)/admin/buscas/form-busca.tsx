@@ -160,7 +160,9 @@ export function FormBusca() {
             ajuda={
               f.devedores.includes('alagoas')
                 ? 'Do Estado de Alagoas só entra precatório já pedido.'
-                : undefined
+                : f.fases.length === 0
+                  ? 'Já pagos e sem conta aprovada ficam de fora.'
+                  : undefined
             }
           >
             <EscolhaVarios

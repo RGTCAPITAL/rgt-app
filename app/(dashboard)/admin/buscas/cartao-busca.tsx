@@ -34,7 +34,8 @@ const inteiro = (v: number) => v.toLocaleString('pt-BR');
 
 const FIM: Record<Fim, string> = {
   quantidade: 'Chegou na quantidade pedida.',
-  acabou: 'Olhou todo o Banco: não há mais processos que combinem.',
+  acabou:
+    'Olhou todo o Banco: não há mais processos que combinem. Já pagos e sem conta aprovada ficam de fora.',
   so_busca: 'Só separou, sem a Rita ler.',
   pausada: 'Foi pausada no meio.',
   nova_vez: 'Chegou a vez seguinte: o que faltou ler passou para ela.',

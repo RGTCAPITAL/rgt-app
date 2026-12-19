@@ -8,7 +8,7 @@ import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { FALHAS_DO_PROCESSO, type Leitura, TETO_LEITURA_USD } from './analisar';
 import { gastoDesde } from './limites';
-import { olhar, type Olhada } from './olhada';
+import { esperaConta, olhar, type Olhada } from './olhada';
 import {
   CAMPOS_OLHADA,
   OLHADA_VALE_MS,
@@ -35,7 +35,9 @@ import type { EstadoConsulta } from './tribunal';
  *   4. RPV nunca lidas (só de estado: RPV federal fica abaixo do mínimo);
  *   5. nunca lidos com alerta fraco (cessão ou penhora que pode ser só de
  *      parte do crédito): a IA barata tira barato os que são do crédito todo;
- *   6. os crus da passada 2 (Juizado Especial, valor baixo, sentença recente).
+ *   6. os crus da passada 2 (Juizado Especial, valor baixo, sentença recente,
+ *      e os que parecem já pagos, que a IA barata confirma). Quem ainda espera
+ *      a conta ser aprovada não é lido: a olhada volta nele a cada 3 dias.
  * Nunca lê: processo que saiu do Banco (alguém distribuiu ou descartou),
  * alerta forte (vendido, fundo, pago), dívida de município, dívida de estado
  * que não é Alagoas (regra do Renato, 17/12/2026), e decisão de pessoa.
@@ -613,7 +615,7 @@ export async function* candidatos(
     }
   }
   // 6. Os crus, quando não sobrou mais nada.
-  yield* soltar(espera.crus);
+  yield* soltar(espera.crus.filter(([, o]) => !esperaConta(o)));
 }
 
 /**
