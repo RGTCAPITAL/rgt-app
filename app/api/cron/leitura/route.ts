@@ -56,6 +56,9 @@ import {
  *                                   TRIAGEM_LIMITE_CONSULTAS_DIA (5)
  *   LEITURA_META_POR_PESSOA=16      "Vale ligar" por estagiário ativo
  *   LEITURA_META_PRONTOS            meta fixa, no lugar da conta acima
+ *   LEITURA_TEMPO_VOLTA_MS=110000   quanto tempo a volta começa leituras (até
+ *                                   5 min). Volta longa relê menos o Banco:
+ *                                   bom para a noite inteira no computador
  *
  * Cada chamada começa leituras por até ~2 min e espera as que começaram
  * terminarem (cada uma tem prazo de 5 min); quem chama repete enquanto
@@ -66,6 +69,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
 
 const TEMPO_MS = 110_000;
+/** Volta mais longa que isso passaria da espera do script (15 min) com as leituras e os contatos. */
+const TEMPO_MAXIMO_MS = 300_000;
 const PARALELO = 3;
 /** Na passada 1, quanto espera a resposta do tribunal antes de ler. */
 const ESPERA_TRIBUNAL_MS = 2 * 60_000;
@@ -95,6 +100,7 @@ async function rodar(req: Request): Promise<NextResponse> {
   const url = new URL(req.url);
   const max = url.searchParams.get('max');
   const maxLeituras = max !== null && /^\d+$/.test(max) ? Number(max) : undefined;
+  const tempoMs = Math.min(numeroDoAmbiente('LEITURA_TEMPO_VOLTA_MS', TEMPO_MS), TEMPO_MAXIMO_MS);
 
   try {
     const sb = createServiceClient();
@@ -125,7 +131,7 @@ async function rodar(req: Request): Promise<NextResponse> {
 
     if (simular) {
       // A olhada no Diário leva uns 3 s por processo: mostra o que achou no tempo da volta.
-      const ate = Date.now() + TEMPO_MS;
+      const ate = Date.now() + tempoMs;
       const acabou = () => Date.now() > ate || req.signal.aborted;
       const proximos = await proximosDaFila(sb, maxLeituras ?? 20, opcoes, Date.now(), acabou);
       return NextResponse.json({ simulacao: true, proximos, olhados: conferidos.n });
@@ -139,7 +145,7 @@ async function rodar(req: Request): Promise<NextResponse> {
     const r = await rodarVolta(bancoDaVolta(sb, meiaNoite, opcoes, limiteUsd), {
       limiteUsdDia: limiteUsd,
       metaProntos: await metaDoDia(sb),
-      tempoMs: TEMPO_MS,
+      tempoMs,
       paralelo: PARALELO,
       maxLeituras,
       deveParar: () => req.signal.aborted,
