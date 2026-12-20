@@ -29,9 +29,17 @@ const ENTIDADES: Record<string, string> = {
   gt: '>',
 };
 
+/**
+ * Negrito que o TJ de Alagoas manda como código invisível em volta dos nomes
+ * (\u0001B1\u0004 abre, \u0001B0\u0004 fecha), e qualquer outro caractere de
+ * controle. A IA copiava o código torto e o trecho certo parecia inventado.
+ */
+const RE_CODIGO_INVISIVEL = /\u0001[A-Z]\d\u0004|[\u0000-\u0008\u000e-\u001f\u007f-\u009f]/g;
+
 /** Tira o HTML e esconde CPF: o número não ajuda a decidir, então não sai daqui. */
 export function limparTexto(texto: string | null | undefined): string {
   return String(texto ?? '')
+    .replace(RE_CODIGO_INVISIVEL, ' ')
     .replace(/<(style|script)[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&([A-Za-z]+);/g, (_, nome: string) => {

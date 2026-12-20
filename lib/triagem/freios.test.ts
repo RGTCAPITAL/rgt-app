@@ -28,6 +28,12 @@ const bom = (extra: Partial<DecisaoIA> = {}): DecisaoIA => ({
 });
 
 describe('limparTexto', () => {
+  it('tira o negrito invisível do TJ de Alagoas em volta do nome', () => {
+    const texto = 'AUTORA: \u0001B1\u0004Maria de Teste\u0001B0\u0004 - RÉU: Estado de Alagoas';
+    expect(limparTexto(texto)).toBe('AUTORA: Maria de Teste - RÉU: Estado de Alagoas');
+    expect(trechoConfere('AUTORA: Maria de Teste - RÉU', texto)).toBe(true);
+  });
+
   it('tira HTML, traduz acento e esconde CPF', () => {
     expect(limparTexto('<style>a{}</style><p>A&Ccedil;&Atilde;O&nbsp;de 111.222.333-44</p>')).toBe(
       'AÇÃO de [CPF oculto]',
