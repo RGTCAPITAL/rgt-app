@@ -51,7 +51,7 @@ const ddmm = (iso: string) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
  */
 export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSuccess }: Props) {
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
-  const [quando, setQuando] = useState<'hoje' | 'proximo'>('hoje');
+  const [quando, setQuando] = useState<'hoje' | 'proximo'>('proximo');
   const [pending, startTransition] = useTransition();
 
   const dia = quando === 'hoje' ? dias.hoje : dias.proximo;
