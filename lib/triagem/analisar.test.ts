@@ -270,3 +270,22 @@ describe('decisão guardada (sétima revisão)', () => {
     expect(r.ok && r.resultado.decisao).toBe('CONFERIR');
   });
 });
+
+describe('lista oficial', () => {
+  it('vai no pedido, vale como prova e não dispensa ler as publicações', async () => {
+    const comProva = {
+      name: 'registrar_decisao',
+      input: {
+        ...decisao,
+        provas: [{ trecho: 'Valor do precatório na lista: R$ 80.000,00', data: '' }],
+      },
+    };
+    roteiro(resposta(comProva), resposta(ler()), resposta(comProva));
+    const r = await analisarProcesso(CNJ, '2026-12-17', tribunal, {
+      lista: 'Valor do precatório na lista: R$ 80.000,00.',
+    });
+    expect(criar.mock.calls[0][0].messages[0].content).toContain('R$ 80.000,00');
+    expect(criar).toHaveBeenCalledTimes(3);
+    expect(r.ok && r.resultado.provas[0].confere).toBe(true);
+  });
+});

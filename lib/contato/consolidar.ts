@@ -85,6 +85,8 @@ export function consolidar(resultados: ResultadoFonte[], hoje: string): ContatoC
   const dataNascimento = achados.find((r) => r.dataNascimento)?.dataNascimento ?? null;
   const idade = dataNascimento ? idadeEm(dataNascimento, hoje) : null;
 
+  const enderecos = [...new Set(achados.flatMap((r) => r.enderecos ?? []))];
+
   const parentes: Parente[] = [];
   for (const r of achados) {
     for (const p of r.parentes) {
@@ -105,6 +107,7 @@ export function consolidar(resultados: ResultadoFonte[], hoje: string): ContatoC
     comContato: telefones.some((t) => t.doCredor) || emails.length > 0,
     telefones,
     emails,
+    enderecos,
     obito,
     obitoData: data,
     dataNascimento,

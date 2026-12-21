@@ -5,6 +5,7 @@ import { estadoPeloNome } from '@/lib/djen/devedor-publico';
 import { CODIGOS_ALERTA_GRAVE } from '@/lib/djen/red-flags';
 import { estadoDoDevedor } from '@/lib/prospeccao/nota';
 import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
+import { telefoneParaLigar, type BuscaGravada } from '@/lib/contato/telefone-para-ligar';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { FALHAS_DO_PROCESSO, type Leitura, TETO_LEITURA_USD } from './analisar';
 import { gastoDesde } from './limites';
@@ -16,7 +17,7 @@ import {
   type ColunasOlhada,
 } from './olhada-guardada';
 import type { Decisao } from './schema';
-import type { EstadoConsulta } from './tribunal';
+import { consultasGuardadas, type EstadoConsulta } from './tribunal';
 
 /**
  * A leitura automática: pega os processos do Banco e passa cada um pela mesma
@@ -43,7 +44,9 @@ import type { EstadoConsulta } from './tribunal';
  * que não é Alagoas (regra do Renato, 17/12/2026), e decisão de pessoa.
  *
  * Para quando:
- *   - meta:   há `metaProntos` "Vale ligar" esperando a gestão distribuir;
+ *   - meta:   há `metaProntos` "Vale ligar" com telefone esperando a gestão;
+ *   - contato: os que têm telefone e os que esperam a busca já enchem a meta:
+ *     ler mais só empilharia aprovado sem telefone;
  *   - limite: o gasto do dia chegou no teto da leitura automática;
  *   - erros:  3 falhas seguidas do sistema (sem saldo, IA fora do ar, banco);
  *   - acabou: não sobrou nada para ler;
@@ -84,7 +87,7 @@ const ALERTA_FRACO = ['3a', '8'];
 export const ALERTA_FORTE = [...CODIGOS_ALERTA_GRAVE].filter((c) => !ALERTA_FRACO.includes(c));
 const ALERTAS = [...CODIGOS_ALERTA_GRAVE];
 
-export type Parada = 'meta' | 'limite' | 'erros' | 'acabou' | 'tempo' | 'max';
+export type Parada = 'meta' | 'contato' | 'limite' | 'erros' | 'acabou' | 'tempo' | 'max';
 
 export type LeituraAnterior = {
   id: string;
@@ -569,6 +572,9 @@ export async function* candidatos(
         const a = ant.get(l.id) ?? [];
         if (situacao(a, agora) !== 'acompanhar') continue;
         const ultima = ultimaDecisao(a)!;
+        // A IA já disse que quem deve não serve: esperar não muda isso.
+        if (ultima.esfera === 'municipal') continue;
+        if (ultima.esfera === 'estadual' && estadoPeloNome(ultima.devedor) === 'outro') continue;
         if (agora - ms(ultima) < RELER_ACOMPANHAR_MS) continue;
         const chave = `${l.id}:${ultima.id}`;
         if (semNovidadeHoje.get(chave) === hoje) continue;
@@ -618,15 +624,77 @@ export async function* candidatos(
   yield* soltar(espera.crus.filter(([, o]) => !esperaConta(o)));
 }
 
+/** O estoque de "Vale ligar" no Banco. */
+export type Estoque = {
+  /** Dá pra distribuir hoje: tem o telefone do credor. */
+  prontos: number;
+  /** Aprovado, mas a busca do telefone ainda não foi feita ou falhou. */
+  esperando: number;
+};
+
+/**
+ * Dos aprovados, quem já tem telefone e quem ainda espera a busca. Quem foi
+ * buscado e não tem telefone (falecido, não achado, só parente, tribunal sem o
+ * CPF) não conta em nenhum: não enche a pasta de ninguém.
+ */
+export async function separarEstoque(
+  sb: SupabaseClient,
+  aprovados: { id: string; numero_processo: string }[],
+  agora: number,
+): Promise<Estoque> {
+  const buscas = await lerEmLotes<BuscaGravada & { prospeccao_id: string; erro: string | null }>(
+    'contato do estoque',
+    aprovados.map((p) => p.id),
+    (lote, de, ate) =>
+      sb
+        .from('contato_buscas')
+        .select('id, prospeccao_id, busca_por, encontrado, resultado, erro')
+        .in('prospeccao_id', lote)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(de, ate),
+  );
+  // A mesma regra da lista "Prontos para distribuir": vale a última que deu certo.
+  const valida = new Map<string, BuscaGravada>();
+  const semCpf = new Set<string>();
+  for (const b of buscas) {
+    if (b.erro === 'sem_cpf') semCpf.add(b.prospeccao_id);
+    if (!b.erro && !valida.has(b.prospeccao_id)) valida.set(b.prospeccao_id, b);
+  }
+  const cnj = (p: { numero_processo: string }) => normalizarCnj(p.numero_processo);
+  const semBusca = aprovados.filter((p) => !valida.has(p.id));
+  const consultas = await consultasGuardadas(sb, [...new Set(semBusca.map(cnj))], agora);
+
+  const prontos = new Set<string>();
+  const esperando = new Set<string>();
+  for (const p of aprovados) {
+    const k = cnj(p) || p.id;
+    const b = valida.get(p.id);
+    if (b) {
+      if (telefoneParaLigar(b).telefone) prontos.add(k);
+    } else if (!(semCpf.has(p.id) && consultas.get(cnj(p)) === 'pronta')) esperando.add(k);
+  }
+  // O mesmo processo em duas linhas do Banco é um credor só.
+  for (const k of prontos) esperando.delete(k);
+  return { prontos: prontos.size, esperando: esperando.size };
+}
+
 /**
  * Quantos "Vale ligar" estão esperando a gestão: a última decisão é BOM, da
  * última semana, o processo ainda está no Banco, tem o nome do credor (sem ele
  * a distribuição recusa) e nenhum alerta grave (a lista "Para distribuir" os
  * esconde). Decisão antiga de estado que não é Alagoas não conta.
+ *
+ * `exigeTelefone: false` = a busca de telefone está desligada: todo aprovado
+ * conta como pronto, senão a leitura nunca pararia.
  */
-export async function prontosNoBanco(sb: SupabaseClient, agora: number): Promise<number> {
+export async function estoqueNoBanco(
+  sb: SupabaseClient,
+  agora: number,
+  exigeTelefone: boolean,
+): Promise<Estoque> {
   const ids = await idsComDecisao(sb, 'BOM');
-  if (ids.length === 0) return 0;
+  if (ids.length === 0) return { prontos: 0, esperando: 0 };
   const distribuiveis = await lerEmLotes<{ id: string; numero_processo: string }>(
     'vale ligar no banco',
     ids,
@@ -651,8 +719,10 @@ export async function prontosNoBanco(sb: SupabaseClient, agora: number): Promise
     if (u?.decisao !== 'BOM' || agora - ms(u) >= PRONTO_VALE_MS) return false;
     return u.esfera !== 'estadual' || estadoPeloNome(u.devedor) !== 'outro';
   });
+  if (exigeTelefone) return separarEstoque(sb, prontos, agora);
   // O mesmo processo em duas linhas do Banco é um credor só.
-  return new Set(prontos.map((p) => normalizarCnj(p.numero_processo) || p.id)).size;
+  const unicos = new Set(prontos.map((p) => normalizarCnj(p.numero_processo) || p.id));
+  return { prontos: unicos.size, esperando: 0 };
 }
 
 /**
@@ -827,12 +897,16 @@ export type ResultadoVolta = {
   gastoDia: number;
   limiteUsd: number;
   prontos: number;
+  /** Aprovados que ainda esperam a busca do telefone. */
+  esperando: number;
   meta: number;
 };
 
 export type OpcoesVolta = {
   limiteUsdDia: number;
   metaProntos: number;
+  /** Só conta como pronto quem tem telefone (a busca de contato está ligada). */
+  exigeTelefone?: boolean;
   /** Não começa leitura nova depois disso (as que já começaram terminam). */
   tempoMs: number;
   paralelo: number;
@@ -852,7 +926,7 @@ export type OpcoesVolta = {
 /** O que a volta precisa do banco. Separado pra testar sem banco. */
 export type BancoDaVolta = {
   gastoDoDia: () => Promise<number>;
-  prontos: (agora: number) => Promise<number>;
+  estoque: (agora: number) => Promise<Estoque>;
   candidatos: (agora: number, parar: () => boolean) => AsyncGenerator<Candidato>;
   reservar: (c: Candidato) => Promise<Reserva>;
   gravar: (reserva: string, campos: Campos) => Promise<Gravacao>;
@@ -864,11 +938,12 @@ export function bancoDaVolta(
   inicioDoDia: string,
   o: OpcoesCandidatos,
   limiteUsdDia: number,
+  exigeTelefone: boolean,
 ): BancoDaVolta {
   const gastoDoDia = () => gastoDesde(sb, inicioDoDia);
   return {
     gastoDoDia,
-    prontos: (agora) => prontosNoBanco(sb, agora),
+    estoque: (agora) => estoqueNoBanco(sb, agora, exigeTelefone),
     candidatos: (agora, parar) => candidatos(sb, agora, o, parar),
     reservar: (c) =>
       reservar(sb, c.id, {
@@ -893,7 +968,7 @@ export async function rodarVolta(banco: BancoDaVolta, o: OpcoesVolta): Promise<R
   const lidos: Lido[] = [];
   // O gasto do banco já inclui as reservas de outras leituras em andamento.
   let gastoDia = await banco.gastoDoDia();
-  let prontos = await banco.prontos(inicio);
+  let { prontos, esperando } = await banco.estoque(inicio);
   let iniciadas = 0;
   /** Leituras com verba separada (escolhendo, reservando ou lendo). */
   let emAndamento = 0;
@@ -913,6 +988,7 @@ export async function rodarVolta(banco: BancoDaVolta, o: OpcoesVolta): Promise<R
   const motivoParaParar = (): Parada | null => {
     if (parou === 'acabou' || parou === 'erros') return parou;
     if (prontos >= o.metaProntos) return 'meta';
+    if (prontos + esperando >= o.metaProntos) return 'contato';
     if (gastoDia + CUSTO_RESERVA_USD > o.limiteUsdDia) return 'limite';
     if (errosSeguidos >= MAX_ERROS_SEGUIDOS) return 'erros';
     if (o.maxLeituras !== undefined && iniciadas >= o.maxLeituras) return 'max';
@@ -1004,8 +1080,11 @@ export async function rodarVolta(banco: BancoDaVolta, o: OpcoesVolta): Promise<R
         : leitura.custoUsd - CUSTO_RESERVA_USD;
     const falhaDoSistema = gravou !== 'gravou' || (!leitura.ok && leitura.sistemico === true);
     errosSeguidos = falhaDoSistema ? errosSeguidos + 1 : 0;
-    if (leitura.ok && gravou === 'gravou' && leitura.resultado.decisao === 'BOM' && c.contaNaMeta)
-      prontos++;
+    if (leitura.ok && gravou === 'gravou' && leitura.resultado.decisao === 'BOM' && c.contaNaMeta) {
+      // O telefone é buscado depois da volta: até lá, espera.
+      if (o.exigeTelefone) esperando++;
+      else prontos++;
+    }
     lidos.push({
       numero: c.numero_processo,
       passada: c.passada,
@@ -1064,17 +1143,25 @@ export async function rodarVolta(banco: BancoDaVolta, o: OpcoesVolta): Promise<R
   // Confere com o banco: o botão pode ter gastado ao mesmo tempo, e as
   // paradas por estimativa podem não valer mais.
   gastoDia = await banco.gastoDoDia().catch(() => gastoDia);
-  prontos = await banco.prontos(agora()).catch(() => prontos);
+  ({ prontos, esperando } = await banco.estoque(agora()).catch(() => ({ prontos, esperando })));
   // `parou` muda dentro dos trabalhadores: o TypeScript não vê.
   let final = (parou as Parada | null) ?? 'tempo';
   if (final === 'limite' && gastoDia + CUSTO_RESERVA_USD <= o.limiteUsdDia) final = 'tempo';
   if (final === 'meta' && prontos < o.metaProntos) final = 'tempo';
+  // Quem saiu aprovado agora ainda vai ter o telefone buscado: a próxima volta
+  // reconta. Só para de vez se já começou com a fila do telefone cheia.
+  if (
+    final === 'contato' &&
+    (prontos + esperando < o.metaProntos || lidos.some((l) => l.decisao === 'BOM'))
+  )
+    final = 'tempo';
   return {
     parou: final,
     lidos,
     gastoDia,
     limiteUsd: o.limiteUsdDia,
     prontos,
+    esperando,
     meta: o.metaProntos,
   };
 }

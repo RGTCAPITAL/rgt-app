@@ -92,6 +92,16 @@ describe('buscarSoContato', () => {
     expect(buscar).toHaveBeenCalledTimes(3);
   });
 
+  it('Judit sem saldo: para na primeira', async () => {
+    buscar.mockResolvedValue({ ok: false, erro: 'sem CPF', semSaldo: true });
+    const r = await buscarSoContato(sb, ['1', '2', '3'].map(bom), {
+      pagarJudit: true,
+      acabouOTempo: () => false,
+    });
+    expect(r.parou).toBe('sem_saldo');
+    expect(buscar).toHaveBeenCalledTimes(1);
+  });
+
   it('acabou o tempo: não começa outra', async () => {
     const r = await buscarSoContato(sb, [bom('1')], { pagarJudit: true, acabouOTempo: () => true });
     expect(r).toEqual({ contatos: [], parou: 'tempo' });

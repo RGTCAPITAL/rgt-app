@@ -19,7 +19,19 @@ const l = (o: Partial<PrimeiraLeitura>): PrimeiraLeitura => ({
 
 describe('tiraComProva: a IA barata só tira com prova', () => {
   it('tira com trecho que existe e fala do motivo', () => {
-    expect(tiraComProva(l({}), LIDO)).toBe(true);
+    expect(tiraComProva(l({ esfera: 'municipal' }), LIDO)).toBe(true);
+  });
+
+  it.each([
+    ['INSS', 'federal'],
+    ['Estado de Alagoas', 'estadual'],
+    ['não identificado', 'indefinida'],
+  ] as const)('"já pago" de quem a RGT compra vai pra IA forte: %s', (devedor, esfera) => {
+    expect(tiraComProva(l({ devedor, esfera }), LIDO)).toBe(false);
+  });
+
+  it('"já pago" de outro estado sai aqui mesmo', () => {
+    expect(tiraComProva(l({ devedor: 'Estado da Bahia', esfera: 'estadual' }), LIDO)).toBe(true);
   });
 
   it.each([
@@ -31,10 +43,14 @@ describe('tiraComProva: a IA barata só tira com prova', () => {
     ['sem trecho', { trecho: '' }],
     [
       'município citado, mas quem deve é o estado',
-      { motivo: 'municipio' as const, trecho: 'Município de Exemplo' },
+      {
+        motivo: 'municipio' as const,
+        trecho: 'Município de Exemplo',
+        esfera: 'estadual' as const,
+      },
     ],
   ])('segue pra leitura completa: %s', (_, mudanca) => {
-    expect(tiraComProva(l(mudanca), LIDO)).toBe(false);
+    expect(tiraComProva(l({ esfera: 'municipal', ...mudanca }), LIDO)).toBe(false);
   });
 
   it('tira município quando é ele quem deve', () => {

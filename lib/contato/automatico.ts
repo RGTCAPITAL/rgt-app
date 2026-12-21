@@ -23,6 +23,8 @@ export type ContatoAutomatico = {
   obito: string | null;
   motivo: string | null;
   erro: string | null;
+  /** O CPF faltou porque a Judit está sem saldo: insistir não adianta. */
+  semSaldo?: boolean;
 };
 
 export function contatoAutomaticoLigado(): boolean {
@@ -77,11 +79,13 @@ export async function contatoDosBons(
       .gte('created_at', desde);
     if ((count ?? 0) > 0) continue;
 
+    // Sem saldo na Judit, os seguintes só usam o CPF que for de graça.
+    const semSaldo = saida.some((c) => c.semSaldo);
     saida.push(
       await buscarDoProcesso(
         sb,
         { id: proc.id, numero, credor: proc.cedente_nome_provavel },
-        pagarJudit,
+        pagarJudit && !semSaldo,
       ),
     );
   }
@@ -128,6 +132,7 @@ async function buscarDoProcesso(
         obito: null,
         motivo: null,
         erro: r.erro,
+        semSaldo: r.semSaldo,
       };
 }
 
@@ -184,13 +189,14 @@ export async function buscarSoContato(
   sb: SupabaseClient,
   pendentes: ProcessoBom[],
   o: { pagarJudit: boolean; acabouOTempo: () => boolean },
-): Promise<{ contatos: ContatoAutomatico[]; parou: 'acabou' | 'tempo' | 'erros' }> {
+): Promise<{ contatos: ContatoAutomatico[]; parou: 'acabou' | 'tempo' | 'erros' | 'sem_saldo' }> {
   const contatos: ContatoAutomatico[] = [];
   let falhas = 0;
   for (const p of pendentes) {
     if (o.acabouOTempo()) return { contatos, parou: 'tempo' };
     const c = await buscarDoProcesso(sb, p, o.pagarJudit);
     contatos.push(c);
+    if (c.semSaldo) return { contatos, parou: 'sem_saldo' };
     falhas = c.erro ? falhas + 1 : 0;
     if (falhas >= MAX_FALHAS_SEGUIDAS) return { contatos, parou: 'erros' };
   }

@@ -30,6 +30,8 @@ export async function lerProcesso(
     prazoMs?: number;
     /** Dados do tribunal já pagos, entregues à IA forte na primeira mensagem. */
     tribunal?: { numero: string; texto: string };
+    /** O que a lista oficial do tribunal diz (lista-oficial.ts). */
+    lista?: string;
   } = {},
 ): Promise<Leitura & { modelo: string }> {
   const fimEm = Date.now() + (limites.prazoMs ?? PRAZO_LEITURA_MS);
@@ -41,7 +43,9 @@ export async function lerProcesso(
       if (pubs.length > 0) {
         const p = await primeiraLeitura(cortarTexto(montarPublicacoes(pubs)));
         custoAntes = p.custoUsd;
-        if (p.tira)
+        // Está na lista de precatórios: "é RPV" deve ser dos honorários, e quem confere é a forte.
+        const rpvNaLista = Boolean(limites.lista) && p.leitura?.motivo === 'rpv';
+        if (p.tira && !rpvNaLista)
           return { ok: true, resultado: p.tira, custoUsd: custoAntes, modelo: MODELO_PRIMEIRA };
       }
     } catch (e) {
@@ -53,6 +57,7 @@ export async function lerProcesso(
     tetoUsd: teto - custoAntes,
     fimEm,
     tribunal: limites.tribunal,
+    lista: limites.lista,
   });
   return { ...leitura, custoUsd: custoAntes + leitura.custoUsd, modelo: MODELO_TRIAGEM };
 }

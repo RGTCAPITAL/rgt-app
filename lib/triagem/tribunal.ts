@@ -43,6 +43,8 @@ type Guardado = {
   request_id?: string;
   /** O fornecedor recusou o pedido: não cobrou, dá pra pedir de novo. */
   recusado?: boolean;
+  /** Recusou porque o saldo da conta acabou. */
+  sem_saldo?: boolean;
   page_data?: Resposta[];
 };
 
@@ -101,6 +103,23 @@ export async function consultasDoDia(sb: SupabaseClient, inicioDoDia: string): P
     .gte('created_at', inicioDoDia);
   if (error) throw new Error(`consultas do dia: ${error.message}`);
   return count ?? 0;
+}
+
+/** Depois de "sem saldo", quanto tempo ninguém pede nada (a recusa não cobra). */
+const ESPERA_SEM_SALDO_MS = 10 * 60_000;
+
+/**
+ * O saldo da Judit acabou há pouco? Na noite de 20/12/2026 o sistema insistiu
+ * 177 vezes sem avisar. Passado o prazo, um pedido testa se já recarregaram.
+ */
+export async function juditSemSaldo(sb: SupabaseClient, agora = Date.now()): Promise<boolean> {
+  const { count, error } = await sb
+    .from('dd_judit_consultas')
+    .select('id', { count: 'exact', head: true })
+    .eq('payload_bruto->>sem_saldo', 'true')
+    .gte('created_at', new Date(agora - ESPERA_SEM_SALDO_MS).toISOString());
+  if (error) throw new Error(`saldo da Judit: ${error.message}`);
+  return (count ?? 0) > 0;
 }
 
 async function chamar(caminho: string, init?: RequestInit): Promise<Response> {
@@ -242,6 +261,7 @@ export async function consultarTribunal(
     if (!requestId) {
       // Sem tempo pra esperar a resposta, não paga.
       if (Date.now() + TEMPO_MIN_CONSULTA_MS > ate) return SEM_DADOS;
+      if (await juditSemSaldo(sb)) return SEM_DADOS;
       const { count, error: erroConta } = await sb
         .from('dd_judit_consultas')
         .select('id', { count: 'exact', head: true })
@@ -299,11 +319,17 @@ export async function consultarTribunal(
       });
       const corpo = (await r.json().catch(() => null)) as { request_id?: string } | null;
       if (!r.ok) {
+        const semSaldo = JSON.stringify(corpo ?? '').includes('INSUFFICIENT_CREDITS');
         await salvar(
-          { fonte: 'triagem', recusado: r.status < 500 || undefined },
+          {
+            fonte: 'triagem',
+            recusado: r.status < 500 || undefined,
+            sem_saldo: semSaldo || undefined,
+          },
           'error',
-          `HTTP ${r.status}`,
+          semSaldo ? 'sem saldo na Judit' : `HTTP ${r.status}`,
         );
+        if (semSaldo) console.error('[tribunal] a Judit está SEM SALDO: recarregar a conta.');
         return SEM_DADOS;
       }
       requestId = corpo?.request_id;

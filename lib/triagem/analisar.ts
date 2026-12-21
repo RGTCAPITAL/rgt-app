@@ -170,12 +170,16 @@ export async function analisarProcesso(
      * na primeira mensagem, sem passar pela conta de "vale pagar".
      */
     tribunal?: { numero: string; texto: string };
+    /** O que a lista oficial do tribunal diz (lista-oficial.ts). */
+    lista?: string;
   } = {},
 ): Promise<Leitura> {
   const teto = limites.tetoUsd ?? TETO_LEITURA_USD;
   const fimEm = limites.fimEm ?? Date.now() + PRAZO_LEITURA_MS;
   const cnj = normalizarCnj(numero);
   const lidos: string[] = [];
+  /** Onde as provas são conferidas. A lista não conta como "já leu as publicações". */
+  const textoLido = () => [limites.lista ?? '', ...lidos].join('\n');
   let custoUsd = 0;
   let consultou = false;
   let avisou = false;
@@ -200,7 +204,7 @@ export async function analisarProcesso(
     if (!guardada) return undefined;
     // Os freios primeiro: as regras de compra (pago em parte, valor mínimo,
     // outro estado) valem com o motivo escrito, pra gestão.
-    const freada = aplicarFreios(guardada.d, lidos.join('\n'));
+    const freada = aplicarFreios(guardada.d, textoLido());
     // "Vale ligar" e "não serve" que a IA ainda ia confirmar com o que leu por
     // último não ficam valendo sozinhos: uma pessoa confere.
     const resultado: ResultadoTriagem =
@@ -225,6 +229,7 @@ export async function analisarProcesso(
     if (cnj.length !== 20) return { ok: false, erro: 'Número de processo inválido.', custoUsd };
     const cliente = getCliente();
     let pedido = `Hoje é ${hoje}. Processo ${cnj}. Analise e registre a decisão.`;
+    if (limites.lista) pedido += `\n\n${limites.lista}`;
     if (limites.tribunal) {
       // A consulta já foi feita: a IA não gasta outra.
       const dados = cortarTexto(limites.tribunal.texto, MAX_TEXTO_TRIBUNAL);
@@ -411,7 +416,7 @@ export async function analisarProcesso(
             return {
               ok: true,
               resultado: {
-                ...aplicarFreios(d.data, lidos.join('\n')),
+                ...aplicarFreios(d.data, textoLido()),
                 ...(tribunal && { tribunal }),
               },
               custoUsd,

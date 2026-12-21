@@ -3,13 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   consultarTribunal,
   estadoDaConsulta,
+  juditSemSaldo,
   SEM_DADOS,
   textoDoTribunal,
   type Resposta,
 } from './tribunal';
 
 /** Banco de mentira: só o que consultarTribunal usa, com a mesma ordem de criação. */
-type Linha = { id: string; numero_processo: string; payload_bruto: Record<string, unknown> };
+type Linha = {
+  id: string;
+  numero_processo: string;
+  payload_bruto: Record<string, unknown>;
+  criada?: string;
+};
 function banco() {
   const linhas: Linha[] = [];
   const sb = {
@@ -20,19 +26,29 @@ function banco() {
       let mudanca: Partial<Linha> = {};
       /** `.or(... id.lte.X)`: só as linhas criadas até X (a ordem de criação). */
       let ateId: string | null = null;
+      let soSemSaldo = false;
+      let desde = 0;
       const valem = () => {
         const fim = ateId ? linhas.findIndex((l) => l.id === ateId) : linhas.length - 1;
         return linhas
           .slice(0, fim + 1)
           .filter((l) => !l.payload_bruto.recusado && (!cnj || l.numero_processo === cnj));
       };
+      const contar = () =>
+        soSemSaldo
+          ? linhas.filter((l) => l.payload_bruto.sem_saldo && Date.parse(l.criada!) >= desde).length
+          : valem().length;
       const q = {
         select: (_: string, o?: { head?: boolean }) => {
           if (o?.head) acao = 'contar';
           return q;
         },
         insert: (l: Omit<Linha, 'id'>) => {
-          const nova = { ...l, id: `l${linhas.length + 1}` };
+          const nova = {
+            ...l,
+            id: `l${linhas.length + 1}`,
+            criada: new Date().toISOString(),
+          };
           linhas.push(nova);
           return { select: () => ({ single: async () => ({ data: nova, error: null }) }) };
         },
@@ -41,10 +57,11 @@ function banco() {
         eq: (c: string, v: string) => {
           if (c === 'numero_processo') cnj = v;
           if (c === 'id') id = v;
+          if (c === 'payload_bruto->>sem_saldo') soSemSaldo = true;
           return q;
         },
         is: () => q,
-        gte: () => q,
+        gte: (_: string, v: string) => ((desde = Date.parse(v)), q),
         or: (expr: string) => ((ateId = /id\.lte\.(\w+)/.exec(expr)?.[1] ?? null), q),
         order: () => q,
         limit: () => q,
@@ -53,7 +70,7 @@ function banco() {
           const i = linhas.findIndex((l) => l.id === id);
           if (acao === 'gravar') Object.assign(linhas[i]!, JSON.parse(JSON.stringify(mudanca)));
           if (acao === 'apagar') linhas.splice(i, 1);
-          ok({ count: valem().length, error: null });
+          ok({ count: contar(), error: null });
         },
       };
       return q;
@@ -152,6 +169,23 @@ describe('consultarTribunal: nunca paga duas vezes', () => {
     const { sb } = banco();
     expect(await consultar(sb)).toBe(SEM_DADOS);
     rede();
+    expect(await consultar(sb)).toContain('Pessoa de Teste');
+  });
+
+  it('sem saldo: um pedido só, avisa, e volta sozinho depois da recarga', async () => {
+    rede({
+      post: () => Response.json({ error: 'USER_HAS_INSUFFICIENT_CREDITS' }, { status: 422 }),
+    });
+    const { sb } = banco();
+    for (const n of ['1', '2', '3'])
+      expect(await consultar(sb, CNJ.slice(0, 19) + n)).toBe(SEM_DADOS);
+    expect(pedidos).toBe(1);
+    expect(await juditSemSaldo(sb)).toBe(true);
+    expect(vi.mocked(console.error).mock.calls.flat().join()).toContain('SEM SALDO');
+
+    rede();
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(await juditSemSaldo(sb)).toBe(false);
     expect(await consultar(sb)).toContain('Pessoa de Teste');
   });
 

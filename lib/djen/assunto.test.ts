@@ -30,7 +30,7 @@ describe('assuntosDoProcesso', () => {
     ['Cumprimento (12078) / [Abono de Permanência]', ['abono_permanencia']],
     ['PROCEDIMENTO COMUM (7)/ [Pensão por Morte]', ['pensao']],
     [
-      'Processo 0004488-05.2023.8.26.0127/01 - Precatório - Auxílio-Acidente (Art. 86) - Fulano - INSS',
+      'Processo 0000000-00.2023.8.26.0000/01 - Precatório - Auxílio-Acidente (Art. 86) - Fulano - INSS',
       ['auxilio_acidente'],
     ],
   ])('assunto declarado: %s', (texto, esperado) => {

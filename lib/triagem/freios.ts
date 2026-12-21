@@ -156,7 +156,10 @@ export function bomPagoEmParte(d: DecisaoIA): boolean {
     d.fase,
     d.gancho_para_ligacao,
     ...d.pendencias,
-    ...d.duvidas.flatMap((x) => [x.pergunta, x.resposta]),
+    // A pergunta ("já recebeu uma parte?") só vale se a resposta foi sim.
+    ...d.duvidas.flatMap((x) =>
+      /^\s*sim\b/i.test(x.resposta) ? [x.pergunta, x.resposta] : [x.resposta],
+    ),
   ].join(' | ');
   return RE_PAGO_EM_PARTE.test(escrito);
 }

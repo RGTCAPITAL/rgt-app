@@ -14,9 +14,9 @@ describe('nomeParaCredilink', () => {
 
 describe('limparNomeDoDiario', () => {
   it('tira UF, curador, espólio e parênteses', () => {
-    expect(nomeParaCredilink('Nyvea Nayara da Silva Maia - Al')).toBe('NYVEA NAYARA DA SILVA MAIA');
-    expect(nomeParaCredilink('Laudiano dos Santos Silva Curador')).toBe(
-      'LAUDIANO DOS SANTOS SILVA',
+    expect(nomeParaCredilink('Credora Inventada de Teste - Al')).toBe('CREDORA INVENTADA DE TESTE');
+    expect(nomeParaCredilink('Credor Inventado de Teste Curador')).toBe(
+      'CREDOR INVENTADO DE TESTE',
     );
     expect(nomeParaCredilink('Espólio de José Pereira')).toBe('JOSE PEREIRA');
     expect(nomeParaCredilink('Maria Souza (falecida)')).toBe('MARIA SOUZA');

@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { buscarPorCnj } from '@/lib/djen/client';
 import { inicioDoDia, numeroDoAmbiente } from '@/lib/triagem/limites';
-import { consultarTribunal } from '@/lib/triagem/tribunal';
+import { consultarTribunal, juditSemSaldo } from '@/lib/triagem/tribunal';
 
 import { consolidar } from './consolidar';
 import { lerCredilink } from './credilink';
@@ -182,15 +182,25 @@ export async function cpfNaJudit(
     .limit(5);
   const nome = nomeParaCredilink(nomeCredor);
   const candidatos: { cpf: string; nome: string }[] = [];
+  const recorridos: typeof candidatos = [];
   for (const linha of data ?? []) {
     for (const p of partesDoPayload(linha.payload_bruto)) {
       const doc = String(p.main_document ?? '').replace(/\D/g, '');
       if (doc.length !== 11 || !cpfValido(doc)) continue;
-      if (p.side && !/active|ativo|autor/i.test(p.side)) continue;
-      candidatos.push({ cpf: doc, nome: nomeParaCredilink(p.name ?? '') });
+      const candidato = { cpf: doc, nome: nomeParaCredilink(p.name ?? '') };
+      if (p.side && !/active|ativo|autor/i.test(p.side)) {
+        // Quando quem recorre é o Estado, o credor vira o AGRAVADO/RECORRIDO:
+        // do outro lado só vale com o nome inteiro igual, e nunca advogado.
+        const credorRecorrido = /agravad|recorrid|apelad|embargad|requerid/i.test(
+          p.person_type ?? '',
+        );
+        if (credorRecorrido && nome && candidato.nome === nome) recorridos.push(candidato);
+        continue;
+      }
+      candidatos.push(candidato);
     }
   }
-  const igual = candidatos.find((c) => c.nome === nome);
+  const igual = candidatos.find((c) => c.nome === nome) ?? recorridos[0];
   if (igual) return igual.cpf;
   // Só o primeiro nome igual, ou ser o único da lista, trazia o CPF de outra parte.
   return candidatos.find((c) => mesmoNome(c.nome, nome))?.cpf ?? null;
@@ -298,7 +308,8 @@ export type ResultadoBusca =
       aConfirmar: boolean;
       ms: number;
     }
-  | { ok: false; erro: string };
+  /** `semSaldo`: faltou o CPF porque o saldo da consulta ao tribunal acabou. */
+  | { ok: false; erro: string; semSaldo?: boolean };
 
 /**
  * O texto do Diário do processo, pra procurar o CPF: o guardado ou, sem ele,
@@ -398,7 +409,11 @@ export async function buscarContato(
   // A Direct Data não busca pelo nome: sem CPF, para aqui. Fica gravado com
   // `erro`, pra tentar de novo quando o CPF aparecer.
   if (!r && fonte === 'directdata') {
-    const motivo = 'sem o CPF do credor (a Direct Data só busca pelo CPF)';
+    const semSaldo =
+      Boolean(numero && pedido.pagarJudit) && (await juditSemSaldo(sb).catch(() => false));
+    const motivo = semSaldo
+      ? 'sem o CPF do credor (a consulta ao tribunal não respondeu)'
+      : 'sem o CPF do credor (a Direct Data só busca pelo CPF)';
     const { error } = await sb.from('contato_buscas').insert({
       lead_id: pedido.leadId ?? null,
       prospeccao_id: pedido.prospeccaoId ?? null,
@@ -408,12 +423,13 @@ export async function buscarContato(
       encontrado: false,
       motivo,
       resultado: null,
-      erro: 'sem_cpf',
+      erro: semSaldo ? 'judit_sem_saldo' : 'sem_cpf',
       custo_brl: chamadas * custo,
       ms: null,
       criado_por: pedido.criadoPor,
     });
     if (error) console.error('[contato] não gravou a busca:', error.message);
+    if (semSaldo) return { ok: false, erro: motivo, semSaldo };
     return {
       ok: true,
       fonte,

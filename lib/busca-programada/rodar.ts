@@ -461,7 +461,7 @@ export async function voltaDaBusca(
       const r = await rodarVolta(
         {
           gastoDoDia,
-          prontos: async () => 0,
+          estoque: async () => ({ prontos: 0, esperando: 0 }),
           candidatos: (agora, parar) => paraLer(sb, ids, agora, parar),
           reservar: async (c) => {
             // Pausada ou excluída no meio: não começa outra leitura.

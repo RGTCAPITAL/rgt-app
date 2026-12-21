@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  separarEstoque,
   type BancoDaVolta,
   type Candidato,
   CUSTO_RESERVA_USD,
@@ -355,6 +356,8 @@ function bancoFalso(opts: {
   ids: string[];
   gasto?: number;
   prontos?: number;
+  esperando?: number;
+  exigeTelefone?: boolean;
   reservaFalha?: Map<string, 'ocupado' | 'mudou' | 'limite'>;
   quebraNaEscolha?: boolean;
   gravacao?: Gravacao;
@@ -369,10 +372,15 @@ function bancoFalso(opts: {
     varreduras: 0,
     gastoDoDia: async () => gasto,
     // Como o banco: conta os "Vale ligar" gravados que a gestão consegue distribuir.
-    prontos: async () =>
-      (opts.prontos ?? 0) +
-      fake.gravados.filter((g) => g.decisao === 'BOM' && !opts.semNome?.has(g.reserva.slice(2)))
-        .length,
+    estoque: async () => {
+      const novos = fake.gravados.filter(
+        (g) => g.decisao === 'BOM' && !opts.semNome?.has(g.reserva.slice(2)),
+      ).length;
+      const esperando = opts.esperando ?? 0;
+      return opts.exigeTelefone
+        ? { prontos: opts.prontos ?? 0, esperando: esperando + novos }
+        : { prontos: (opts.prontos ?? 0) + novos, esperando };
+    },
     async *candidatos(): AsyncGenerator<Candidato> {
       fake.varreduras++;
       if (opts.quebraNaEscolha) throw new Error('banco fora do ar');
@@ -446,6 +454,24 @@ describe('rodarVolta: quando a leitura para', () => {
     const r = await rodarVolta(bancoFalso({ ids: ['a'], prontos: 16 }), opcoes({ ler }));
     expect(r.parou).toBe('meta');
     expect(ler).not.toHaveBeenCalled();
+  });
+
+  it('aprovado sem telefone não bate a meta: diz que o que falta é o contato', async () => {
+    const ler = vi.fn();
+    const b = bancoFalso({ ids: ['a'], prontos: 12, esperando: 64, exigeTelefone: true });
+    const r = await rodarVolta(b, opcoes({ ler, exigeTelefone: true }));
+    expect(r).toMatchObject({ parou: 'contato', prontos: 12, esperando: 64 });
+    expect(ler).not.toHaveBeenCalled();
+  });
+
+  it('aprovou agora: para de ler, mas a volta continua para buscar o telefone', async () => {
+    const b = bancoFalso({ ids: ['a', 'b', 'c', 'd'], prontos: 14, exigeTelefone: true });
+    const r = await rodarVolta(
+      b,
+      opcoes({ paralelo: 1, exigeTelefone: true, ler: async () => ok('BOM') }),
+    );
+    expect(b.gravados).toHaveLength(2);
+    expect(r).toMatchObject({ parou: 'tempo', prontos: 14, esperando: 2 });
   });
 
   it('não passa do limite nem com três leituras ao mesmo tempo', async () => {
@@ -628,5 +654,66 @@ describe('rodarVolta: quando a leitura para', () => {
     const r2 = await rodarVolta(bancoFalso({ ids: ['x'] }), opcoes({ ler, deveParar: () => true }));
     expect(r2.parou).toBe('tempo');
     expect(ler).not.toHaveBeenCalled();
+  });
+});
+
+describe('separarEstoque: quem enche a pasta de alguém', () => {
+  const tel = { numero: '82999990001', doCredor: true, whatsapp: true };
+  const achou = (id: string, obito = 'nao') => ({
+    prospeccao_id: id,
+    busca_por: 'cpf',
+    encontrado: true,
+    erro: null,
+    resultado: { obito, telefones: [tel] },
+  });
+  const falhou = (id: string, erro: string) => ({
+    prospeccao_id: id,
+    busca_por: 'cpf',
+    encontrado: false,
+    erro,
+    resultado: null,
+  });
+  const cnj = (n: number) => `0000000012026802000${n}`;
+  function banco(buscas: unknown[], prontas: string[]) {
+    return {
+      from: (tabela: string) => {
+        const dados =
+          tabela === 'contato_buscas'
+            ? buscas
+            : prontas.map((numero_processo) => ({
+                numero_processo,
+                payload_bruto: { fonte: 'triagem', page_data: [] },
+                created_at: '2026-12-20T00:00:00Z',
+              }));
+        const q: Record<string, unknown> = {};
+        for (const m of ['select', 'in', 'eq', 'is', 'order', 'range']) q[m] = () => q;
+        q.returns = async () => ({ data: dados, error: null });
+        q.then = (r: (v: unknown) => void) => r({ data: dados, error: null });
+        return q;
+      },
+    } as never;
+  }
+
+  it('separa quem tem telefone, quem espera e quem não tem mesmo', async () => {
+    const aprovados = [1, 2, 3, 4, 5].map((n) => ({ id: `p${n}`, numero_processo: cnj(n) }));
+    const sb = banco(
+      [
+        achou('p1'),
+        achou('p2', 'sim'), // falecido
+        falhou('p3', 'judit_sem_saldo'), // recarregou, busca de novo
+        falhou('p4', 'sem_cpf'), // o tribunal respondeu e não tinha o CPF
+        // p5: nunca buscado
+      ],
+      [cnj(4)],
+    );
+    expect(await separarEstoque(sb, aprovados, Date.now())).toEqual({ prontos: 1, esperando: 2 });
+  });
+
+  it('a falha mais nova não apaga o telefone que já existe', async () => {
+    const sb = banco([falhou('p1', 'sem_cpf'), achou('p1')], []);
+    expect(await separarEstoque(sb, [{ id: 'p1', numero_processo: cnj(1) }], Date.now())).toEqual({
+      prontos: 1,
+      esperando: 0,
+    });
   });
 });

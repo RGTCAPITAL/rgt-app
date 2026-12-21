@@ -13,6 +13,7 @@ vi.mock('@/lib/triagem/tribunal', () => ({
   consultarTribunal: vi.fn(),
   consultasDoDia: vi.fn(async () => 0),
   juditConfigurada: () => true,
+  juditSemSaldo: vi.fn(async () => false),
   limiteDoDia: () => 5,
   SEM_DADOS: 'sem dados',
 }));

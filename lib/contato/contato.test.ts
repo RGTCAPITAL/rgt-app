@@ -601,3 +601,27 @@ describe('precisaOutraFonte', () => {
     expect(precisaOutraFonte(consolidar([falecido], HOJE), 10_000, regra).precisa).toBe(true);
   });
 });
+
+describe('endereço da Direct Data', () => {
+  const resposta = (enderecos?: unknown) => ({
+    metaDados: { resultado: 'Sucesso' },
+    retorno: { cpf: '52998224725', nome: 'Pessoa de Teste', enderecos },
+  });
+  it('vira uma linha, sem repetir, e chega no contato consolidado', () => {
+    const e = {
+      logradouro: 'Rua de Teste',
+      numero: '10',
+      bairro: 'Centro',
+      cidade: 'Maceió',
+      uf: 'AL',
+      cep: '57000000',
+    };
+    const lido = lerDirectData(resposta([e, e, {}]));
+    expect(consolidar([lido], '2026-12-21').enderecos).toEqual([
+      'Rua de Teste, 10 - Centro, Maceió/AL - CEP 57000-000',
+    ]);
+  });
+  it('sem endereço, lista vazia', () => {
+    expect(lerDirectData(resposta()).enderecos).toEqual([]);
+  });
+});

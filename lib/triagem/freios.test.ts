@@ -251,6 +251,16 @@ it('a decisão recusa campo a mais ou faltando', () => {
 });
 
 describe('pago em parte: uma pessoa decide (Renato, 17/12/2026)', () => {
+  it.each([
+    ['Não há sinal disso no texto.', 'BOM'],
+    ['Sim, em 2024.', 'CONFERIR'],
+  ])('a pergunta sozinha não é afirmação: resposta "%s" vira %s', (resposta, esperado) => {
+    const duvidas = [
+      { pergunta: 'Já recebeu uma parte por prioridade?', como_resolveu: 'Leitura', resposta },
+    ];
+    expect(aplicarFreios(bom({ duvidas }), LIDO).decisao).toBe(esperado);
+  });
+
   const lido = `${LIDO} Requisição da parcela superpreferencial paga.`;
   const prova = [{ trecho: 'parcela superpreferencial paga', data: '2026-12-01' }];
   const decide = (extra: Partial<DecisaoIA>) =>

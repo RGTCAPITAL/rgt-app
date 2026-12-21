@@ -178,7 +178,9 @@ async function coletarComRetentativa(dia) {
 }
 
 const PARADAS = {
-  meta: 'bateu a meta de "Vale ligar" esperando a gestão',
+  meta: 'bateu a meta de "Vale ligar" com telefone esperando a gestão',
+  contato:
+    'já há aprovados demais esperando telefone: resolva o CPF e rode --so-contato antes de ler mais',
   limite: 'chegou no limite de gasto do dia da leitura automática',
   erros: 'três falhas seguidas do sistema (saldo da IA, IA ou banco fora do ar)',
   acabou: 'não sobrou processo para ler',
@@ -238,9 +240,11 @@ async function soContato() {
         ? 'três falhas seguidas (veja o erro acima)'
         : d.parou === 'tempo'
           ? 'uma volta inteira sem conseguir buscar ninguém'
-          : MAX && todos.length >= Number(MAX)
-            ? 'buscou o máximo pedido'
-            : 'não sobrou ninguém pra buscar';
+          : d.parou === 'sem_saldo'
+            ? 'a Judit está SEM SALDO: recarregue e rode de novo (ou use --sem-tribunal para buscar só quem tem CPF de graça)'
+            : MAX && todos.length >= Number(MAX)
+              ? 'buscou o máximo pedido'
+              : 'não sobrou ninguém pra buscar';
     l(
       `Parou: ${motivo}. Fonte: ${d.fonte} · ${todos.length} tentados · ${todos.filter((c) => c.telefones > 0).length} com telefone · ${todos.filter((c) => c.whatsapp).length} com WhatsApp.`,
     );
@@ -305,8 +309,10 @@ async function ler() {
       );
     }
     for (const c of d.contatos ?? []) l(linhaDoContato(c));
+    if (d.semSaldoJudit)
+      l('  ATENÇÃO: a Judit está SEM SALDO. Sem CPF, não há telefone: recarregue.');
     l(
-      `  volta: ${d.conferidos ?? 0} olhados de graça · ${d.lidos.length} lidos pela IA · "Vale ligar" esperando ${d.prontos} de ${d.meta} · gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}`,
+      `  volta: ${d.conferidos ?? 0} olhados de graça · ${d.lidos.length} lidos pela IA · "Vale ligar" com telefone ${d.prontos} de ${d.meta} (${d.esperando} esperando telefone) · gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}`,
     );
     // Uma volta que leu sem terminar em erro: a próxima instabilidade ganha outra chance.
     if (d.lidos.length > 0 && d.parou !== 'erros') tentouDepoisDeErro = false;
@@ -328,7 +334,7 @@ async function ler() {
       continue;
     }
     l(
-      `Parou: ${PARADAS[d.parou] ?? d.parou}. ${total} lidos nesta sessão; "Vale ligar" esperando ${d.prontos} de ${d.meta}; gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}.`,
+      `Parou: ${PARADAS[d.parou] ?? d.parou}. ${total} lidos nesta sessão; "Vale ligar" com telefone ${d.prontos} de ${d.meta} (${d.esperando} esperando telefone); gasto do dia US$ ${d.gastoDia.toFixed(2)} de ${d.limiteUsd.toFixed(2)}.`,
     );
     return;
   }

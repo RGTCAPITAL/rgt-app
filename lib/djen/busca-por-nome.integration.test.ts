@@ -40,15 +40,16 @@ describe.skipIf(!RODAR)('busca por nome — DJEN vivo', () => {
     expect(r.avisos.join(' ')).toMatch(/casa o nome literalmente/i);
   }, 120_000);
 
-  it('os 9 processos da Maria Antonia no TRT19 são todos de devedor privado', async () => {
+  it('Maria Antonia no TRT19: nome comum, a maioria é de devedor privado', async () => {
     // O caso que justifica a feature: nome comum, muitos processos, nenhum
-    // que possa virar precatório. Se um dia aparecer devedor público aqui,
-    // é mudança real no mundo — vale olhar, não só consertar o teste.
+    // que pudesse virar precatório até outubro de 2026. Desde então saíram dois
+    // contra a União (conferido em 21/12/2026): a União é o único devedor
+    // público esperado aqui. O aviso de "nenhum" está no teste unitário.
     const r = await buscarPorNome('Maria Antonia dos Santos', { tribunais: ['TRT19'] });
 
-    expect(r.processos.length).toBeGreaterThanOrEqual(5);
-    expect(r.comprados).toBe(0);
-    expect(r.avisos.join(' ')).toMatch(/nenhum dos \d+ processos tem devedor público/i);
+    const publicos = r.processos.filter((p) => p.comprado);
+    expect(r.processos.length - publicos.length).toBeGreaterThanOrEqual(5);
+    expect(publicos.every((p) => p.classe === 'federal')).toBe(true);
   }, 120_000);
 
   it('acha a Maria Sofia contra a União pelo nome incompleto', async () => {

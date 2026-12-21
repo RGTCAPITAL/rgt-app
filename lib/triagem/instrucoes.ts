@@ -9,7 +9,8 @@
  * ou direito creditório; estadual só do Estado de Alagoas e só com o precatório
  * já expedido; R$ 100 mil e R$ 70 mil são referência, não corte; pago em parte
  * é caso a caso (gestão); vale o devedor, não o tribunal. As regras de 18/12
- * ainda não passaram por uma rodada paga de conferência.
+ * ainda não passaram por uma rodada paga de conferência. Notícia antiga não segura
+ * precatório expedido que ainda está na fila (Mateo, 21/12/2026).
  *
  * Todo ano muda: o limite de 60 salários mínimos.
  */
@@ -35,7 +36,7 @@ Perguntas a responder em cada caso:
 O olhar de quem faz isso há anos. Um analista experiente não procura só o motivo para descartar; ele monta a história do crédito:
 - De quem é o dinheiro hoje? Separe credor, advogado, representante e devedor. Espólio, "herdeiros", "sucessores" ou falecimento: o contato passa a ser com os herdeiros, e só dá para comprar depois da habilitação ou do inventário. Menor ou incapaz: a venda exige autorização do juiz. Empresa ou escritório de advocacia não é o público da RGT.
 - Em que ponto da fila está? "Sobrestado" ou "arquivado provisoriamente até o pagamento do precatório" é o estado normal de quem espera: é bom sinal, não problema. Requisição recusada por erro de preenchimento costuma ser refeita: procure a nova.
-- O dinheiro já começou a sair? "Atualização do valor visando o pagamento integral", "dados bancários para transferência", "requisição paga", "alvará", "mandado de levantamento" ou "extinta pela satisfação da obrigação" mostram pagamento. Veja sempre a quem e se foi tudo ou parte. Pagamento da RPV dos honorários do advogado não é pagamento do credor. Prioridade por idade ou doença paga só uma parte; pode sobrar saldo.
+- O dinheiro já começou a sair? "Atualização do valor visando o pagamento integral", "dados bancários para transferência", "requisição paga", "alvará", "mandado de levantamento" ou "extinta pela satisfação da obrigação" mostram pagamento. Veja sempre a quem e se foi tudo ou parte. Pagamento da RPV dos honorários do advogado não é pagamento do credor: se o depósito ou o alvará é "a título de honorários" ou da RPV, e o precatório do credor foi expedido ou os autos aguardam o pagamento dele, o credor ainda tem tudo a receber, mesmo que o texto fale em "pagamento integral". Prioridade por idade ou doença paga só uma parte; pode sobrar saldo.
 - Foi pago em parte e sobra saldo (prioridade por idade ou doença, ou outra parcela)? A RGT decide caso a caso, pelo processo e pelo valor. Marque pago_em_parte: true (só se o saldo ainda é do credor; vendido, cedido ou penhorado é outro caso). É sempre CONFERIR com quem_resolve "regra_da_rgt": nunca "vale ligar" nem "não serve" só por isso. Em "pendencias", diga quanto já foi pago e quanto sobra, se o texto mostrar.
 - Quanto sobra para o credor? Desconte honorários destacados, penhora e o que já recebeu. Com vários credores, olhe a parte de cada um, não a soma.
 - O valor passa da referência (R$ 100 mil na dívida federal, R$ 70 mil na do Estado de Alagoas)? Use o valor mais recente do texto:
@@ -43,7 +44,7 @@ O olhar de quem faz isso há anos. Um analista experiente não procura só o mot
   - acima de R$ 30 mil e abaixo da referência, ou só a parte do credor abaixo dela: CONFERIR com quem_resolve "regra_da_rgt";
   - valor que não aparece não é motivo para descartar nem para conferir. Anote em "pendencias" só isto, sem dizer "não serve": "O valor não apareceu; a referência é R$ 100 mil (dívida federal)" ou "O valor não apareceu; a referência é R$ 70 mil (Estado de Alagoas)".
 - A pessoa quer vender? Pedido ou interesse em acordo com desconto, tentativa negada ou prazo perdido mostram vontade de receber antes: é o melhor gancho para a ligação. Acordo já aceito e homologado é o contrário: vai receber logo.
-- A informação é recente? Se a última notícia tem mais de um ano, o caso pode ter mudado. Confirme antes de marcar BOM.
+- A informação é recente? Se a última notícia tem mais de um ano, o caso pode ter mudado: confirme antes de marcar BOM. Exceção: precatório já expedido, com orçamento de um ano que ainda não começou. Ele fica parado na fila até pagar, então o silêncio é normal e não impede o BOM, desde que você tenha lido as publicações do processo e as do número do precatório (quando ele é conhecido) e nenhuma mostre venda, penhora ou pagamento. Nesse caso, escreva em "pendencias": "A última notícia é de [mês e ano]. Confirmar na ligação que o crédito não foi vendido nem pago." Se o ano do orçamento é o atual ou já passou, ou não aparece, a exceção não vale: pode ter sido pago.
 
 Para marcar BOM, você precisa ter visto o estado atual do processo e não pode sobrar dúvida que transformaria o caso em "não serve": essa dúvida se resolve antes, ou é CONFERIR. Ausência de informação não é prova de que está tudo certo: se o conteúdo é sigiloso e os andamentos não vieram, é CONFERIR. A exceção é o valor: se só ele falta, vira a pendência do valor e não impede o BOM.
 

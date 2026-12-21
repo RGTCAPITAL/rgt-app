@@ -16,6 +16,7 @@ import {
 } from '@/lib/triagem/fila-leitura';
 import { inicioDoDia, limiteUsdDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { lerProcesso } from '@/lib/triagem/ler';
+import { listaDoProcesso } from '@/lib/triagem/lista-oficial';
 import { comMesmoCredor } from '@/lib/triagem/mesmo-credor';
 import { olharEGuardar } from '@/lib/triagem/olhada-guardada';
 import {
@@ -23,6 +24,7 @@ import {
   consultasDoDia,
   consultasGuardadas,
   juditConfigurada,
+  juditSemSaldo,
   limiteDoDia,
   SEM_DADOS,
 } from '@/lib/triagem/tribunal';
@@ -114,7 +116,9 @@ async function rodar(req: Request): Promise<NextResponse> {
     // A passada que relê os "Conferir" à espera do tribunal só solta quantos
     // cabem nas consultas que sobraram hoje pra leitura automática.
     const vagasTribunal = usarTribunal
-      ? { n: Math.max(0, consultasRobo - (await consultasDoDia(sb, meiaNoite))) }
+      ? (await juditSemSaldo(sb))
+        ? { n: 0 }
+        : { n: Math.max(0, consultasRobo - (await consultasDoDia(sb, meiaNoite))) }
       : undefined;
     const conferidos = { n: 0 };
     const simular = url.searchParams.get('simular') === '1';
@@ -142,7 +146,9 @@ async function rodar(req: Request): Promise<NextResponse> {
       consultarTribunal(sb, cnj, null, meiaNoite, consultasRobo, ate);
     const dataBr = hoje.split('-').reverse().join('/');
     const limiteUsd = Math.min(numeroDoAmbiente('LEITURA_LIMITE_USD_DIA', 4), limiteUsdDia());
-    const r = await rodarVolta(bancoDaVolta(sb, meiaNoite, opcoes, limiteUsd), {
+    const buscarTelefone = contatoAutomaticoLigado() && url.searchParams.get('contato') !== '0';
+    const r = await rodarVolta(bancoDaVolta(sb, meiaNoite, opcoes, limiteUsd, buscarTelefone), {
+      exigeTelefone: buscarTelefone,
       limiteUsdDia: limiteUsd,
       metaProntos: await metaDoDia(sb),
       tempoMs,
@@ -169,7 +175,7 @@ async function rodar(req: Request): Promise<NextResponse> {
           dataBr,
           usarTribunal ? tribunal : async () => SEM_DADOS,
           c.direto,
-          { tribunal: dados },
+          { tribunal: dados, lista: await listaDoProcesso(sb, c.id) },
         );
         return comMesmoCredor(sb, c.id, lida);
       },
@@ -178,7 +184,7 @@ async function rodar(req: Request): Promise<NextResponse> {
     // Fonte: CONTATO_FONTE (lib/contato/buscar.ts).
     // Falha aqui não derruba a volta: a leitura já está gravada.
     let contatos: Awaited<ReturnType<typeof contatoDosBons>> = [];
-    if (contatoAutomaticoLigado() && url.searchParams.get('contato') !== '0') {
+    if (buscarTelefone) {
       try {
         contatos = await contatoDosBons(
           sb,
@@ -189,7 +195,9 @@ async function rodar(req: Request): Promise<NextResponse> {
       }
     }
     // `conferidos`: consultas ao Diário da passada 3. A volta andou mesmo sem ler.
-    return NextResponse.json({ ...r, conferidos: conferidos.n, contatos });
+    // `semSaldoJudit`: aviso só para quem roda o robô, não aparece em tela.
+    const semSaldoJudit = usarTribunal && (await juditSemSaldo(sb).catch(() => false));
+    return NextResponse.json({ ...r, conferidos: conferidos.n, contatos, semSaldoJudit });
   } catch (err) {
     console.error('[cron/leitura] abortou:', err);
     return NextResponse.json({ erro: 'falha_na_leitura' }, { status: 500 });

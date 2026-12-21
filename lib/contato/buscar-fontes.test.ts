@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/triagem/tribunal', () => ({ consultarTribunal: vi.fn() }));
+vi.mock('@/lib/triagem/tribunal', () => ({
+  consultarTribunal: vi.fn(),
+  juditSemSaldo: vi.fn(async () => false),
+}));
 vi.mock('./credilink', () => ({
   lerCredilink: (json: { nome: string; cpf: string }) => ({
     fonte: 'credilink',
@@ -12,7 +15,7 @@ vi.mock('./credilink', () => ({
 }));
 vi.mock('./consolidar', () => ({ consolidar: () => ({ telefones: [] }) }));
 
-import { consultarTribunal } from '@/lib/triagem/tribunal';
+import { consultarTribunal, juditSemSaldo } from '@/lib/triagem/tribunal';
 import { buscarContato } from './buscar';
 
 // CPFs inventados com dígito verificador válido.
@@ -158,6 +161,14 @@ describe('buscarContato: a chave CONTATO_FONTE', () => {
     expect(consultas).toEqual([]);
     expect(r).toMatchObject({ ok: true, encontrado: false, contato: null });
     expect(gravado[0]).toMatchObject({ erro: 'sem_cpf', custo_brl: 0, cpf_origem: null });
+  });
+
+  it('sem CPF porque a Judit está sem saldo: é falha, e dá pra tentar de novo', async () => {
+    comDD();
+    vi.mocked(juditSemSaldo).mockResolvedValueOnce(true);
+    const r = await buscarContato(sb, pedido);
+    expect(r).toMatchObject({ ok: false, semSaldo: true });
+    expect(gravado[0]).toMatchObject({ erro: 'judit_sem_saldo', custo_brl: 0 });
   });
 
   it('sem saldo ou token recusado é falha, não "não achou"', async () => {

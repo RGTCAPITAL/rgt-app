@@ -57,10 +57,19 @@ export type ItemIA = {
 
 const chave = (numero: string, id: string) => normalizarCnj(numero) || id;
 
-/** Por que um "Vale ligar" não pode ser distribuído, e em que lista ele cai. */
-function travaDoBom(l: LeituraDoBanco): { visao: VisaoIA; motivo: string } | null {
+type Trava = { visao: VisaoIA; motivo: string };
+
+/** Quem deve não serve, diga a IA o que disser: vale para qualquer decisão. */
+function travaDoDevedor(l: LeituraDoBanco): Trava | null {
   if (l.esfera === 'estadual' && estadoPeloNome(l.devedor ?? '') === 'outro')
     return { visao: 'nao-serve', motivo: 'Dívida de outro estado: a RGT só compra a de Alagoas.' };
+  if (l.esfera === 'municipal')
+    return { visao: 'nao-serve', motivo: 'Dívida de município: a RGT não compra.' };
+  return null;
+}
+
+/** Por que um "Vale ligar" não pode ser distribuído, e em que lista ele cai. */
+function travaDoBom(l: LeituraDoBanco): Trava | null {
   if (temAlertaGrave(l.processo.red_flags))
     return {
       visao: 'ia-conferir',
@@ -98,16 +107,22 @@ export function separarListas(
   for (const [k, l] of ultima) {
     if (jaNoCrm.has(k)) continue;
     if (!(STATUS_NA_FILA as readonly string[]).includes(l.processo.status)) continue;
-    const trava = l.decisao === 'BOM' ? travaDoBom(l) : null;
+    const trava =
+      l.decisao === 'DESCARTAR'
+        ? null
+        : (travaDoDevedor(l) ?? (l.decisao === 'BOM' ? travaDoBom(l) : null));
     const contato = telefoneParaLigar(buscas.get(l.prospeccao_id));
     const doTexto = Number(l.valor) > 0 ? Number(l.valor) : null;
     const cadastro = l.processo.valor_face === null ? null : Number(l.processo.valor_face);
     itens.push({
       id: l.prospeccao_id,
       visao:
-        l.decisao !== 'BOM'
+        trava?.visao ??
+        (l.decisao !== 'BOM'
           ? VISAO_DA_DECISAO[l.decisao]
-          : (trava?.visao ?? (contato.telefone ? 'prontos' : 'sem-telefone')),
+          : contato.telefone
+            ? 'prontos'
+            : 'sem-telefone'),
       telefone: contato.telefone?.numero ?? null,
       whatsapp: contato.telefone?.whatsapp === true,
       faltaTelefone: l.decisao === 'BOM' ? contato.falta : null,

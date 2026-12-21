@@ -95,9 +95,22 @@ function provaOutroEstado(l: PrimeiraLeitura): boolean {
   );
 }
 
+/**
+ * "Já pago" de dívida que a RGT compra nunca sai só com a IA barata: ela tomava
+ * o pagamento dos honorários do advogado como pagamento do credor (2 dos 18 "já
+ * pago" da noite de 20/12/2026, um de R$ 239 mil). Quem confere quem recebeu é a
+ * IA forte. Só tira aqui se quem deve já não serve.
+ */
+function pagoPrecisaConferir(l: PrimeiraLeitura): boolean {
+  if (l.motivo !== 'pago') return false;
+  if (l.esfera === 'municipal' || l.esfera === 'privada') return false;
+  return !(l.esfera === 'estadual' && estadoPeloNome(l.devedor) === 'outro');
+}
+
 /** Puro: a leitura tira o processo, com prova que existe no texto? */
 export function tiraComProva(l: PrimeiraLeitura, lido: string): boolean {
   if (l.motivo === 'nenhum' || !l.vale_para_o_credito_inteiro) return false;
+  if (pagoPrecisaConferir(l)) return false;
   // Com vários credores, o pagamento ou a venda de um não fecha o dos outros.
   // Quem deve é o mesmo para todos, então município e outro estado valem.
   const peloDevedor = l.motivo === 'municipio' || l.motivo === 'outro_estado';

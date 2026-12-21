@@ -80,6 +80,25 @@ export function ContatoSecao({ prospeccaoId }: { prospeccaoId: string }) {
               ))}
             </ul>
           )}
+          {(c.contato?.emails ?? []).length > 0 && (
+            <p className="text-xs text-neutral-600">
+              <span className="font-medium text-neutral-800">E-mail:</span>{' '}
+              {c
+                .contato!.emails.slice(0, 3)
+                .map((e) => e.email)
+                .join(' · ')}
+            </p>
+          )}
+          {(c.contato?.enderecos ?? []).length > 0 && (
+            <div className="text-xs text-neutral-600">
+              <p className="font-medium text-neutral-800">Endereço</p>
+              <ul>
+                {c.contato!.enderecos!.slice(0, 3).map((e) => (
+                  <li key={e}>{e}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </section>

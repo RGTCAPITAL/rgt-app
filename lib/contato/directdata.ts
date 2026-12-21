@@ -30,6 +30,18 @@ type Bruto = Record<string, unknown>;
 const lista = (v: unknown): Bruto[] =>
   Array.isArray(v) ? v.filter((x): x is Bruto => !!x && typeof x === 'object') : [];
 
+/** "Rua X, 10, Apto 2 - Bairro, Cidade/UF - CEP 57000-000", só com o que veio. */
+function linhaDoEndereco(e: Bruto): string | null {
+  const t = (v: unknown) => textoOuNull(v === undefined || v === null ? '' : String(v));
+  const rua = [t(e.logradouro), t(e.numero), t(e.complemento)].filter(Boolean).join(', ');
+  const cidade = [t(e.cidade), t(e.uf)].filter(Boolean).join('/');
+  const lugar = [t(e.bairro), cidade].filter(Boolean).join(', ');
+  if (!rua && !lugar) return null;
+  const cep = (t(e.cep) ?? '').replace(/\D/g, '');
+  const cepBonito = cep.length === 8 ? `CEP ${cep.slice(0, 5)}-${cep.slice(5)}` : '';
+  return [rua, lugar, cepBonito].filter(Boolean).join(' - ');
+}
+
 /** Situações da Receita que são, na prática, "a pessoa morreu". */
 const SITUACAO_FALECIDO = /FALECID|OBITO|ÓBITO/i;
 
@@ -89,6 +101,14 @@ export function lerDirectData(resposta: unknown): ResultadoFonte {
         : null))
     : null;
 
+  const enderecos = [
+    ...new Set(
+      lista(ret.enderecos)
+        .map(linhaDoEndereco)
+        .filter((e): e is string => !!e),
+    ),
+  ];
+
   const parentes: Parente[] = lista(ret.parentescos)
     .map((p) => {
       const nome = textoOuNull(p.nome);
@@ -114,6 +134,7 @@ export function lerDirectData(resposta: unknown): ResultadoFonte {
     obitoData,
     telefones,
     emails,
+    enderecos,
     parentes,
   };
 }

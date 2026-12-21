@@ -66,6 +66,8 @@ export type ResultadoFonte = {
   obitoData: string | null;
   telefones: Telefone[];
   emails: string[];
+  /** Uma linha por endereço, na ordem da fonte. Ausente = a fonte não informa. */
+  enderecos?: string[];
   parentes: Parente[];
 };
 
@@ -84,6 +86,8 @@ export type ContatoConsolidado = {
   /** Já em ordem: o primeiro é pra quem o estagiário liga primeiro. */
   telefones: TelefoneConsolidado[];
   emails: EmailConsolidado[];
+  /** Ausente nas buscas feitas antes de 21/12/2026. */
+  enderecos?: string[];
   obito: Obito;
   obitoData: string | null;
   dataNascimento: string | null;

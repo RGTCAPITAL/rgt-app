@@ -136,6 +136,22 @@ describe('separarListas', () => {
     expect(separar([a], { a: busca() }, [NUM])).toEqual([]);
   });
 
+  it('outro estado e município não ocupam o jurídico, diga a IA o que disser', () => {
+    const outro = { esfera: 'estadual', devedor: 'Estado do Rio Grande do Sul' };
+    const itens = separar([
+      leitura('a', { decisao: 'CONFERIR', ...outro }),
+      leitura('b', { decisao: 'ACOMPANHAR', ...outro }),
+      leitura('c', { decisao: 'BOM', esfera: 'municipal', devedor: 'Município de Teste' }),
+      leitura('d', { decisao: 'CONFERIR', esfera: 'estadual', devedor: 'Estado de Alagoas' }),
+    ]);
+    expect(itens.map((i) => i.visao)).toEqual([
+      'nao-serve',
+      'nao-serve',
+      'nao-serve',
+      'ia-conferir',
+    ]);
+  });
+
   it('bom com alerta grave, sem nome ou de outro estado não fica pronto', () => {
     const itens = separar(
       [
