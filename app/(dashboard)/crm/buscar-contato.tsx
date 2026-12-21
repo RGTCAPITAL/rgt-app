@@ -28,10 +28,13 @@ const ORIGEM: Record<string, string> = {
  */
 export function BuscarContato({
   leadId,
+  jaAchou,
   onUsarTelefone,
   onUsarCpf,
 }: {
   leadId: string;
+  /** Já existe contato achado: buscar de novo paga outra vez. */
+  jaAchou: boolean;
   onUsarTelefone: (numero: string) => void;
   onUsarCpf: (cpf: string) => void;
 }) {
@@ -50,7 +53,10 @@ export function BuscarContato({
         <div>
           <p className="font-medium">Contato do credor</p>
           <p className="text-xs text-neutral-500">
-            {r?.ok ? `${NOME_FONTE[r.fonte]} · ` : ''}cada busca é cobrada
+            {r?.ok ? `${NOME_FONTE[r.fonte]} · ` : ''}
+            {jaAchou && !r
+              ? 'já temos o contato; só busque de novo se os números não servirem'
+              : 'cada busca é cobrada'}
           </p>
         </div>
         <button
@@ -59,7 +65,7 @@ export function BuscarContato({
           disabled={pending}
           className="h-8 rounded-md bg-neutral-900 px-3 text-xs font-medium text-white disabled:opacity-60"
         >
-          {pending ? 'Buscando…' : r ? 'Buscar de novo' : 'Buscar contato'}
+          {pending ? 'Buscando…' : r || jaAchou ? 'Buscar de novo' : 'Buscar contato'}
         </button>
       </div>
 

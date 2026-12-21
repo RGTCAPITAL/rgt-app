@@ -6,6 +6,7 @@ import { criarLead, atualizarLead } from './actions';
 import { abrirCredor } from './historico-actions';
 import { ORIGEM_LEAD, STATUS_LEAD, labelOrigem } from '@/lib/leads';
 import type { ItemHistorico } from '@/lib/crm/historico';
+import type { ParaLigar } from '@/lib/crm/para-ligar';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -32,6 +33,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { BuscarContato } from './buscar-contato';
+import { ParaLigarSecao } from './para-ligar';
+import { paraLigarDoCredor } from './para-ligar-action';
 
 export type DonoOption = { id: string; nome: string | null };
 
@@ -121,6 +124,19 @@ export function LeadForm({
   );
   const [erro, setErro] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [paraLigar, setParaLigar] = useState<ParaLigar | null>(null);
+  const editandoId = editando?.id;
+
+  useEffect(() => {
+    if (!editandoId) return;
+    let vivo = true;
+    paraLigarDoCredor(editandoId)
+      .then((r) => vivo && setParaLigar(r))
+      .catch(() => {}); // extra do cartão: sem ele, o cadastro segue igual
+    return () => {
+      vivo = false;
+    };
+  }, [editandoId]);
 
   // Tirar o credor de quem já era dono pede motivo (o banco também cobra).
   const tirandoDeAlguem = Boolean(editando?.dono_id) && donoId !== editando?.dono_id;
@@ -177,6 +193,9 @@ export function LeadForm({
         )}
 
         {editando && <StatusVinculo lead={editando} />}
+        {paraLigar && (
+          <ParaLigarSecao dados={paraLigar} onUsarTelefone={(n) => setTelefone(fmtTelefone(n))} />
+        )}
         {editando && <Historico key={editando.id} leadId={editando.id} />}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -216,6 +235,7 @@ export function LeadForm({
             <div className="sm:col-span-2">
               <BuscarContato
                 leadId={editando.id}
+                jaAchou={paraLigar?.jaAchou ?? false}
                 onUsarTelefone={(n) => setTelefone(fmtTelefone(n))}
                 onUsarCpf={(c) => setCpfCnpj(fmtCpfCnpj(c))}
               />
