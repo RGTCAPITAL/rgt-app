@@ -180,7 +180,9 @@ export function LeadForm({
 
   return (
     <Dialog open={aberto} onOpenChange={(open) => !open && !pending && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      {/* Coluna única travada na largura da janela: uma linha longa do histórico
+          (texto cortado com "…") alargava o cartão inteiro no celular. */}
+      <DialogContent className="max-h-[90vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{editando ? 'Editar credor' : 'Novo credor'}</DialogTitle>
         </DialogHeader>

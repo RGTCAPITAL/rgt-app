@@ -67,8 +67,8 @@ export async function convidarUsuario(
   // O `?next=` fica mesmo sem uso: o modelo do e-mail emenda com `&token_hash=`
   // (supabase/templates/convite.html), então o endereço precisa já ter um `?`.
   // O callback reconhece type=invite e manda pra /criar-senha.
-  const { error } = await admin.auth.admin.inviteUserByEmail(emailLimpo, {
-    data: { nome: nomeLimpo, perfil },
+  const { data: convite, error } = await admin.auth.admin.inviteUserByEmail(emailLimpo, {
+    data: { nome: nomeLimpo },
     redirectTo: `${origin}/auth/callback?next=/criar-senha`,
   });
 
@@ -79,6 +79,17 @@ export async function convidarUsuario(
     }
     // O convite depende de SMTP configurado no projeto Supabase
     return { ok: false, error: `Falha ao enviar convite: ${error.message}` };
+  }
+
+  // Toda conta nasce desativada (migration 069: o perfil nunca vem de quem se
+  // cadastra). O convite do admin é o que ativa, com o perfil escolhido aqui.
+  const { error: erroAtivar } = await admin.rpc('ativar_convidado', {
+    p_user: convite.user.id,
+    p_perfil: perfil,
+  });
+  if (erroAtivar) {
+    console.error('[convite] falha ao ativar', erroAtivar);
+    return { ok: false, error: 'O convite saiu, mas não consegui ativar a conta. Tente de novo.' };
   }
 
   revalidatePath('/admin/usuarios');

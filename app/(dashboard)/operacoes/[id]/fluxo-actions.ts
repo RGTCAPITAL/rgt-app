@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { carregarContextoFluxo, type OpFluxo } from '@/lib/fluxo/carregar';
+import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
 import { ehTarefaDoFluxo, podeFazer, TAREFA, type Acao } from '@/lib/fluxo/passagens';
 
 /**
@@ -79,11 +80,10 @@ async function passar(supabase: Supa, op: OpFluxo, userId: string, p: Passagem):
   if (p.juridicoId) update.juridico_id = p.juridicoId;
   if (p.campos) Object.assign(update, p.campos);
   if (Object.keys(update).length) {
-    const { error } = await supabase.from('operacoes').update(update).eq('id', op.id);
-    if (error) {
-      console.error('[fluxo] falha ao passar a operação', error);
-      return { ok: false, error: 'Não consegui passar a operação.' };
-    }
+    // Pelo servidor: o banco não deixa o login do estagiário/advogado mudar
+    // etapa e responsável direto (a regra foi conferida em `preparar`).
+    const r = await atualizarOperacaoComo(op.id, userId, update);
+    if (!r.ok) return { ok: false, error: 'Não consegui passar a operação.' };
   }
 
   // Daqui pra baixo é registro: a passagem já aconteceu, então falha só vai pro log.

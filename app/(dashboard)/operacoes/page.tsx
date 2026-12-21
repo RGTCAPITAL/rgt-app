@@ -251,12 +251,13 @@ export default async function OperacoesPage({
     return qs ? `/operacoes?${qs}` : '/operacoes';
   };
 
-  const botaoNova = (
-    <Link href="/operacoes/nova" className={classeBotaoTopo('operacoes')}>
-      <Plus className="size-4" />
-      Nova operação
-    </Link>
-  );
+  const botaoNova =
+    usuario?.perfil?.slug === 'juridico' ? null : (
+      <Link href="/operacoes/nova" className={classeBotaoTopo('operacoes')}>
+        <Plus className="size-4" />
+        Nova operação
+      </Link>
+    );
 
   if (semNenhuma) {
     return (

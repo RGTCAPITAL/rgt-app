@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseDinheiroBR } from '@/lib/leads-import';
 
 export const TIPOS_ATIVO = [
   { value: 'precatorio', label: 'Precatório' },
@@ -110,16 +111,16 @@ export const step2Schema = z
     valor_principal: z
       .string()
       .min(1, 'Informe o valor principal')
-      .refine((v) => Number(v.replace(',', '.')) >= 0, 'Valor inválido'),
+      .refine((v) => parseDinheiroBR(v) !== null, 'Valor inválido'),
     valor_juros: z
       .string()
       .min(1, 'Informe o valor dos juros')
-      .refine((v) => Number(v.replace(',', '.')) >= 0, 'Valor inválido'),
+      .refine((v) => parseDinheiroBR(v) !== null, 'Valor inválido'),
     valor_selic: z
       .string()
       .optional()
       .or(z.literal(''))
-      .refine((v) => !v || Number(v.replace(',', '.')) >= 0, 'Valor inválido'),
+      .refine((v) => !v || parseDinheiroBR(v) !== null, 'Valor inválido'),
     retencao_honorarios_pct: z.string().refine((v) => {
       const n = Number(v.replace(',', '.'));
       return n >= 0 && n <= 100;

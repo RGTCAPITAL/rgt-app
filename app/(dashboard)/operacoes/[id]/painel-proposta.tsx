@@ -97,6 +97,7 @@ export function PainelProposta({
           precoAceito={preco.aceito}
           precoProposto={preco.atual}
           variante="resposta"
+          podeResponder={podeEditar}
         />
       </CardContent>
     </Card>

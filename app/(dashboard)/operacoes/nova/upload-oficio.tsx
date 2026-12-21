@@ -5,9 +5,16 @@ import { toast } from 'sonner';
 import { FileUp, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { extrairDoOficio } from './ia-actions';
+import { extrairDoOficio, prepararLeituraOficio, type ExtrairResult } from './ia-actions';
 import type { CampoRevisao, RevisaoOficio } from '@/lib/ia/resolver';
 import type { Confianca } from '@/lib/ia/schema';
+import {
+  BUCKET_DOCUMENTOS,
+  BYTES_PARA_CONFERIR,
+  ERRO_ENVIO,
+  tipoPelosBytes,
+} from '@/lib/documentos/arquivo';
+import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 
 type Props = {
@@ -15,6 +22,32 @@ type Props = {
   /** Merge no estado do passo correspondente. Devolve as chaves realmente aplicadas. */
   onAplicar: (passo: 1 | 2, patch: Record<string, string | boolean>) => void;
 };
+
+/**
+ * O PDF vai do navegador direto para o Storage (URL assinada) e a action lê de
+ * lá: pela action ele não passaria (1 MB; na Vercel, ~4,5 MB). Nunca lança.
+ */
+async function lerOficio(file: File): Promise<ExtrairResult> {
+  try {
+    const inicio = new Uint8Array(await file.slice(0, BYTES_PARA_CONFERIR).arrayBuffer());
+    if (tipoPelosBytes(inicio) !== 'application/pdf') {
+      return { ok: false, error: 'Esse arquivo não é PDF. Envie o ofício em PDF.' };
+    }
+    const prep = await prepararLeituraOficio({ bytes: file.size });
+    if (!prep.ok) return prep;
+    const { error } = await createClient()
+      .storage.from(BUCKET_DOCUMENTOS)
+      .uploadToSignedUrl(prep.caminho, prep.token, file, { contentType: 'application/pdf' });
+    if (error) {
+      console.error('[oficio] envio:', error.message);
+      return { ok: false, error: ERRO_ENVIO };
+    }
+    return await extrairDoOficio({ caminho: prep.caminho });
+  } catch (e) {
+    console.error('[oficio] envio:', e);
+    return { ok: false, error: ERRO_ENVIO };
+  }
+}
 
 const CONFIANCA_UI: Record<Confianca, { label: string; classe: string }> = {
   alta: { label: 'alta', classe: 'bg-emerald-100 text-emerald-800' },
@@ -36,11 +69,8 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
     setConferiuValores(false);
     setNomeArquivo(file.name);
 
-    const fd = new FormData();
-    fd.append('file', file);
-
     startTransition(async () => {
-      const res = await extrairDoOficio(fd);
+      const res = await lerOficio(file);
       if (inputRef.current) inputRef.current.value = '';
       if (!res.ok) {
         toast.error(res.error);
@@ -86,8 +116,7 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
           Preenchimento automático pelo ofício
         </div>
         <p className="mt-1">
-          Indisponível: falta configurar <code className="text-xs">ANTHROPIC_API_KEY</code> no
-          ambiente. Enquanto isso, preencha o formulário normalmente.
+          Leitura automática do ofício indisponível no momento. Preencha à mão.
         </p>
       </div>
     );

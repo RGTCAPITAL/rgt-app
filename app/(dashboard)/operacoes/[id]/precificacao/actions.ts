@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import {
   COLUNAS_FATOR_LOA,
@@ -182,21 +183,15 @@ export async function salvarPrecoProposto(
     };
   }
 
-  const { error } = await supabase
-    .from('operacoes')
-    .update({
-      preco_proposto: preco,
-      preco_proposto_em: preco === null ? null : new Date().toISOString(),
-      preco_proposto_por: preco === null ? null : user.id,
-      preco_justificativa: justificativa?.trim() || null,
-      fator_loa_id: preco === null ? null : fatorLoaId,
-    })
-    .eq('id', operacaoId);
-
-  if (error) {
-    console.error('[precificacao] falha ao salvar preço', error);
-    return { ok: false, error: 'Não consegui salvar o preço. Tente de novo.' };
-  }
+  // Pelo servidor: o banco só aceita preço vindo daqui, depois da faixa conferida.
+  const gravou = await atualizarOperacaoComo(operacaoId, user.id, {
+    preco_proposto: preco,
+    preco_proposto_em: preco === null ? null : new Date().toISOString(),
+    preco_proposto_por: preco === null ? null : user.id,
+    preco_justificativa: justificativa?.trim() || null,
+    fator_loa_id: preco === null ? null : fatorLoaId,
+  });
+  if (!gravou.ok) return { ok: false, error: 'Não consegui salvar o preço. Tente de novo.' };
 
   revalidatePath(`/operacoes/${operacaoId}`);
   revalidatePath(`/operacoes/${operacaoId}/precificacao`);

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { indiceEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
 import { veSoOSeu } from '@/lib/auth/perfis';
+import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
 
 type ChangeEtapaResult = { ok: true } | { ok: false; error: string };
 
@@ -33,9 +34,9 @@ export async function mudarEtapa(
 
   const { data: op, error: opError } = await supabase
     .from('operacoes')
-    .select('etapa_atual, preco_aceito')
+    .select('etapa_atual, preco_aceito, preco_proposto')
     .eq('id', operacaoId)
-    .single<{ etapa_atual: string; preco_aceito: boolean | null }>();
+    .single<{ etapa_atual: string; preco_aceito: boolean | null; preco_proposto: number | null }>();
 
   if (opError || !op) return { ok: false, error: 'Operação não encontrada.' };
 
@@ -45,6 +46,10 @@ export async function mudarEtapa(
       ok: false,
       error: `Transição inválida: de "${op.etapa_atual}" não é possível ir direto pra "${novaEtapa}".`,
     };
+  }
+
+  if (novaEtapa === 'aceite' && op.etapa_atual === 'precificacao' && op.preco_proposto === null) {
+    return { ok: false, error: 'Defina o preço antes de mandar a proposta ao credor.' };
   }
 
   const saindoDeAceite = op.etapa_atual === 'aceite' && novaEtapa === 'due_diligence_juridica';
@@ -165,9 +170,54 @@ export async function registrarAceite(
   const update: Record<string, unknown> = { preco_aceito: aceitou };
   if (precoParaSalvar !== null) update.preco_proposto = precoParaSalvar;
 
-  const { error } = await supabase.from('operacoes').update(update).eq('id', operacaoId);
-  if (error) return { ok: false, error: error.message };
+  // Pelo servidor: o banco não aceita aceite vindo direto do login do estagiário.
+  const gravou = await atualizarOperacaoComo(operacaoId, user.id, update);
+  if (!gravou.ok) return gravou;
 
   revalidatePath(`/operacoes/${operacaoId}`);
+  return { ok: true };
+}
+
+/**
+ * "Enviei a proposta": o estagiário salvou o preço, mandou ao credor e a
+ * operação passa pra Aceite, esperando a resposta. Antes só gestão e admin
+ * conseguiam (pelo "Mudar etapa") e o estagiário ficava parado (teste 21/12).
+ */
+export async function enviarProposta(operacaoId: string): Promise<ChangeEtapaResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { ok: false, error: 'Sessão expirada.' };
+
+  const { data: usuario } = await supabase
+    .from('usuarios')
+    .select('perfil:perfis(slug)')
+    .eq('id', user.id)
+    .single<{ perfil: { slug: string } | null }>();
+  const role = usuario?.perfil?.slug ?? '';
+  if (!['admin', 'gestao', 'broker', 'comercial'].includes(role)) {
+    return { ok: false, error: 'Sem permissão pra mandar a proposta.' };
+  }
+
+  // Pelo client da pessoa: se ela não vê a operação, não acha.
+  const { data: op } = await supabase
+    .from('operacoes')
+    .select('etapa_atual, preco_proposto')
+    .eq('id', operacaoId)
+    .single<{ etapa_atual: string; preco_proposto: number | null }>();
+  if (!op) return { ok: false, error: 'Operação não encontrada.' };
+  if (op.etapa_atual !== 'precificacao') {
+    return { ok: false, error: 'A proposta já foi enviada. Atualize a página.' };
+  }
+  if (op.preco_proposto === null) {
+    return { ok: false, error: 'Defina o preço antes de mandar a proposta ao credor.' };
+  }
+
+  const gravou = await atualizarOperacaoComo(operacaoId, user.id, { etapa_atual: 'aceite' });
+  if (!gravou.ok) return gravou;
+
+  revalidatePath(`/operacoes/${operacaoId}`);
+  revalidatePath('/operacoes');
   return { ok: true };
 }

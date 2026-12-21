@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { step1Schema, step2Schema } from './schemas';
 import { titleCase } from '@/lib/formatters';
+import { parseDinheiroBR } from '@/lib/leads-import';
 
 type PayloadNovaOperacao = {
   step1: Record<string, unknown>;
@@ -46,9 +47,10 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
 
   const isBroker = usuarioComPerfil.perfil?.slug === 'broker';
 
-  const valor_principal = parseNumero(s2.data.valor_principal);
-  const valor_juros = parseNumero(s2.data.valor_juros);
-  const valor_selic = s2.data.valor_selic ? parseNumero(s2.data.valor_selic) : 0;
+  // Reais no formato brasileiro ("1.500.000,00"); o schema já recusou o resto.
+  const valor_principal = parseDinheiroBR(s2.data.valor_principal) ?? 0;
+  const valor_juros = parseDinheiroBR(s2.data.valor_juros) ?? 0;
+  const valor_selic = s2.data.valor_selic ? (parseDinheiroBR(s2.data.valor_selic) ?? 0) : 0;
   const valor_total = valor_principal + valor_juros + valor_selic;
 
   const insertRow = {

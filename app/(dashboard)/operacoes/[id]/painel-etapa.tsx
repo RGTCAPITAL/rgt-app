@@ -21,7 +21,7 @@ import { Spinner } from '@/components/ui/spinner';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
 import { AutosSecao } from '../../_autos/autos-secao';
-import { uploadDocumento } from './documentos-actions';
+import { enviarDocumento } from './enviar-documento';
 import { AgendaCartorio, type CartorioMarcado } from './agenda-cartorio';
 import {
   decidirCompra,
@@ -96,7 +96,9 @@ export function PainelEtapa(p: Props) {
   const [pending, startTransition] = useTransition();
   const [texto, setTexto] = useState('');
   const [arquivo, setArquivo] = useState<File | null>(null);
-  const [advogado, setAdvogado] = useState(p.juridicoAtualId ?? p.advogados[0]?.id ?? '');
+  // Começa em branco: vir com o primeiro da lista marcado mandou a operação para
+  // o advogado errado no reteste de 21/12 (o botão fica travado até escolher).
+  const [advogado, setAdvogado] = useState(p.juridicoAtualId ?? '');
   const [analista, setAnalista] = useState(
     p.analistas.find((a) => /renato/i.test(a.nome))?.id ?? p.analistas[0]?.id ?? '',
   );
@@ -125,13 +127,7 @@ export function PainelEtapa(p: Props) {
     tipo: string,
   ): Promise<{ ok: true; id: string | null } | { ok: false; error: string }> {
     if (!arquivo) return { ok: true, id: null };
-    const fd = new FormData();
-    fd.set('operacao_id', p.operacaoId);
-    fd.set('tipo', tipo);
-    fd.set('file', arquivo);
-    const r = await uploadDocumento(fd);
-    if (!r.ok) return r;
-    return { ok: true, id: r.data?.id ?? null };
+    return enviarDocumento(arquivo, p.operacaoId, tipo);
   }
 
   function decidir(
@@ -156,13 +152,9 @@ export function PainelEtapa(p: Props) {
     }, ok);
   }
 
-  async function anexar(tipo: string, file: File) {
-    const fd = new FormData();
-    fd.set('operacao_id', p.operacaoId);
-    fd.set('tipo', tipo);
-    fd.set('file', file);
+  function anexar(tipo: string, file: File) {
     startTransition(async () => {
-      const r = await uploadDocumento(fd);
+      const r = await enviarDocumento(file, p.operacaoId, tipo);
       if (!r.ok) {
         toast.error(r.error);
         return;
@@ -193,7 +185,7 @@ export function PainelEtapa(p: Props) {
       )}
       <input
         type="file"
-        accept="application/pdf,image/*"
+        accept="application/pdf,image/jpeg,image/png"
         className="hidden"
         disabled={pending}
         onChange={(e) => setArquivo(e.target.files?.[0] ?? null)}
@@ -210,6 +202,11 @@ export function PainelEtapa(p: Props) {
         disabled={pending}
         className="h-10 rounded-md border border-neutral-200 bg-white px-2 text-sm"
       >
+        {valor === '' && (
+          <option value="" disabled>
+            Escolha…
+          </option>
+        )}
         {opcoes.map((o) => (
           <option key={o.id} value={o.id}>
             {o.nome}
@@ -466,7 +463,7 @@ export function PainelEtapa(p: Props) {
           <input
             ref={inputArquivo}
             type="file"
-            accept="application/pdf,image/*"
+            accept="application/pdf,image/jpeg,image/png"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];

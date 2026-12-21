@@ -153,6 +153,8 @@ export default async function DashboardPage({
         'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
       )
       .eq('etapa_atual', 'due_diligence_juridica')
+      // Só as dele: mostrava as de outro advogado como "aguardando seu parecer".
+      .eq('juridico_id', user.id)
       .order('updated_at', { ascending: true })
       .limit(20)
       .returns<OpResumo[]>();
@@ -160,7 +162,8 @@ export default async function DashboardPage({
     const { count: totalDD } = await supabase
       .from('operacoes')
       .select('id', { count: 'exact', head: true })
-      .eq('etapa_atual', 'due_diligence_juridica');
+      .eq('etapa_atual', 'due_diligence_juridica')
+      .eq('juridico_id', user.id);
 
     return (
       <div>

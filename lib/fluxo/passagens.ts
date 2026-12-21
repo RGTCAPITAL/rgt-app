@@ -61,7 +61,12 @@ export function comAdvogado(c: ContextoFluxo): boolean {
   return c.juridicoId !== null && comQuem(c) === c.juridicoId;
 }
 
-const TOCAM_OPERACAO: readonly Perfil[] = ['admin', 'gestao', 'juridico', 'broker', 'comercial'];
+/**
+ * Quem conduz a operação fora do parecer: o estagiário (ou broker) dono, a
+ * gestão e o admin. O jurídico só age no parecer da operação em que é o
+ * advogado (teste de 21/12: ele via e podia clicar Aceite, Fiscal e Cartório).
+ */
+const TOCAM_OPERACAO: readonly Perfil[] = ['admin', 'gestao', 'broker', 'comercial'];
 
 /**
  * Ações que a pessoa logada vê no painel da etapa. Admin vê tudo (é a saída

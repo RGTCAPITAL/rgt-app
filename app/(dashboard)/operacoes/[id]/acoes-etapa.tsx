@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { ArrowRight, Check, X } from 'lucide-react';
-import { mudarEtapa, registrarAceite } from './actions';
+import { ArrowRight, Check, Send, X } from 'lucide-react';
+import { enviarProposta, mudarEtapa, registrarAceite } from './actions';
 import { labelEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -37,6 +37,8 @@ type Props = {
   precoProposto: number | null;
   /** 'botao': o botão Mudar etapa (cabeçalho). 'resposta': aceitou/recusou (cartão da proposta). */
   variante?: 'botao' | 'resposta';
+  /** Na variante 'resposta': quem toca a proposta (o jurídico só lê). */
+  podeResponder?: boolean;
 };
 
 function fmtBRL(v: number): string {
@@ -50,6 +52,7 @@ export function AcoesEtapa({
   precoAceito,
   precoProposto,
   variante = 'botao',
+  podeResponder = true,
 }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   const [novaEtapa, setNovaEtapa] = useState<Etapa | ''>('');
@@ -113,9 +116,46 @@ export function AcoesEtapa({
 
   const temPreco = precoProposto !== null && precoProposto > 0;
 
+  function marcarEnviada() {
+    setErro(null);
+    startTransition(async () => {
+      const res = await enviarProposta(operacaoId);
+      if (!res.ok) {
+        setErro(res.error);
+        toast.error(res.error);
+        return;
+      }
+      toast.success('Proposta enviada. Agora é esperar a resposta do credor.');
+    });
+  }
+
+  // Precificação: o estagiário manda a proposta e marca aqui (antes só a
+  // gestão conseguia passar pra Aceite, pelo "Mudar etapa").
+  if (variante === 'resposta' && etapaAtual === 'precificacao') {
+    if (!podeResponder) return null;
+    return (
+      <div className="space-y-2">
+        {!temPreco && (
+          <p className="text-center text-xs text-neutral-500">
+            Defina o pagamento ao cedente antes de mandar a proposta.
+          </p>
+        )}
+        <Button
+          disabled={pending || !temPreco}
+          onClick={marcarEnviada}
+          className="h-12 w-full bg-sky-600 text-base font-semibold text-white hover:bg-sky-700"
+        >
+          {pending ? <Spinner /> : <Send className="size-5" />}
+          Enviei a proposta ao credor
+        </Button>
+        {erro && <div className="text-sm text-red-700">{erro}</div>}
+      </div>
+    );
+  }
+
   // Resposta do credor: dentro do cartão da proposta, só enquanto ninguém respondeu.
   if (variante === 'resposta') {
-    if (!emAceite || precoAceito !== null) return null;
+    if (!podeResponder || !emAceite || precoAceito !== null) return null;
     return (
       <div className="space-y-2">
         {!temPreco && (

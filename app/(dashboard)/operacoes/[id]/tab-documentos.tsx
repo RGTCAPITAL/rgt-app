@@ -14,7 +14,8 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Spinner } from '@/components/ui/spinner';
-import { uploadDocumento, deletarDocumento, getSignedUrl } from './documentos-actions';
+import { deletarDocumento, getSignedUrl } from './documentos-actions';
+import { enviarDocumento } from './enviar-documento';
 import {
   GRUPOS,
   TIPOS_DOCUMENTO,
@@ -150,8 +151,8 @@ export function TabDocumentos({
       ))}
 
       <p className="text-xs text-neutral-500">
-        Máximo 20MB por arquivo. Formatos aceitos: PDF, PNG, JPG, DOCX. Downloads geram link
-        temporário de 60 segundos.
+        Máximo 20 MB por arquivo. Formatos aceitos: PDF, PNG, JPG. Downloads geram link temporário
+        de 60 segundos.
       </p>
     </div>
   );
@@ -186,12 +187,8 @@ function ItemChecklist({
 
   function enviar(file: File) {
     onErro(null);
-    const fd = new FormData();
-    fd.append('operacao_id', operacaoId);
-    fd.append('tipo', tipo);
-    fd.append('file', file);
     startTransition(async () => {
-      const res = await uploadDocumento(fd);
+      const res = await enviarDocumento(file, operacaoId, tipo);
       if (inputRef.current) inputRef.current.value = '';
       if (!res.ok) {
         onErro(res.error);
@@ -329,7 +326,7 @@ function ItemChecklist({
               const f = e.target.files?.[0];
               if (f) enviar(f);
             }}
-            accept=".pdf,.png,.jpg,.jpeg,.docx,.doc"
+            accept=".pdf,.png,.jpg,.jpeg"
           />
           <button
             type="button"

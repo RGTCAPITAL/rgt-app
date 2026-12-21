@@ -51,15 +51,21 @@ export async function setup(): Promise<void> {
 
   for (const [perfil, email] of Object.entries(PERFIS_TESTE) as [PerfilTeste, string][]) {
     if (existentes.has(email)) continue;
-    // O perfil vai no metadado: o trigger handle_new_user cria a linha em
-    // `usuarios` com ele, igual ao convite.
-    const { error } = await db.auth.admin.createUser({
+    // A conta nasce desativada (migration 069); ativar_convidado dá o perfil,
+    // igual ao convite do admin.
+    const { data, error } = await db.auth.admin.createUser({
       email,
       password: senha,
       email_confirm: true,
-      user_metadata: { nome: NOME[perfil], perfil },
+      user_metadata: { nome: NOME[perfil] },
     });
     if (error) throw new Error(`Não consegui criar a conta de teste ${perfil}: ${error.message}`);
+    const { error: erroAtivar } = await db.rpc('ativar_convidado', {
+      p_user: data.user.id,
+      p_perfil: perfil,
+    });
+    if (erroAtivar)
+      throw new Error(`Não consegui ativar a conta de teste ${perfil}: ${erroAtivar.message}`);
   }
 }
 

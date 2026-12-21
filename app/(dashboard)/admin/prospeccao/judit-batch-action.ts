@@ -35,7 +35,7 @@ export async function enriquecerLoteJudit(
   // Gate primeiro: quem não pode disparar o batch não precisa nem saber se a
   // integração está configurada. Cada consulta Judit custa crédito real, então
   // a autorização vem antes de qualquer trabalho.
-  const auth = await exigirPerfil(['admin', 'gestao', 'juridico']);
+  const auth = await exigirPerfil(['admin', 'gestao']);
   if (!auth.ok) return { ok: false, error: auth.error };
   const user = { id: auth.userId };
 

@@ -69,6 +69,14 @@ describe('DD jurídica: ida e volta estagiário ↔ advogado', () => {
     ).toEqual([]);
   });
 
+  it('jurídico não conduz as outras etapas (só o parecer da dele)', () => {
+    const adv = { userId: ADVOGADO, perfil: 'juridico' as const };
+    expect(acoes({ ...adv })).toEqual([]);
+    expect(acoes({ ...adv, etapa: 'due_diligence_fiscal' })).toEqual([]);
+    expect(acoes({ ...adv, etapa: 'cartorio' })).toEqual([]);
+    expect(acoes({ ...adv, etapa: 'due_diligence_juridica' })).toEqual([]);
+  });
+
   it('admin decide no lugar do advogado', () => {
     expect(acoes({ ...dd, responsavelId: ADVOGADO, userId: RENATO, perfil: 'admin' })).toContain(
       'aprovar_juridico',

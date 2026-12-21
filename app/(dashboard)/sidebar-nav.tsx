@@ -45,8 +45,14 @@ export const NAV_BASE: NavItem[] = [
     icon: CalendarClock,
     mostrar: (p) => p === 'admin' || p === 'gestao',
   },
-  { label: 'CRM', href: '/crm', icon: Users },
-  { label: 'Conversas', href: '/conversas', icon: MessagesSquare },
+  // O jurídico não fala com credor nem tem pasta (teste de 21/12: abriam e davam erro).
+  { label: 'CRM', href: '/crm', icon: Users, mostrar: (p) => p !== 'juridico' },
+  {
+    label: 'Conversas',
+    href: '/conversas',
+    icon: MessagesSquare,
+    mostrar: (p) => p !== 'juridico',
+  },
   { label: 'Operações', href: '/operacoes', icon: Briefcase },
   { label: 'Tarefas', href: '/tarefas', icon: CheckSquare },
 ];

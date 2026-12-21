@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { step1Schema } from './schemas';
+import { step1Schema, step2Schema } from './schemas';
 
 /**
  * O banco passou a exigir 20 dígitos no CNJ e a recusar duplicata comparando só
@@ -83,5 +83,22 @@ describe('step1Schema · índice de correção', () => {
   it('só aceita série que o motor de índices conhece', () => {
     expect(step1Schema.safeParse({ ...base, indice_correcao: 'igpm' }).success).toBe(false);
     expect(step1Schema.safeParse({ ...base, indice_correcao: 'ipca_15' }).success).toBe(true);
+  });
+});
+
+describe('step2Schema · valores em reais', () => {
+  // Reteste de 21/12: "1.500.000,00" dava "Valor inválido"; só "300000,55" passava.
+  const valores = (principal: string) =>
+    step2Schema.shape.valor_principal.safeParse(principal).success;
+
+  it('aceita como a pessoa digita, com ponto de milhar e centavos', () => {
+    expect(valores('1.500.000,00')).toBe(true);
+    expect(valores('300000,55')).toBe(true);
+    expect(valores('R$ 187.430,07')).toBe(true);
+  });
+
+  it('recusa o que não é valor', () => {
+    expect(valores('abc')).toBe(false);
+    expect(valores('-10')).toBe(false);
   });
 });

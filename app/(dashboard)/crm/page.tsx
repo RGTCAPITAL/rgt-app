@@ -43,6 +43,8 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
     .eq('id', user.id)
     .single<{ nome: string | null; perfil: { slug: string } | null }>();
   const slug = meuPerfil?.perfil?.slug;
+  // O jurídico não tem pasta: a tela abria vazia e "Novo credor" dava erro do banco.
+  if (slug === 'juridico') redirect('/');
   const isAdmin = slug === 'admin';
   // Renato e gestão veem as pastas de todos; os demais, só a própria.
   const vePastas = slug === 'admin' || slug === 'gestao';

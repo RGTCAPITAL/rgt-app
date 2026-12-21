@@ -17,7 +17,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import type { BlocoDocumentos, ItemDocumento, SituacaoBloco } from '@/lib/documentos/blocos';
-import { deletarDocumento, getSignedUrl, uploadDocumento } from '../documentos-actions';
+import { deletarDocumento, getSignedUrl } from '../documentos-actions';
+import { enviarDocumento } from '../enviar-documento';
 
 export type ArquivoDoc = {
   id: string;
@@ -277,13 +278,11 @@ function LinhaDocumento({
     if (!files || files.length === 0) return;
     startTransition(async () => {
       for (const file of Array.from(files)) {
-        const fd = new FormData();
-        fd.set('operacao_id', operacaoId);
-        fd.set('tipo', item.tipo);
-        fd.set('file', file);
-        const r = await uploadDocumento(fd);
+        const r = await enviarDocumento(file, operacaoId, item.tipo);
         if (!r.ok) {
           toast.error(`${file.name}: ${r.error}`);
+          // Os anteriores desta leva já entraram: a lista precisa mostrá-los.
+          router.refresh();
           return;
         }
       }

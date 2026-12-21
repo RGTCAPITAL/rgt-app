@@ -841,7 +841,7 @@ export default async function OperacaoDetalhePage({
 /** Uma frase do que a etapa pede, em cima dos cartões de ação. */
 const O_QUE_FAZER: Record<string, string> = {
   precificacao:
-    'Conferir a conta, definir o preço pelo deságio da LOA e mandar a proposta ao credor.',
+    'Conferir a conta, definir o preço pelo deságio da LOA, mandar a proposta ao credor e marcar "Enviei a proposta".',
   aceite: 'Esperar a resposta do credor e registrar se ele aceitou ou recusou o preço.',
   due_diligence_juridica:
     'O advogado lê os autos e dá o parecer; enquanto isso, juntar os documentos do cedente.',

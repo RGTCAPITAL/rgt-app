@@ -26,6 +26,9 @@ export default async function NovaOperacaoPage({
     .eq('id', user.id)
     .single<{ perfil: { slug: string; permissoes: Record<string, unknown> | null } | null }>();
 
+  // O banco não deixa o jurídico criar operação; a tela abria e falhava no fim.
+  if (usuario?.perfil?.slug === 'juridico') redirect('/operacoes');
+
   const podeMunicipal = Boolean(usuario?.perfil?.permissoes?.['pode_esfera_municipal']);
 
   const { data: entes } = await supabase

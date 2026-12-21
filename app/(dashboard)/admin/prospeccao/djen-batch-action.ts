@@ -41,7 +41,7 @@ export async function enriquecerLoteDjen(
   | { ok: true; data: { ok: number; not_found: number; error: number } }
   | { ok: false; error: string }
 > {
-  const auth = await exigirPerfil(['admin', 'gestao', 'juridico']);
+  const auth = await exigirPerfil(['admin', 'gestao']);
   if (!auth.ok) return { ok: false, error: auth.error };
 
   if (!Array.isArray(ids) || ids.length === 0) {

@@ -18,6 +18,7 @@ import {
 import { TRIBUNAIS_POR_ESFERA, type Esfera } from '@/lib/tribunais';
 import { maskCPF as fmtCPF, maskCNJ } from '@/lib/masks';
 import { fmtDataBR } from '@/lib/formatters';
+import { parseDinheiroBR } from '@/lib/leads-import';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -110,8 +111,9 @@ const initialStep2: Step2State = {
   observacoes: '',
 };
 
+/** Reais como a pessoa digita: "1.500.000,00", "300000,55" ou vazio. */
 function parseNumero(v: string): number {
-  return Number(v.replace(',', '.')) || 0;
+  return parseDinheiroBR(v) ?? 0;
 }
 
 const RASCUNHO_KEY = 'rgt:draft:nova-operacao';
@@ -753,14 +755,14 @@ export function NovaOperacaoForm({
                   <ReviewItem label="LOA" value={s1.loa || '—'} />
                   <ReviewItem
                     label="Principal"
-                    value={Number(s2.valor_principal.replace(',', '.') || 0).toLocaleString(
-                      'pt-BR',
-                      { style: 'currency', currency: 'BRL' },
-                    )}
+                    value={parseNumero(s2.valor_principal).toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })}
                   />
                   <ReviewItem
                     label="Juros"
-                    value={Number(s2.valor_juros.replace(',', '.') || 0).toLocaleString('pt-BR', {
+                    value={parseNumero(s2.valor_juros).toLocaleString('pt-BR', {
                       style: 'currency',
                       currency: 'BRL',
                     })}
@@ -769,7 +771,7 @@ export function NovaOperacaoForm({
                     label="SELIC"
                     value={
                       s2.valor_selic
-                        ? Number(s2.valor_selic.replace(',', '.')).toLocaleString('pt-BR', {
+                        ? parseNumero(s2.valor_selic).toLocaleString('pt-BR', {
                             style: 'currency',
                             currency: 'BRL',
                           })

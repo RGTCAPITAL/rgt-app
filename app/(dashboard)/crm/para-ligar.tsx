@@ -18,7 +18,9 @@ export function ParaLigarSecao({
   onUsarTelefone: (numero: string) => void;
 }) {
   return (
-    <section className="space-y-3 rounded-lg border border-neutral-200 p-3 text-xs">
+    // min-w-0 + quebra em qualquer ponto: no celular, endereço ou e-mail sem
+    // espaço alargava a janela inteira (teste de 21/12, tela de 360 px).
+    <section className="min-w-0 space-y-3 rounded-lg border border-neutral-200 p-3 text-xs [overflow-wrap:anywhere]">
       <h3 className="flex items-center gap-1.5 font-medium text-neutral-900">
         <Phone className="size-3.5 text-neutral-500" />
         Antes de ligar
@@ -43,9 +45,16 @@ export function ParaLigarSecao({
       {dados.telefones.length > 0 && (
         <ul className="divide-y divide-neutral-200 rounded border border-neutral-200">
           {dados.telefones.map((t, i) => (
-            <li key={t.numero} className="flex items-center justify-between gap-2 px-2 py-1.5">
-              <span>
-                <span className="text-neutral-400">{i + 1}.</span> {fmtNumero(t.numero)}
+            <li key={t.numero} className="flex items-center justify-between gap-2 px-2 py-1">
+              <span className="min-w-0">
+                <span className="text-neutral-400">{i + 1}.</span>{' '}
+                {/* No celular, tocar no número liga. */}
+                <a
+                  href={`tel:+55${t.numero}`}
+                  className="font-medium text-neutral-900 hover:underline"
+                >
+                  {fmtNumero(t.numero)}
+                </a>
                 <span className="ml-2 text-neutral-500">
                   {t.tipo}
                   {t.whatsapp ? ' · WhatsApp' : ''}
@@ -53,7 +62,7 @@ export function ParaLigarSecao({
               </span>
               <button
                 type="button"
-                className="text-sky-700 hover:underline"
+                className="shrink-0 rounded px-2 py-1.5 text-sky-700 hover:bg-sky-50 hover:underline"
                 onClick={() => onUsarTelefone(t.numero)}
               >
                 Usar
