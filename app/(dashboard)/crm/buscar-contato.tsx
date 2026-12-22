@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 
+import { Button } from '@/components/ui/button';
 import type { ResultadoBusca } from '@/lib/contato/buscar';
 import { NOME_FONTE } from '@/lib/contato/tipos';
 
@@ -48,39 +49,33 @@ export function BuscarContato({
   }
 
   return (
-    <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm">
-      <div className="flex items-center justify-between gap-2">
+    <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="font-medium">Contato do credor</p>
-          <p className="text-xs text-neutral-500">
+          <p className="font-semibold text-neutral-900">Contato do credor</p>
+          {/* A busca é paga: a frase fica à vista, curta e escura. */}
+          <p className="mt-0.5 text-neutral-700">
             {r?.ok ? `${NOME_FONTE[r.fonte]} · ` : ''}
-            {jaAchou && !r
-              ? 'já temos o contato; só busque de novo se os números não servirem'
-              : 'cada busca é cobrada'}
+            {jaAchou && !r ? 'Já temos o contato. Cada busca é cobrada.' : 'Cada busca é cobrada.'}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={buscar}
-          disabled={pending}
-          className="h-8 rounded-md bg-neutral-900 px-3 text-xs font-medium text-white disabled:opacity-60"
-        >
+        <Button type="button" variant="outline" size="sm" onClick={buscar} disabled={pending}>
           {pending ? 'Buscando…' : r || jaAchou ? 'Buscar de novo' : 'Buscar contato'}
-        </button>
+        </Button>
       </div>
 
-      {r && !r.ok && <p className="mt-2 text-red-600">{r.erro}</p>}
+      {r && !r.ok && <p className="mt-3 text-red-700">{r.erro}</p>}
 
       {r?.ok && !r.encontrado && (
-        <p className="mt-2 text-amber-700">
+        <p className="mt-3 text-amber-700">
           Não achou{r.motivo ? `: ${r.motivo}` : ''}.{' '}
           {r.buscaPor === 'nome' ? 'Foi pelo nome: com o CPF a chance é bem maior.' : ''}
         </p>
       )}
 
       {r?.ok && r.encontrado && r.contato && (
-        <div className="mt-2 space-y-2">
-          <p className="text-xs text-neutral-600">
+        <div className="mt-3 space-y-2.5">
+          <p className="text-neutral-700">
             {r.buscaPor === 'cpf' ? (ORIGEM[r.cpfOrigem ?? ''] ?? 'pelo CPF') : 'pelo nome'}
             {r.nomeAchado ? ` · ${r.nomeAchado}` : ''}
             {r.contato.idade !== null ? ` · ${r.contato.idade} anos` : ''}
@@ -88,14 +83,14 @@ export function BuscarContato({
             {r.situacaoReceita ? ` · Receita: ${r.situacaoReceita}` : ''}
           </p>
           {r.aConfirmar && (
-            <p className="rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">
               {r.buscaPor === 'cpf'
                 ? 'O CPF do cadastro está no nome de outra pessoa. Confira o CPF antes de ligar.'
                 : 'Achado só pelo nome: pode ser outra pessoa com o mesmo nome. Confirme antes de ligar.'}
             </p>
           )}
           {r.contato.obito === 'sim' && (
-            <p className="rounded bg-red-50 px-2 py-1 text-xs text-red-700">
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
               Credor falecido{r.contato.obitoData ? ` em ${r.contato.obitoData}` : ''}: o precatório
               é do espólio. Falar com os herdeiros.
             </p>
@@ -103,18 +98,19 @@ export function BuscarContato({
           {r.cpfAchado && r.cpfOrigem !== 'cadastro' && !r.aConfirmar && (
             <button
               type="button"
-              className="text-xs text-blue-700 underline"
+              className="font-medium text-sky-700 underline"
               onClick={() => onUsarCpf(r.cpfAchado!)}
             >
               Pôr este CPF no cadastro
             </button>
           )}
-          <ul className="divide-y divide-neutral-200 rounded border border-neutral-200 bg-white">
+          <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200 bg-white">
             {r.contato.telefones.slice(0, 8).map((t, i) => (
-              <li key={t.numero} className="flex items-center justify-between gap-2 px-2 py-1.5">
+              <li key={t.numero} className="flex items-center justify-between gap-2 px-3 py-2">
                 <span>
-                  <span className="text-neutral-400">{i + 1}.</span> {fmtNumero(t.numero)}
-                  <span className="ml-2 text-xs text-neutral-500">
+                  <span className="text-neutral-500">{i + 1}.</span>{' '}
+                  <span className="font-medium text-neutral-900">{fmtNumero(t.numero)}</span>
+                  <span className="ml-2 text-neutral-600">
                     {t.tipo}
                     {t.whatsapp ? ' · WhatsApp' : ''}
                     {t.estrelas !== null ? ` · ${t.estrelas}★` : ''}
@@ -123,7 +119,7 @@ export function BuscarContato({
                 </span>
                 <button
                   type="button"
-                  className="text-xs text-blue-700 underline"
+                  className="shrink-0 font-medium text-sky-700 underline"
                   onClick={() => onUsarTelefone(t.numero)}
                 >
                   Usar
@@ -132,7 +128,7 @@ export function BuscarContato({
             ))}
           </ul>
           {r.contato.telefones.length === 0 && (
-            <p className="text-xs text-neutral-500">Achou a pessoa, mas sem telefone.</p>
+            <p className="text-neutral-700">Achou a pessoa, mas sem telefone.</p>
           )}
         </div>
       )}

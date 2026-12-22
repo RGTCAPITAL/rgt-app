@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { veBanco } from '@/lib/auth/perfis';
 import { TRIBUNAIS_DJEN } from '@/lib/djen/tribunais';
 import { SectionHero } from '@/components/ui/section-hero';
+import { ICONE } from '@/components/ui/tons';
 import { BuscaDiario } from '../busca-diario';
 import { ImportForm } from '../importar/import-form';
 import { CartaoBuscaNome } from '../cartao-busca-nome';
@@ -66,19 +67,19 @@ export default async function TrazerProcessosPage({
     {
       key: 'diario',
       titulo: 'Buscar no Diário',
-      texto: 'Escolha tribunal, palavras e datas. Você vê antes de trazer.',
+      texto: 'Escolha tribunal, palavras e datas.',
       icone: Newspaper,
     },
     {
       key: 'planilha',
       titulo: 'Importar planilha',
-      texto: 'Lista de precatórios do tribunal (.xlsx ou .csv).',
+      texto: 'Lista do tribunal, em Excel (.xlsx).',
       icone: FileSpreadsheet,
     },
     {
       key: 'nome',
       titulo: 'Procurar pelo nome',
-      texto: 'Recebeu um nome por WhatsApp? Vê se vira precatório.',
+      texto: 'Veja se um nome vira precatório.',
       icone: UserSearch,
     },
   ];
@@ -89,7 +90,7 @@ export default async function TrazerProcessosPage({
     <div className="space-y-6">
       <SectionHero
         title="Trazer processos para o banco"
-        subtitle="O robô já traz tudo do Diário toda noite. Use aqui quando quiser algo fora da rotina."
+        subtitle="O robô já traz o Diário toda noite."
         tom="banco"
         voltarHref="/admin/prospeccao"
       />
@@ -100,7 +101,7 @@ export default async function TrazerProcessosPage({
             <div className="mb-2 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
               De onde trazer
             </div>
-            <nav className="space-y-2">
+            <nav className="space-y-3">
               {fontes
                 .filter((f) => pode[f.key])
                 .map((f) => {
@@ -121,7 +122,7 @@ export default async function TrazerProcessosPage({
                       <span
                         className={cn(
                           'flex size-9 shrink-0 items-center justify-center rounded-lg',
-                          ativa ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-700',
+                          ativa ? ICONE.banco : 'bg-neutral-100 text-neutral-700',
                         )}
                       >
                         <Icone className="size-4" />
@@ -130,7 +131,7 @@ export default async function TrazerProcessosPage({
                         <span className="block text-sm font-semibold text-neutral-900">
                           {f.titulo}
                         </span>
-                        <span className="mt-0.5 block text-xs text-neutral-500">{f.texto}</span>
+                        <span className="mt-0.5 block text-sm text-neutral-700">{f.texto}</span>
                       </span>
                     </Link>
                   );
@@ -138,17 +139,19 @@ export default async function TrazerProcessosPage({
               {/* Ainda não existe: fica à vista pra todo mundo saber que vem. */}
               <div
                 aria-disabled="true"
-                className="flex gap-3 rounded-xl border border-dashed border-neutral-200 p-4 opacity-60"
+                className="flex gap-3 rounded-xl border border-dashed border-neutral-300 p-4"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-400">
                   <Plug className="size-4" />
                 </span>
                 <span className="min-w-0">
-                  <span className="flex items-center gap-2 text-sm font-semibold text-neutral-500">
+                  <span className="flex items-center gap-2 text-sm font-semibold text-neutral-600">
                     API do TJAL
-                    <span className="text-[10px] font-medium text-neutral-400">em breve</span>
+                    <span className="rounded border border-neutral-200 px-1.5 text-xs font-medium text-neutral-500">
+                      em breve
+                    </span>
                   </span>
-                  <span className="mt-0.5 block text-xs text-neutral-400">
+                  <span className="mt-0.5 block text-sm text-neutral-600">
                     Traz valor e ano da LOA junto.
                   </span>
                 </span>
@@ -177,7 +180,7 @@ export default async function TrazerProcessosPage({
                         <span className="block truncate text-sm font-medium text-neutral-900">
                           {e.titulo}
                         </span>
-                        <span className="block text-xs text-neutral-500">{e.detalhe}</span>
+                        <span className="block text-sm text-neutral-600">{e.detalhe}</span>
                       </span>
                       <span className="text-sm font-semibold text-neutral-900 tabular-nums">
                         +{e.qtd.toLocaleString('pt-BR')}

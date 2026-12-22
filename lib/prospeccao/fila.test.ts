@@ -8,6 +8,7 @@ import {
   VISOES,
   alertaDaVisao,
   grupoFila,
+  gruposDeAbas,
   ordenarParaFila,
   proximoPasso,
   resolverVisao,
@@ -152,18 +153,65 @@ describe('ORDEM_GRUPO / GRUPOS_EM_ORDEM / GRUPO_TEXTO', () => {
   it('textos dos blocos', () => {
     expect(GRUPO_TEXTO.oficio).toEqual({
       titulo: 'Ofício citado no DJEN',
-      subtitulo: 'Sem alerta grave. Comece por aqui, do maior valor pro menor.',
+      subtitulo: 'Sem alerta grave. Comece por aqui.',
     });
     expect(GRUPO_TEXTO.outros).toEqual({
       titulo: 'Outros precatórios sem alerta grave',
-      subtitulo:
-        'Também estão na planilha do tribunal; o DJEN só não citou o ofício nas publicações recentes.',
+      subtitulo: 'Sem alerta grave. O Diário só não citou o ofício.',
     });
     expect(GRUPO_TEXTO.conferir).toEqual({
       titulo: 'Conferir antes de ligar',
       subtitulo:
-        'Provável cessão, FIDC, penhora ou pagamento. Abra o processo no PJe e veja quanto ainda é do credor antes de qualquer contato.',
+        'Provável cessão, FIDC, penhora ou pagamento. Veja no PJe quanto sobra antes de ligar.',
     });
+  });
+});
+
+describe('VISOES: rótulos, frase e grupo das abas', () => {
+  it('rótulos novos das listas da IA (opção A, 22/12/2026); as chaves não mudam', () => {
+    expect(VISOES.prontos.rotulo).toBe('Prontos para distribuir');
+    expect(VISOES['sem-telefone'].rotulo).toBe('Bons, sem telefone');
+    expect(VISOES['ia-conferir'].rotulo).toBe('Com dúvida');
+    expect(VISOES.acompanhar.rotulo).toBe('Ainda cedo');
+    expect(VISOES['nao-serve'].rotulo).toBe('Não serve');
+  });
+
+  it('toda aba tem uma frase curta (até 12 palavras)', () => {
+    for (const v of Object.values(VISOES)) {
+      expect(v.frase.length).toBeGreaterThan(0);
+      expect(v.frase.split(/\s+/).length).toBeLessThanOrEqual(12);
+    }
+  });
+
+  it('gestão: trabalho primeiro, consulta separada, na ordem de sempre', () => {
+    const abas = visoesDoPerfil('gestao').map((key) => ({ key }));
+    const { trabalho, consulta } = gruposDeAbas(abas);
+    expect(trabalho.map((a) => a.key)).toEqual(['prontos', 'sem-telefone', 'ia-conferir']);
+    expect(consulta.map((a) => a.key)).toEqual([
+      'acompanhar',
+      'nao-serve',
+      'distribuidos',
+      'todos',
+    ]);
+  });
+
+  it('broker: "Todos" vai para a consulta', () => {
+    const { trabalho, consulta } = gruposDeAbas(visoesDoPerfil('broker').map((key) => ({ key })));
+    expect(trabalho.map((a) => a.key)).toEqual(['fila', 'noite', 'conferir']);
+    expect(consulta.map((a) => a.key)).toEqual(['todos']);
+  });
+
+  it('jurídico (abre em "Todos"): uma fileira só, sem reordenar', () => {
+    const abas = visoesDoPerfil('juridico').map((key) => ({ key }));
+    const { trabalho, consulta } = gruposDeAbas(abas);
+    expect(trabalho).toEqual(abas);
+    expect(consulta).toEqual([]);
+  });
+
+  it('aba extra aberta pela URL entra no grupo dela', () => {
+    const abas = [...visoesDoPerfil('admin'), 'fila' as const].map((key) => ({ key }));
+    const { trabalho } = gruposDeAbas(abas);
+    expect(trabalho.map((a) => a.key)).toEqual(['prontos', 'sem-telefone', 'ia-conferir', 'fila']);
   });
 });
 

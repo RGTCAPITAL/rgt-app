@@ -58,7 +58,7 @@ export function AtribuirDono({
 
   return (
     <>
-      <label className="flex items-center gap-1.5 text-xs text-neutral-600">
+      <label className="flex items-center gap-2 text-sm text-neutral-600">
         <span className="shrink-0">Dono:</span>
         <select
           value={donoId ?? ''}
@@ -69,7 +69,7 @@ export function AtribuirDono({
             if (donoId) setTrocaPara(novo);
             else atribuir(novo);
           }}
-          className={`max-w-[11rem] truncate rounded-md border px-2 py-1 text-xs ${
+          className={`max-w-[12rem] truncate rounded-md border px-2 py-1.5 text-sm ${
             donoId
               ? 'border-neutral-200 bg-white'
               : 'border-amber-300 bg-amber-50 font-medium text-amber-900'

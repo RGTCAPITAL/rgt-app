@@ -136,14 +136,12 @@ export function AcoesEtapa({
     return (
       <div className="space-y-2">
         {!temPreco && (
-          <p className="text-center text-xs text-neutral-500">
-            Defina o pagamento ao cedente antes de mandar a proposta.
-          </p>
+          <p className="text-center text-sm text-neutral-700">Defina o preço primeiro.</p>
         )}
         <Button
           disabled={pending || !temPreco}
           onClick={marcarEnviada}
-          className="h-12 w-full bg-sky-600 text-base font-semibold text-white hover:bg-sky-700"
+          className="h-12 w-full text-base font-semibold"
         >
           {pending ? <Spinner /> : <Send className="size-5" />}
           Enviei a proposta ao credor
@@ -159,9 +157,7 @@ export function AcoesEtapa({
     return (
       <div className="space-y-2">
         {!temPreco && (
-          <p className="text-center text-xs text-neutral-500">
-            Defina o pagamento ao cedente antes de registrar a resposta.
-          </p>
+          <p className="text-center text-sm text-neutral-700">Defina o preço primeiro.</p>
         )}
         <div className="grid grid-cols-2 gap-3">
           {/* Aceitar confirma o valor que já está salvo. */}
@@ -171,10 +167,7 @@ export function AcoesEtapa({
               render={
                 <button
                   type="button"
-                  className={cn(
-                    buttonVariants(),
-                    'h-12 bg-emerald-600 text-base text-white hover:bg-emerald-700 disabled:opacity-40',
-                  )}
+                  className={cn(buttonVariants(), 'h-12 text-base disabled:opacity-40')}
                 />
               }
             >
@@ -189,18 +182,12 @@ export function AcoesEtapa({
                   <strong className="text-neutral-900">
                     {temPreco ? fmtBRL(precoProposto) : ''}
                   </strong>
-                  . A operação segue para a due diligence. Se o valor está errado, cancele e ajuste
-                  o preço.
+                  . A operação segue para a due diligence.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={aceitarValorAtual}
-                  className="bg-emerald-600 text-white hover:bg-emerald-700"
-                >
-                  Confirmar aceite
-                </AlertDialogAction>
+                <AlertDialogAction onClick={aceitarValorAtual}>Confirmar aceite</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -214,7 +201,7 @@ export function AcoesEtapa({
                   type="button"
                   className={cn(
                     buttonVariants({ variant: 'destructive' }),
-                    'h-12 bg-red-600 text-base text-white hover:bg-red-700 disabled:opacity-40',
+                    'h-12 text-base disabled:opacity-40',
                   )}
                 />
               }
@@ -226,16 +213,13 @@ export function AcoesEtapa({
               <AlertDialogHeader>
                 <AlertDialogTitle>Registrar recusa do credor?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  A operação fica marcada como <strong>recusada pelo credor</strong>. Não há botão
-                  pra desfazer — reverter exige mudar a etapa manualmente.
+                  A operação fica marcada como <strong>recusada pelo credor</strong>. Não dá para
+                  desfazer por aqui.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Voltar</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={registrarRecusa}
-                  className="bg-red-600 text-white hover:bg-red-700"
-                >
+                <AlertDialogAction variant="destructive" onClick={registrarRecusa}>
                   Sim, registrar recusa
                 </AlertDialogAction>
               </AlertDialogFooter>
@@ -279,7 +263,7 @@ export function AcoesEtapa({
                 value={novaEtapa}
                 onChange={(e) => setNovaEtapa(e.target.value as Etapa)}
                 disabled={pending}
-                className="h-9 rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-neutral-900"
+                className="h-10 rounded-md border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none focus:border-neutral-900"
               >
                 {opcoes.map((et) => (
                   <option key={et} value={et}>
@@ -291,7 +275,7 @@ export function AcoesEtapa({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="observacao">Observação (opcional)</Label>
+              <Label htmlFor="observacao">Observação para o histórico (opcional)</Label>
               <textarea
                 id="observacao"
                 value={observacao}
@@ -301,9 +285,6 @@ export function AcoesEtapa({
                 placeholder="Ex: cliente aprovou por telefone, aguardar assinatura"
                 className="rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-neutral-900"
               />
-              <span className="text-xs text-neutral-500">
-                Fica gravada no histórico junto com a mudança.
-              </span>
             </div>
 
             {erro && (

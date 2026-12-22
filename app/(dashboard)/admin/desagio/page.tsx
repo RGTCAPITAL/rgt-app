@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { SectionHero } from '@/components/ui/section-hero';
 import { COLUNAS_FATOR_LOA, fatorDaLinha, type LinhaFatorLoa } from '@/lib/precificacao/desagio';
 import { hojeEmSaoPaulo } from '@/lib/datas';
@@ -22,7 +23,7 @@ export default async function DesagioPage() {
   if (role !== 'admin' && role !== 'gestao') {
     return (
       <div className="mx-auto max-w-2xl">
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
           Apenas admin ou gestão pode definir o percentual de aquisição.
         </div>
       </div>
@@ -60,11 +61,15 @@ export default async function DesagioPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
+      {/* O "como funciona" (antes duas caixas de texto cinza, em cima e no
+          rodapé do painel) abre com um clique (22/12/2026). */}
       <SectionHero
         title="Percentual de aquisição"
-        subtitle="Quanto a RGT paga por ano de LOA. Quem define é a gestão."
+        subtitle="Quanto a RGT paga por ano de LOA."
         tom="ardosia"
-      />
+      >
+        <ComoFunciona sobreCor topicos={TOPICOS_DESAGIO} />
+      </SectionHero>
       {/* hojeIso vem do servidor e no fuso de São Paulo: no cliente o fuso do
           navegador discordaria, e em UTC o dia vira às 21h — bem quando a
           vigência muda. */}
@@ -72,3 +77,30 @@ export default async function DesagioPage() {
     </div>
   );
 }
+
+const TOPICOS_DESAGIO: TopicoAjuda[] = [
+  {
+    titulo: 'Na precificação',
+    texto:
+      'A tela de precificação aplica o percentual do ano de LOA da operação para sugerir um preço. Quem define o percentual é a gestão.',
+  },
+  {
+    titulo: 'Quando o percentual muda',
+    texto: (
+      <>
+        As propostas já feitas <strong>não</strong> mudam junto: continuam explicadas pelo
+        percentual que valia no dia, e a operação passa a mostrar que ficou desatualizada.
+      </>
+    ),
+  },
+  {
+    titulo: 'Vigência',
+    texto:
+      'O percentual de uma data é o da vigência mais recente que já começou. Não dá para criar vigência anterior a uma que já existe, e um percentual já usado em proposta não muda mais: para mudar o preço, cadastre uma nova vigência.',
+  },
+  {
+    titulo: 'Outra LOA',
+    texto:
+      'O campo “Outra LOA”, no fim da página, serve para cadastrar o percentual de uma LOA que ainda não tem operação.',
+  },
+];

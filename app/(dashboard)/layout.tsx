@@ -98,7 +98,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <div className="flex min-w-0 flex-1 flex-col bg-[#f9fafb]">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-neutral-200 bg-white px-4 py-2 sm:px-6 sm:py-3">
           <div className="flex min-w-0 items-center gap-1">
-            <MenuMovel perfil={perfil} email={user.email ?? ''} contadores={contadores} />
+            <MenuMovel
+              perfil={perfil}
+              email={user.email ?? ''}
+              nome={meuPerfil?.nome ?? null}
+              perfilNome={meuPerfil?.perfil?.nome ?? null}
+              contadores={contadores}
+            />
             <Breadcrumbs />
           </div>
           <NotifSino notifs={notifs ?? []} />

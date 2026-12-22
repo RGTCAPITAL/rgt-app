@@ -157,14 +157,15 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                   key={s}
                   type="button"
                   onClick={() => toggleTrib(s)}
-                  className="flex items-center gap-1 rounded-md bg-sky-600 px-2 py-1 text-xs font-semibold text-white hover:bg-sky-700"
+                  aria-label={`Tirar ${s}`}
+                  className="flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-2.5 py-1 text-sm font-semibold text-sky-800 hover:bg-sky-100"
                 >
                   {s}
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
               ))}
               {selTrib.size === 0 && (
-                <span className="text-sm text-neutral-400">Nenhum tribunal escolhido</span>
+                <span className="text-sm text-neutral-500">Nenhum tribunal escolhido</span>
               )}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -176,7 +177,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                     key={g.titulo}
                     type="button"
                     onClick={() => setAberto(estaAberto ? null : g.titulo)}
-                    className={`flex h-8 items-center gap-1.5 rounded-md border px-3 text-sm ${
+                    className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm ${
                       estaAberto
                         ? 'border-sky-600 bg-sky-50 text-sky-700'
                         : 'border-neutral-200 text-neutral-700 hover:border-neutral-400'
@@ -184,7 +185,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                   >
                     {g.titulo}
                     {marcados > 0 && (
-                      <span className="rounded bg-sky-600 px-1.5 text-[11px] font-semibold text-white">
+                      <span className="rounded bg-sky-600 px-1.5 text-xs font-semibold text-white">
                         {marcados}
                       </span>
                     )}
@@ -206,7 +207,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                 <button
                   type="button"
                   onClick={() => setSelTrib(new Set())}
-                  className="text-sm text-neutral-500 hover:underline"
+                  className="text-sm text-neutral-700 hover:underline"
                 >
                   Limpar
                 </button>
@@ -241,7 +242,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                 placeholder="Outra palavra ou frase…"
                 className="h-9 flex-1 rounded-md border border-neutral-200 px-3 text-sm outline-none focus:border-sky-600"
               />
-              <Button variant="outline" size="sm" className="h-9" onClick={adicionarPalavra}>
+              <Button variant="outline" onClick={adicionarPalavra}>
                 <Plus className="size-4" />
                 Adicionar
               </Button>
@@ -283,7 +284,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                       setInicio(diasAtras(n));
                       setFim(diasAtras(0));
                     }}
-                    className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                       ativo
                         ? 'bg-white text-sky-700 shadow-sm ring-1 ring-sky-200'
                         : 'text-neutral-600 hover:bg-white'
@@ -315,12 +316,12 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
             <Button
               onClick={buscar}
               disabled={pending || combinacoes === 0 || passou}
-              className="h-11 w-full bg-sky-600 text-base font-semibold text-white hover:bg-sky-700"
+              className="h-11 w-full text-base font-semibold"
             >
               {pending ? <Spinner /> : <Search className="size-4" />}
               {pending ? 'Buscando no Diário…' : 'Buscar no Diário'}
             </Button>
-            <p className={`text-center text-xs ${passou ? 'text-red-700' : 'text-neutral-500'}`}>
+            <p className={`text-center text-sm ${passou ? 'text-red-700' : 'text-neutral-700'}`}>
               {combinacoes === 0
                 ? 'Escolha tribunal e palavra'
                 : passou
@@ -333,7 +334,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
 
       <CardContent className="p-0">
         {resultado && (
-          <div className="space-y-3 border-t border-neutral-100 p-6">
+          <div className="space-y-4 border-t border-neutral-100 p-6">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
               <span className="flex items-center gap-1.5 font-semibold text-neutral-900">
                 <Newspaper className="size-4 text-sky-600" />
@@ -343,7 +344,7 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                 {resultado.processos.length} processos na prévia
               </span>
               <span className="text-green-700">{novos} novos</span>
-              <span className="text-neutral-500">
+              <span className="text-neutral-600">
                 {resultado.processos.length - novos} já no banco
               </span>
             </div>
@@ -361,46 +362,42 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                           : new Set(traziveis.map((p) => p.cnj)),
                       )
                     }
-                    className="ml-3 text-xs font-medium text-sky-700 hover:underline"
+                    className="ml-3 text-sm font-medium text-sky-700 hover:underline"
                   >
                     {marcados.size === traziveis.length ? 'Desmarcar todos' : 'Marcar todos'}
                   </button>
                 </span>
-                <Button
-                  onClick={trazer}
-                  disabled={trazendo || marcados.size === 0}
-                  className="bg-sky-600 font-semibold text-white hover:bg-sky-700"
-                >
+                <Button onClick={trazer} disabled={trazendo || marcados.size === 0}>
                   {trazendo ? <Spinner /> : <Download className="size-4" />}
                   Trazer pro banco
                 </Button>
               </div>
             )}
             {resultado.combinacoesCortadas > 0 && (
-              <p className="rounded-md bg-amber-50 p-2.5 text-xs text-amber-800">
-                A prévia mostra até 100 publicações por busca. Em {resultado.combinacoesCortadas}{' '}
-                {resultado.combinacoesCortadas === 1 ? 'busca havia' : 'buscas havia'} mais que
-                isso: diminua o período pra ver tudo.
+              <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                Mostramos até 100 publicações por busca. Em {resultado.combinacoesCortadas}{' '}
+                {resultado.combinacoesCortadas === 1 ? 'busca' : 'buscas'} havia mais: diminua o
+                período.
               </p>
             )}
             {resultado.processos.length === 0 ? (
-              <p className="text-sm text-neutral-500">Nenhum processo com esses filtros.</p>
+              <p className="text-sm text-neutral-700">Nenhum processo com esses filtros.</p>
             ) : (
               <div className="max-h-[480px] overflow-auto rounded-lg border border-neutral-200">
                 <table className="w-full text-sm">
                   <thead className="sticky top-0 bg-neutral-50 text-xs text-neutral-500">
                     <tr>
-                      <th className="w-8 px-3 py-2" />
-                      <th className="px-3 py-2 text-left font-medium">Processo</th>
-                      <th className="px-3 py-2 text-left font-medium">Credor</th>
-                      <th className="px-3 py-2 text-left font-medium">Devedor</th>
-                      <th className="px-3 py-2 text-left font-medium">Em que pé está</th>
+                      <th className="w-8 px-3 py-2.5" />
+                      <th className="px-3 py-2.5 text-left font-medium">Processo</th>
+                      <th className="px-3 py-2.5 text-left font-medium">Credor</th>
+                      <th className="px-3 py-2.5 text-left font-medium">Devedor</th>
+                      <th className="px-3 py-2.5 text-left font-medium">Em que pé está</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-neutral-100">
                     {resultado.processos.map((p) => (
                       <tr key={p.cnj} className={p.jaNoBanco || !p.dados ? 'opacity-50' : ''}>
-                        <td className="px-3 py-2 align-top">
+                        <td className="px-3 py-3 align-top">
                           {p.dados && !p.jaNoBanco && (
                             <input
                               type="checkbox"
@@ -411,9 +408,9 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                             />
                           )}
                         </td>
-                        <td className="px-3 py-2 align-top">
+                        <td className="px-3 py-3 align-top">
                           <div className="font-mono text-xs whitespace-nowrap">{p.cnj}</div>
-                          <div className="text-[11px] text-neutral-500">
+                          <div className="text-xs text-neutral-600">
                             {p.tribunal} · {fmtData(p.data)}
                             {p.jaNoBanco && ' · já no banco'}
                             {!p.jaNoBanco && p.fora && ` · fica de fora: ${p.fora}`}
@@ -423,21 +420,21 @@ export function BuscaDiario({ tribunais }: { tribunais: GrupoTribunal[] }) {
                               href={p.link}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-0.5 text-[11px] text-sky-700 hover:underline"
+                              className="inline-flex items-center gap-0.5 text-xs text-sky-700 hover:underline"
                             >
                               ver publicação <ExternalLink className="size-3" />
                             </a>
                           )}
                         </td>
-                        <td className="px-3 py-2 align-top">
+                        <td className="px-3 py-3 align-top">
                           <div className="font-medium">{p.credor ?? '—'}</div>
                           {p.advogado && (
-                            <div className="text-[11px] text-neutral-500">Adv. {p.advogado}</div>
+                            <div className="text-xs text-neutral-600">Adv. {p.advogado}</div>
                           )}
                         </td>
-                        <td className="px-3 py-2 align-top text-xs">{p.devedor ?? '—'}</td>
-                        <td className="px-3 py-2 align-top">
-                          <div className="flex items-start gap-1.5 text-xs font-medium text-neutral-800">
+                        <td className="px-3 py-3 align-top">{p.devedor ?? '—'}</td>
+                        <td className="px-3 py-3 align-top">
+                          <div className="flex items-start gap-1.5 font-medium text-neutral-800">
                             <span
                               className={`mt-1 size-2 shrink-0 rounded-full ${TOM_PONTO[p.situacao.tom]}`}
                             />
@@ -479,10 +476,10 @@ function Chip({
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+      className={`rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
         ativo
           ? 'border-sky-600 bg-sky-50 text-sky-700'
-          : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
+          : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400'
       }`}
     >
       {children}

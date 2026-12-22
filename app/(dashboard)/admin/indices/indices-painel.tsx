@@ -61,10 +61,11 @@ function fmtCompetencia(iso: string | null): string {
  * tabela dizer "em dia" no dia em que a precificação começa a recusar.
  */
 const ESTILO_FRESCOR: Record<NivelFrescor, { classe: string; Icone: typeof Clock }> = {
-  ok: { classe: 'text-emerald-700', Icone: CheckCircle },
+  ok: { classe: 'text-green-700', Icone: CheckCircle },
   atencao: { classe: 'text-amber-700', Icone: Clock },
   travado: { classe: 'font-medium text-red-700', Icone: ShieldAlert },
-  vazia: { classe: 'text-neutral-400', Icone: Clock },
+  // Nunca coletada: a precificação recusa, então pede atenção (não cinza).
+  vazia: { classe: 'text-amber-700', Icone: Clock },
 };
 
 export function IndicesPainel({
@@ -105,8 +106,8 @@ export function IndicesPainel({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2 text-sm text-neutral-600">
+      <div className="mb-5 flex flex-wrap items-center gap-4">
+        <div className="flex items-center gap-2 text-sm text-neutral-700">
           <Database className="size-4" />
           {totalPontos.toLocaleString('pt-BR')} pontos armazenados
         </div>
@@ -126,23 +127,24 @@ export function IndicesPainel({
       </div>
 
       {vazias.length > 0 && (
-        <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="mb-5 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <div>
             <strong>
               {vazias.length} série{vazias.length === 1 ? '' : 's'} sem dados
             </strong>{' '}
-            ({vazias.map((v) => v.label).join(', ')}). O cálculo de correção falha explicitamente
-            enquanto faltar competência — nunca devolve fator parcial. Rode a sincronização.
+            ({vazias.map((v) => v.label).join(', ')}). Sem elas a correção não é calculada. Clique
+            em Sincronizar.
           </div>
         </div>
       )}
 
       <AvisoTravamento resumos={resumos} hojeIso={hojeIso} />
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden py-0">
         <div className="overflow-x-auto">
-          <Table>
+          {/* Linhas com respiro (py-3) e letra padrão (text-sm) em toda a tabela. */}
+          <Table className="[&_td]:px-4 [&_td]:py-3 [&_th]:px-4">
             <TableHeader>
               <TableRow>
                 <TableHead>Série</TableHead>
@@ -159,9 +161,9 @@ export function IndicesPainel({
                 <TableRow key={r.serie} className={r.total === 0 ? 'bg-amber-50/40' : ''}>
                   <TableCell>
                     <div className="font-medium text-neutral-900">{r.label}</div>
-                    <div className="text-[11px] text-neutral-500">SGS {r.sgs}</div>
+                    <div className="text-xs text-neutral-500">SGS {r.sgs}</div>
                   </TableCell>
-                  <TableCell className="max-w-[320px] text-xs text-neutral-600">
+                  <TableCell className="max-w-[320px] min-w-[220px] text-sm whitespace-normal text-neutral-700">
                     {r.usoNoCalculo}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
@@ -171,9 +173,9 @@ export function IndicesPainel({
                       r.total.toLocaleString('pt-BR')
                     )}
                   </TableCell>
-                  <TableCell className="text-xs whitespace-nowrap">
+                  <TableCell className="text-sm whitespace-nowrap">
                     {r.total === 0 ? (
-                      <span className="text-neutral-400">—</span>
+                      <span className="text-neutral-500">—</span>
                     ) : (
                       <>
                         {fmtCompetencia(r.primeiraCompetencia)} →{' '}
@@ -183,9 +185,9 @@ export function IndicesPainel({
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {r.ultimoValor === null ? (
-                      <span className="text-neutral-400">—</span>
+                      <span className="text-neutral-500">—</span>
                     ) : (
-                      <span className={r.ultimoValor < 0 ? 'text-red-600' : ''}>
+                      <span className={r.ultimoValor < 0 ? 'text-red-700' : ''}>
                         {r.ultimoValor.toLocaleString('pt-BR', {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 4,
@@ -196,12 +198,12 @@ export function IndicesPainel({
                   </TableCell>
                   <TableCell>
                     {r.temNumeroIndice ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
-                        <CheckCircle className="size-3" />
+                      <span className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700">
+                        <CheckCircle className="size-4" />
                         sim
                       </span>
                     ) : (
-                      <span className="text-xs text-neutral-400">—</span>
+                      <span className="text-sm text-neutral-500">—</span>
                     )}
                   </TableCell>
                   <TableCell>
@@ -213,18 +215,7 @@ export function IndicesPainel({
           </Table>
         </div>
       </Card>
-
-      <p className="mt-4 text-xs text-neutral-500">
-        Sincronização automática todo dia às 12h (horário de Brasília), com carga completa nos dois
-        primeiros dias do mês pra capturar revisão de valor antigo. O botão acima continua servindo
-        pra forçar na hora.
-      </p>
-
-      <p className="mt-2 text-xs text-neutral-500">
-        O mês em curso é sempre descartado: a série da Selic devolve o mês corrente ainda
-        acumulando, e gravá-lo faria a correção sair a menor. Onde há número-índice (IPCA), o fator
-        vira uma divisão só — encadear variações arredondadas acumula deriva em créditos antigos.
-      </p>
+      {/* As duas notas do rodapé foram para o "Como funciona" do topo (page.tsx). */}
     </>
   );
 }
@@ -239,14 +230,25 @@ export function IndicesPainel({
 function SeloFrescor({ resumo, hojeIso }: { resumo: ResumoSerie; hojeIso: string }) {
   const f = avaliarFrescor(resumo.ultimaCompetencia, resumo.coletadoEm, hojeIso);
   const { classe, Icone } = ESTILO_FRESCOR[f.nivel];
+  // O que antes só aparecia passando o mouse (title) e importa para agir fica
+  // escrito embaixo, curto: série travada ou perto de travar (22/12/2026).
+  const aviso =
+    f.nivel === 'travado'
+      ? 'precificação recusa'
+      : f.nivel === 'atencao' && f.travaEm
+        ? `trava em ${fmtCompetencia(f.travaEm)}`
+        : null;
 
   return (
     <span
-      className={cn('inline-flex items-center gap-1 text-xs whitespace-nowrap', classe)}
+      className={cn('inline-flex flex-col text-sm whitespace-nowrap', classe)}
       title={f.detalhe}
     >
-      <Icone className="size-3 shrink-0" />
-      {f.rotulo}
+      <span className="inline-flex items-center gap-1.5">
+        <Icone className="size-4 shrink-0" />
+        {f.rotulo}
+      </span>
+      {aviso && <span className="text-xs font-medium">{aviso}</span>}
     </span>
   );
 }
@@ -274,7 +276,7 @@ function AvisoTravamento({ resumos, hojeIso }: { resumos: ResumoSerie[]; hojeIso
   return (
     <div
       className={cn(
-        'mb-4 flex items-start gap-2 rounded-md border p-3 text-sm',
+        'mb-5 flex items-start gap-3 rounded-lg border p-4 text-sm',
         grave
           ? 'border-red-200 bg-red-50 text-red-900'
           : 'border-amber-200 bg-amber-50 text-amber-900',

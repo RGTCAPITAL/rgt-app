@@ -41,7 +41,7 @@ export function Composer({
 
   if (bloqueio) {
     return (
-      <p className="border-t border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-600">
+      <p className="border-t border-neutral-200 bg-white px-4 py-4 text-sm text-neutral-700">
         {bloqueio}
       </p>
     );
@@ -49,7 +49,7 @@ export function Composer({
 
   return (
     <form
-      className="flex items-end gap-2 border-t border-neutral-200 bg-white p-3"
+      className="flex items-end gap-3 border-t border-neutral-200 bg-white p-4"
       onSubmit={(e) => {
         e.preventDefault();
         enviar();
@@ -71,8 +71,10 @@ export function Composer({
         className="min-h-0 flex-1 resize-none"
         disabled={pending}
       />
-      <Button type="submit" disabled={pending || !texto.trim()} aria-label="Enviar">
+      {/* Ícone e palavra: quem não conhece o aviãozinho sabe o que o botão faz. */}
+      <Button type="submit" disabled={pending || !texto.trim()}>
         {pending ? <Spinner /> : <Send className="size-4" />}
+        Enviar
       </Button>
     </form>
   );

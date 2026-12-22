@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { ComoFunciona } from '@/components/ui/como-funciona';
+import { TEXTO } from '@/components/ui/tons';
 import { Spinner } from '@/components/ui/spinner';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
@@ -84,7 +86,7 @@ const TITULO: Record<string, string> = {
 };
 
 const ESPERA: Record<string, string> = {
-  due_diligence_juridica: 'está com o parecer jurídico. Você recebe um aviso quando ele decidir.',
+  due_diligence_juridica: 'está com o parecer jurídico.',
   due_diligence_fiscal: 'está juntando as certidões e o Serasa.',
   analise_investimento: 'vai decidir a compra.',
   cartorio: 'está marcando o cartório.',
@@ -176,7 +178,7 @@ export function PainelEtapa(p: Props) {
   );
 
   const campoPdf = (rotulo: string) => (
-    <label className="flex cursor-pointer items-center gap-2 text-sm text-neutral-600">
+    <label className="flex cursor-pointer items-center gap-2 text-sm text-neutral-700">
       <FileUp className="size-4" />
       {arquivo ? (
         <span className="font-medium text-neutral-900">{arquivo.name}</span>
@@ -195,7 +197,7 @@ export function PainelEtapa(p: Props) {
 
   const selecao = (valor: string, set: (v: string) => void, opcoes: Pessoa[], label: string) => (
     <label className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-neutral-600">{label}</span>
+      <span className="text-sm font-medium text-neutral-700">{label}</span>
       <select
         value={valor}
         onChange={(e) => set(e.target.value)}
@@ -218,7 +220,7 @@ export function PainelEtapa(p: Props) {
 
   const travado = (a: AcaoDisponivel | undefined) =>
     a?.trava ? (
-      <p className="flex items-center gap-2 rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+      <p className="flex items-center gap-2 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
         <CircleAlert className="size-4 shrink-0" />
         {a.trava}
       </p>
@@ -238,19 +240,18 @@ export function PainelEtapa(p: Props) {
 
   if (tem('enviar_juridico')) {
     corpo = (
-      <div className="flex flex-wrap items-end gap-3">
-        <p className="w-full text-sm text-neutral-600">
-          {p.etapa === 'aceite'
-            ? 'O credor aceitou. Escolha o advogado que vai dar o parecer; enquanto isso, peça os documentos pessoais ao credor.'
-            : 'Esta operação ainda não tem advogado. Escolha quem vai dar o parecer jurídico.'}
-        </p>
+      <div className="flex flex-wrap items-end gap-4">
+        {/* No Aceite, a frase "O credor aceitou…" já está em cima do cartão. */}
+        {p.etapa !== 'aceite' && (
+          <p className="w-full text-sm text-neutral-800">Esta operação ainda não tem advogado.</p>
+        )}
         <div className="min-w-60">{selecao(advogado, setAdvogado, p.advogados, 'Advogado')}</div>
         <Button
           disabled={pending || !advogado || !!tem('enviar_juridico')?.trava}
           onClick={() =>
             rodar(() => enviarParaJuridico(p.operacaoId, advogado), 'Enviado para o jurídico')
           }
-          className="h-10 bg-sky-600 px-4 font-semibold text-white hover:bg-sky-700"
+          className="h-10 px-4 font-semibold"
         >
           {pending ? <Spinner /> : <Send className="size-4" />}
           Enviar para o jurídico
@@ -259,10 +260,10 @@ export function PainelEtapa(p: Props) {
     );
   } else if (tem('aprovar_juridico')) {
     corpo = (
-      <div className="space-y-3">
+      <div className="space-y-4">
         <AutosSecao
           numero={p.numeroProcesso}
-          className="rounded-lg border border-neutral-200 p-4"
+          className="rounded-lg border border-neutral-200 p-5"
           aoUsarRascunho={(t) => {
             const usar = () => {
               setTexto(t);
@@ -275,27 +276,26 @@ export function PainelEtapa(p: Props) {
               });
           }}
         />
-        {caixaTexto(
-          'Parecer: o que foi analisado e a conclusão. Pra devolver ao estagiário, escreva o que falta (ex.: "falta a decisão da folha 183").',
-        )}
+        {caixaTexto('Parecer: o que foi analisado e a conclusão')}
         {campoPdf('Anexar o parecer assinado (PDF, opcional)')}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-3">
           <Button
             disabled={pending}
             onClick={() =>
               decidir(decidirJuridico, 'parecer_juridico', 'aprovado', 'Parecer aprovado')
             }
-            className="h-11 flex-1 bg-green-600 font-semibold text-white hover:bg-green-700"
+            className="h-11 flex-1 font-semibold"
           >
             <Check className="size-4" />
             Aprovo
           </Button>
           <Button
+            variant="destructive"
             disabled={pending}
             onClick={() =>
               decidir(decidirJuridico, 'parecer_juridico', 'reprovado', 'Operação encerrada')
             }
-            className="h-11 flex-1 bg-red-600 font-semibold text-white hover:bg-red-700"
+            className="h-11 flex-1 font-semibold"
           >
             <X className="size-4" />
             Não aprovo
@@ -312,19 +312,23 @@ export function PainelEtapa(p: Props) {
             Devolver ao estagiário
           </Button>
         </div>
+        <ComoFunciona titulo="Como devolver ao estagiário">
+          Escreva na caixa do parecer o que falta (ex.: &quot;falta a decisão da folha 183&quot;) e
+          clique em <strong>Devolver ao estagiário</strong>.
+        </ComoFunciona>
       </div>
     );
   } else if (tem('devolver_juridico')) {
     corpo = (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {p.pedidoAberto && (
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             <div className="text-xs font-semibold tracking-wide uppercase">Pedido do jurídico</div>
             <p className="mt-1 whitespace-pre-wrap">{p.pedidoAberto}</p>
           </div>
         )}
         {travado(tem('devolver_juridico'))}
-        {caixaTexto('O que foi feito (ex.: "anexei a decisão da folha 183 em Ver documentos").')}
+        {caixaTexto('O que foi feito (ex.: anexei a decisão da folha 183)')}
         <div className="flex flex-wrap items-center justify-between gap-3">
           {verDocs}
           <Button
@@ -332,7 +336,7 @@ export function PainelEtapa(p: Props) {
             onClick={() =>
               rodar(() => devolverAoJuridico(p.operacaoId, texto), 'Devolvido ao jurídico')
             }
-            className="h-10 bg-sky-600 px-4 font-semibold text-white hover:bg-sky-700"
+            className="h-10 px-4 font-semibold"
           >
             {pending ? <Spinner /> : <ArrowLeftRight className="size-4" />}
             Devolver ao jurídico
@@ -343,8 +347,8 @@ export function PainelEtapa(p: Props) {
   } else if (tem('enviar_analise')) {
     const a = tem('enviar_analise');
     corpo = (
-      <div className="space-y-3">
-        <div className="grid gap-2 sm:grid-cols-2">
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Item ok={p.documentos.cedenteCompleto} texto="Documentos do cedente" />
           <Item ok={p.documentos.certidoesCompletas} texto="Certidões e Serasa" />
         </div>
@@ -360,12 +364,12 @@ export function PainelEtapa(p: Props) {
               key={l}
               type="button"
               onClick={() => setRestricao(v)}
-              className={`rounded-md border px-3 py-2 text-sm ${
+              className={`rounded-lg border px-4 py-2 text-sm font-medium ${
                 restricao === v
                   ? v
                     ? 'border-red-300 bg-red-50 text-red-700'
                     : 'border-green-300 bg-green-50 text-green-700'
-                  : 'border-neutral-200 text-neutral-600'
+                  : 'border-neutral-200 text-neutral-700'
               }`}
             >
               {l}
@@ -374,7 +378,7 @@ export function PainelEtapa(p: Props) {
         </div>
         {caixaTexto(
           restricao
-            ? 'Qual restrição (ex.: "Serasa com dívida de R$ 3 mil no banco X"). O Renato decide.'
+            ? 'Qual restrição (ex.: Serasa com dívida no banco X)'
             : 'Observação (opcional).',
         )}
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -392,7 +396,7 @@ export function PainelEtapa(p: Props) {
                 'Enviado para análise',
               )
             }
-            className="h-10 bg-sky-600 px-4 font-semibold text-white hover:bg-sky-700"
+            className="h-10 px-4 font-semibold"
           >
             {pending ? <Spinner /> : <Send className="size-4" />}
             Enviar para análise
@@ -402,7 +406,7 @@ export function PainelEtapa(p: Props) {
     );
   } else if (tem('aprovar_compra')) {
     corpo = (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {p.resumo && !texto.trim() && (
           <button
             type="button"
@@ -414,23 +418,24 @@ export function PainelEtapa(p: Props) {
         )}
         {caixaTexto('Parecer de investimento: por que comprar (ou não).')}
         {campoPdf('Anexar o parecer de investimento (PDF, opcional)')}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-3">
           <Button
             disabled={pending}
             onClick={() =>
               decidir(decidirCompra, 'parecer_investimento', 'aprovado', 'Compra aprovada')
             }
-            className="h-11 flex-1 bg-green-600 font-semibold text-white hover:bg-green-700"
+            className="h-11 flex-1 font-semibold"
           >
             <Check className="size-4" />
             Aprovar a compra
           </Button>
           <Button
+            variant="destructive"
             disabled={pending}
             onClick={() =>
               decidir(decidirCompra, 'parecer_investimento', 'reprovado', 'Operação encerrada')
             }
-            className="h-11 flex-1 bg-red-600 font-semibold text-white hover:bg-red-700"
+            className="h-11 flex-1 font-semibold"
           >
             <X className="size-4" />
             Não aprovar
@@ -443,7 +448,7 @@ export function PainelEtapa(p: Props) {
     const a = pagar ?? tem('enviar_pagamento');
     const tipo = pagar ? 'comprovante_pagamento' : 'escritura_cessao';
     corpo = (
-      <div className="space-y-3">
+      <div className="space-y-4">
         {tem('agendar_cartorio') && (
           <AgendaCartorio operacaoId={p.operacaoId} atual={p.cartorio ?? null} />
         )}
@@ -481,7 +486,7 @@ export function PainelEtapa(p: Props) {
                 pagar ? 'Operação finalizada' : 'Enviado para pagamento',
               )
             }
-            className="h-10 bg-sky-600 px-4 font-semibold text-white hover:bg-sky-700"
+            className="h-10 px-4 font-semibold"
           >
             {pending ? <Spinner /> : <Send className="size-4" />}
             {pagar ? 'Finalizar operação' : 'Enviar para pagamento'}
@@ -491,7 +496,7 @@ export function PainelEtapa(p: Props) {
     );
   } else if (nada && ESPERA[p.etapa]) {
     corpo = (
-      <p className="text-sm text-neutral-600">
+      <p className="text-sm text-neutral-800">
         <strong className="text-neutral-900">{p.comQuem.ehVoce ? 'Você' : p.comQuem.nome}</strong>{' '}
         {ESPERA[p.etapa]}
       </p>
@@ -500,10 +505,10 @@ export function PainelEtapa(p: Props) {
 
   return (
     <Card>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-neutral-900">
-            <Gavel className="size-5 text-sky-700" />
+            <Gavel className={`size-5 ${TEXTO.operacoes}`} />
             {TITULO[p.etapa] ?? 'Etapa'}
           </h2>
         </div>
@@ -513,12 +518,12 @@ export function PainelEtapa(p: Props) {
         {corpo}
 
         {p.pareceres.length > 0 && (
-          <div className="space-y-2 border-t border-neutral-100 pt-4">
+          <div className="space-y-3 border-t border-neutral-100 pt-5">
             <div className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
               Pareceres
             </div>
             {p.pareceres.map((x) => (
-              <div key={x.id} className="rounded-md border border-neutral-200 p-3 text-sm">
+              <div key={x.id} className="rounded-lg border border-neutral-200 p-4 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -539,7 +544,7 @@ export function PainelEtapa(p: Props) {
                     <span className="text-xs text-neutral-500">· PDF: {x.documento.nome}</span>
                   )}
                 </div>
-                <p className="mt-1.5 whitespace-pre-wrap text-neutral-800">{x.texto}</p>
+                <p className="mt-2 whitespace-pre-wrap text-neutral-800">{x.texto}</p>
               </div>
             ))}
           </div>
@@ -563,7 +568,7 @@ function Item({ ok, texto }: { ok: boolean; texto: string }) {
       ) : (
         <CircleAlert className="size-4 text-amber-600" />
       )}
-      <span className={ok ? 'text-neutral-900' : 'text-neutral-600'}>{texto}</span>
+      <span className="text-neutral-900">{texto}</span>
       <span className={`text-xs ${ok ? 'text-green-700' : 'text-amber-700'}`}>
         {ok ? 'completo' : 'faltando'}
       </span>
@@ -585,16 +590,16 @@ const ROTULO_SITUACAO: Record<Situacao, string> = {
 /** Os quatro blocos do resumo pra análise de investimento. */
 function ResumoInvestimento({ blocos }: { blocos: BlocoResumo[] }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-4 sm:grid-cols-2">
       {blocos.map((b) => (
-        <div key={b.titulo} className={`rounded-lg border p-3 ${SITUACAO[b.situacao].cls}`}>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
+        <div key={b.titulo} className={`rounded-lg border p-4 ${SITUACAO[b.situacao].cls}`}>
+          <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-sm font-semibold text-neutral-900">{b.titulo}</span>
             <span className={`text-xs font-medium ${SITUACAO[b.situacao].rotulo}`}>
               {ROTULO_SITUACAO[b.situacao]}
             </span>
           </div>
-          <ul className="space-y-1 text-sm text-neutral-700">
+          <ul className="space-y-1.5 text-sm text-neutral-800">
             {b.linhas.map((l, i) => (
               <li key={i} className="whitespace-pre-wrap">
                 {l}

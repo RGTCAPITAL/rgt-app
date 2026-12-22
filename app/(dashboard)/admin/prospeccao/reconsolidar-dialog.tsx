@@ -37,7 +37,8 @@ function fmtBRL(v: number | null): string {
   return Number(v).toLocaleString('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-    maximumFractionDigits: 0,
+    // Sempre com centavos (regra de valores, 22/12/2026).
+    minimumFractionDigits: 2,
   });
 }
 
@@ -68,11 +69,11 @@ function Valor({
 }) {
   if (valor === null) {
     return (
-      <span className="text-neutral-400 italic">{campo === 'red_flags' ? 'nenhuma' : 'vazio'}</span>
+      <span className="text-neutral-500 italic">{campo === 'red_flags' ? 'nenhuma' : 'vazio'}</span>
     );
   }
   return (
-    <span className={forte ? 'font-medium text-neutral-900' : 'text-neutral-500'}>{valor}</span>
+    <span className={forte ? 'font-medium text-neutral-900' : 'text-neutral-600'}>{valor}</span>
   );
 }
 
@@ -197,20 +198,19 @@ export function ReconsolidarDialog({ noMenu = false }: { noMenu?: boolean } = {}
               Recalcular credores
             </DialogTitle>
             <DialogDescription>
-              Refaz credor, advogado e red flags dos processos enriquecidos usando as publicações do
-              DJEN já salvas. Nada muda até você clicar em aplicar.
+              Refaz credor, advogado e alertas com o Diário já salvo. Só grava quando você aplicar.
             </DialogDescription>
           </DialogHeader>
 
           {simulando && (
-            <div className="flex items-center gap-2 py-8 text-sm text-neutral-600">
+            <div className="flex items-center gap-2 py-8 text-sm text-neutral-700">
               <Spinner size={4} />
               Lendo as publicações e recalculando…
             </div>
           )}
 
           {!simulando && erro && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               <span>{erro}</span>
               <Button variant="outline" size="sm" onClick={simular} disabled={aplicando}>
                 <RefreshCw className="size-3.5" />
@@ -220,23 +220,23 @@ export function ReconsolidarDialog({ noMenu = false }: { noMenu?: boolean } = {}
           )}
 
           {!simulando && simulacao && (
-            <div className="grid gap-3">
+            <div className="grid gap-4">
               <p className="text-sm text-neutral-800">{textoResumo(simulacao.resumo)}</p>
 
               {simulacao.diffs.length === 0 ? (
-                <p className="rounded-md border border-neutral-200 bg-neutral-50 p-4 text-sm text-neutral-600">
+                <p className="rounded-lg border border-neutral-200 bg-neutral-50 p-5 text-sm text-neutral-700">
                   Nada a mudar: a fila já bate com o recálculo.
                 </p>
               ) : (
-                <div className="max-h-[55vh] overflow-auto rounded-md border border-neutral-200">
-                  <table className="w-full min-w-[760px] border-collapse text-left text-xs">
-                    <thead className="sticky top-0 z-10 bg-neutral-50 text-neutral-500">
+                <div className="max-h-[55vh] overflow-auto rounded-lg border border-neutral-200">
+                  <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                    <thead className="sticky top-0 z-10 bg-neutral-50 text-xs text-neutral-500">
                       <tr>
-                        <th className="px-3 py-2 font-medium">Processo</th>
-                        <th className="px-3 py-2 font-medium">Campo</th>
-                        <th className="px-3 py-2 font-medium">Antes → depois</th>
-                        <th className="px-3 py-2 font-medium">Tipo</th>
-                        <th className="px-3 py-2 font-medium">Motivo</th>
+                        <th className="px-3 py-2.5 font-medium">Processo</th>
+                        <th className="px-3 py-2.5 font-medium">Campo</th>
+                        <th className="px-3 py-2.5 font-medium">Antes → depois</th>
+                        <th className="px-3 py-2.5 font-medium">Tipo</th>
+                        <th className="px-3 py-2.5 font-medium">Motivo</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -245,16 +245,18 @@ export function ReconsolidarDialog({ noMenu = false }: { noMenu?: boolean } = {}
                           key={`${d.id}-${d.campo}`}
                           className="border-t border-neutral-100 align-top"
                         >
-                          <td className="px-3 py-2 whitespace-nowrap">
-                            <div className="font-mono text-[11px] text-neutral-900">
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <div className="font-mono text-xs text-neutral-900">
                               {mascararCnj(d.numero_processo)}
                             </div>
-                            <div className="text-neutral-500">{fmtBRL(d.valor_face)}</div>
+                            <div className="text-xs text-neutral-600 tabular-nums">
+                              {fmtBRL(d.valor_face)}
+                            </div>
                           </td>
-                          <td className="px-3 py-2 whitespace-nowrap text-neutral-700">
+                          <td className="px-3 py-3 whitespace-nowrap text-neutral-700">
                             {CAMPO_LABEL[d.campo]}
                           </td>
-                          <td className="px-3 py-2">
+                          <td className="px-3 py-3">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <Valor campo={d.campo} valor={d.antes} />
                               <ArrowRight
@@ -264,18 +266,18 @@ export function ReconsolidarDialog({ noMenu = false }: { noMenu?: boolean } = {}
                               <Valor campo={d.campo} valor={d.depois} forte />
                             </div>
                           </td>
-                          <td className="px-3 py-2 whitespace-nowrap">
+                          <td className="px-3 py-3 whitespace-nowrap">
                             {d.tipo === 'revisar' ? (
-                              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
                                 revisar — não muda
                               </span>
                             ) : (
-                              <span className="rounded-full border border-neutral-300 bg-white px-2 py-0.5 text-[10px] font-medium text-neutral-700">
+                              <span className="rounded-full border border-neutral-300 bg-white px-2 py-0.5 text-xs font-medium text-neutral-700">
                                 corrigir
                               </span>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-neutral-600">{d.motivo}</td>
+                          <td className="px-3 py-3 text-neutral-700">{d.motivo}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -284,9 +286,8 @@ export function ReconsolidarDialog({ noMenu = false }: { noMenu?: boolean } = {}
               )}
 
               {simulacao.diffs.some((d) => d.tipo === 'revisar') && (
-                <p className="text-[11px] text-neutral-500">
-                  Os itens &quot;revisar&quot; ficam como estão. Confira no processo e corrija à mão
-                  se for o caso.
+                <p className="text-sm text-neutral-700">
+                  Os itens &quot;revisar&quot; não mudam: confira e corrija à mão.
                 </p>
               )}
             </div>

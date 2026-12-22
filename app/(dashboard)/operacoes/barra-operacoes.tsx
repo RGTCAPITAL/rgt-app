@@ -40,6 +40,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { buttonVariants } from '@/components/ui/button';
 import {
   ORDENS_OPERACOES,
   PARAMS_FILTRO_OP,
@@ -143,7 +144,7 @@ export function VisoesOperacoes({
               mudar({ visao: v.key === 'andamento' && !sp.get('etapa') ? null : v.key })
             }
             className={cn(
-              'relative flex h-10 items-center gap-2 px-2.5 text-[13px]',
+              'relative flex h-11 items-center gap-2 px-3 text-sm',
               ativa ? 'font-semibold text-neutral-900' : 'text-neutral-500 hover:text-neutral-900',
             )}
           >
@@ -159,7 +160,7 @@ export function VisoesOperacoes({
             <span
               className={cn(
                 'rounded px-1.5 text-xs tabular-nums',
-                ativa ? 'bg-neutral-100 font-medium text-neutral-600' : 'text-neutral-400',
+                ativa ? 'bg-neutral-100 font-medium text-neutral-700' : 'text-neutral-500',
               )}
             >
               {fmtNum(qtd)}
@@ -223,7 +224,7 @@ export function BarraOperacoes({
   return (
     <div ref={barra} className="flex flex-wrap items-center gap-2">
       <div className="relative w-72 shrink-0">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-neutral-400" />
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-neutral-400" />
         <input
           ref={busca}
           key={filtros.q}
@@ -242,19 +243,19 @@ export function BarraOperacoes({
           }}
           placeholder="Nome, CPF ou nº do processo"
           aria-label="Buscar operação por nome do credor, CPF ou número do processo"
-          className="h-8 w-full rounded-lg border border-neutral-200 bg-white pr-7 pl-8 text-[13px] outline-none placeholder:text-neutral-400 focus:border-neutral-900"
+          className="h-9 w-full rounded-lg border border-neutral-200 bg-white pr-8 pl-8 text-sm outline-none placeholder:text-neutral-400 focus:border-neutral-900"
         />
         {filtros.q ? (
           <button
             type="button"
             aria-label="Limpar busca"
             onClick={() => mudar({ q: null })}
-            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:text-neutral-900"
+            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-neutral-500 hover:text-neutral-900"
           >
             <X className="size-3.5" />
           </button>
         ) : (
-          <kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded border border-neutral-200 px-1 text-[10.5px] text-neutral-400">
+          <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-neutral-200 px-1 text-xs text-neutral-500">
             /
           </kbd>
         )}
@@ -278,7 +279,7 @@ export function BarraOperacoes({
         <button
           type="button"
           onClick={() => mudar(Object.fromEntries(PARAMS_FILTRO_OP.map((k) => [k, null])))}
-          className="h-8 px-1.5 text-[13px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline"
+          className="h-9 px-2 text-sm text-neutral-700 underline-offset-2 hover:text-neutral-900 hover:underline"
         >
           Limpar
         </button>
@@ -286,10 +287,10 @@ export function BarraOperacoes({
 
       <div className="ml-auto">
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-neutral-700 hover:bg-neutral-100">
-            <ArrowDownWideNarrow className="size-3.5 text-neutral-500" />
+          <DropdownMenuTrigger className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-neutral-700 hover:bg-neutral-100">
+            <ArrowDownWideNarrow className="size-4 text-neutral-500" />
             Por etapa · {ordemAtual.rotulo.toLowerCase()}
-            <ChevronDown className="size-3.5 text-neutral-400" />
+            <ChevronDown className="size-4 text-neutral-400" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuRadioGroup
@@ -337,26 +338,30 @@ function Chip({ campo, filtros }: { campo: CampoFiltro; filtros: FiltrosOperacoe
     <Popover.Root open={aberto} onOpenChange={setAberto}>
       <div
         className={cn(
-          'inline-flex h-8 shrink-0 items-center overflow-hidden rounded-lg border bg-white text-[13px] whitespace-nowrap',
-          emUso ? 'border-neutral-200' : 'border-dashed border-neutral-300',
+          'inline-flex min-h-9 max-w-full shrink-0 items-stretch overflow-hidden rounded-lg border bg-white text-sm',
+          emUso ? 'border-neutral-300' : 'border-dashed border-neutral-300',
         )}
       >
         <Popover.Trigger
           className={cn(
-            'flex h-full items-center gap-1.5 px-2.5',
-            emUso ? 'hover:bg-neutral-50' : 'text-neutral-500 hover:text-neutral-900',
+            'flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-left',
+            emUso
+              ? 'hover:bg-neutral-50'
+              : 'whitespace-nowrap text-neutral-700 hover:text-neutral-900',
           )}
         >
           {emUso ? (
             <>
-              <span className="text-neutral-500">{campo.rotulo}:</span>
-              <span className="max-w-64 truncate font-medium text-neutral-900 tabular-nums">
+              <span className="shrink-0 whitespace-nowrap text-neutral-500">{campo.rotulo}:</span>
+              {/* Sem truncate: o filtro em uso (e os centavos de valor) aparece inteiro;
+                  se for longo, quebra a linha dentro do chip. */}
+              <span className="min-w-0 font-medium break-words text-neutral-900 tabular-nums">
                 {texto}
               </span>
             </>
           ) : (
             <>
-              <Icone className="size-3.5" />
+              <Icone className="size-4 text-neutral-500" />
               {campo.rotulo}
             </>
           )}
@@ -366,9 +371,9 @@ function Chip({ campo, filtros }: { campo: CampoFiltro; filtros: FiltrosOperacoe
             type="button"
             aria-label={`Tirar o filtro ${campo.rotulo}`}
             onClick={limpar}
-            className="h-full border-l border-neutral-100 px-2 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-900"
+            className="shrink-0 border-l border-neutral-200 px-2.5 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900"
           >
-            <X className="size-3.5" />
+            <X className="size-4" />
           </button>
         )}
       </div>
@@ -421,12 +426,10 @@ function MenuFiltro({
         if (!v) setTermo('');
       }}
     >
-      <Popover.Trigger className="flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-2.5 text-[13px] font-medium text-white hover:bg-neutral-800">
-        <ListFilter className="size-3.5" />
+      <Popover.Trigger className={buttonVariants()}>
+        <ListFilter className="size-4" />
         Filtro
-        <kbd className="ml-0.5 rounded border border-white/25 px-1 text-[10.5px] text-white/70">
-          F
-        </kbd>
+        <kbd className="ml-0.5 rounded border border-white/30 px-1 text-xs text-white">F</kbd>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -437,28 +440,28 @@ function MenuFiltro({
           className="z-50"
         >
           <Popover.Popup className="w-[min(1000px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl outline-none">
-            <div className="flex h-11 items-center gap-2 border-b border-neutral-100 px-3.5">
+            <div className="flex h-12 items-center gap-2 border-b border-neutral-100 px-4">
               <Search className="size-4 text-neutral-400" />
               <input
                 autoFocus
                 value={termo}
                 onChange={(e) => setTermo(e.target.value)}
                 placeholder="Filtrar por…"
-                className="h-full flex-1 text-[13px] outline-none placeholder:text-neutral-400"
+                className="h-full flex-1 text-sm outline-none placeholder:text-neutral-400"
               />
-              <span className="text-[11.5px] whitespace-nowrap text-neutral-400">
-                contagens dentro da visão aberta
+              <span className="text-xs whitespace-nowrap text-neutral-500">
+                contagens desta visão
               </span>
             </div>
-            <div className="grid max-h-[65vh] grid-cols-1 gap-x-4 overflow-y-auto p-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid max-h-[65vh] grid-cols-1 gap-x-6 gap-y-4 overflow-y-auto p-4 sm:grid-cols-2 lg:grid-cols-4">
               {visiveis
                 .filter((g) => g.campos.length > 0)
                 .map((g) => (
                   <div key={g.titulo}>
-                    <div className="flex h-6 items-center px-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-neutral-400 uppercase">
+                    <div className="flex h-7 items-center px-1.5 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
                       {g.titulo}
                     </div>
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       {g.campos.map((c) => (
                         <BlocoCampo key={c.chave} campo={c} filtros={filtros} termo={t} limite />
                       ))}
@@ -466,14 +469,14 @@ function MenuFiltro({
                   </div>
                 ))}
               {nenhum && (
-                <div className="col-span-full px-2 py-6 text-[13px] text-neutral-500">
+                <div className="col-span-full px-2 py-6 text-sm text-neutral-700">
                   Nenhum campo com “{termo}”.
                 </div>
               )}
             </div>
-            <div className="flex h-11 items-center gap-2 border-t border-neutral-100 bg-neutral-50/60 px-3.5 text-[12px] whitespace-nowrap">
+            <div className="flex h-12 items-center gap-2 border-t border-neutral-100 bg-neutral-50/60 px-4 text-sm whitespace-nowrap">
               <span className="flex items-center gap-1.5 text-neutral-500">
-                <ArrowDownWideNarrow className="size-3.5" />
+                <ArrowDownWideNarrow className="size-4" />
                 Ordem:
               </span>
               {ORDENS_OPERACOES.map((o) => (
@@ -482,10 +485,10 @@ function MenuFiltro({
                   type="button"
                   onClick={() => mudar({ ordem: o.key === 'dias' ? null : o.key })}
                   className={cn(
-                    'h-7 rounded-md px-2',
+                    'h-8 rounded-md px-2.5',
                     filtros.ordem === o.key
-                      ? 'font-medium text-neutral-900'
-                      : 'text-neutral-500 hover:text-neutral-900',
+                      ? 'bg-white font-medium text-neutral-900 shadow-sm'
+                      : 'text-neutral-600 hover:text-neutral-900',
                   )}
                 >
                   {o.rotulo}
@@ -498,7 +501,7 @@ function MenuFiltro({
                     mudar(Object.fromEntries(PARAMS_FILTRO_OP.map((k) => [k, null])));
                     setAberto(false);
                   }}
-                  className="ml-auto h-7 rounded-md px-2 text-neutral-500 hover:text-neutral-900"
+                  className="ml-auto h-8 rounded-md px-2.5 text-neutral-700 hover:text-neutral-900"
                 >
                   Limpar todos
                 </button>
@@ -546,8 +549,8 @@ function BlocoCampo({
 
   return (
     <div>
-      <div className="flex h-6 items-center gap-1.5 px-1.5 text-[12.5px] font-semibold text-neutral-900">
-        <Icone className="size-3.5 text-neutral-400" />
+      <div className="flex h-7 items-center gap-1.5 px-1.5 text-sm font-semibold text-neutral-900">
+        <Icone className="size-4 text-neutral-400" />
         <span className="truncate">{campo.rotulo}</span>
       </div>
       <div className="space-y-px">
@@ -561,38 +564,35 @@ function BlocoCampo({
               aria-checked={marcado}
               onClick={() => alternar(o.valor)}
               className={cn(
-                'flex h-[26px] w-full cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-[12.5px] hover:bg-neutral-50',
+                'flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-neutral-50',
                 marcado ? 'font-medium text-neutral-900' : 'text-neutral-700',
               )}
             >
               <span
                 className={cn(
-                  'flex size-3.5 shrink-0 items-center justify-center border',
+                  'flex size-4 shrink-0 items-center justify-center border',
                   campo.tipo === 'unico' ? 'rounded-full' : 'rounded-[3px]',
                   marcado ? 'border-neutral-900 bg-neutral-900' : 'border-neutral-300 bg-white',
                 )}
               >
                 {marcado && <span className="size-1.5 rounded-full bg-white" />}
               </span>
-              <span className="min-w-0 flex-1 truncate" title={o.rotulo}>
-                {o.rotulo}
-              </span>
-              <span className="text-[11.5px] font-normal text-neutral-400 tabular-nums">
+              {/* Sem truncate: nome inteiro (e faixa de valor com centavos), sem depender do mouse. */}
+              <span className="min-w-0 flex-1 break-words">{o.rotulo}</span>
+              <span className="text-xs font-normal text-neutral-500 tabular-nums">
                 {fmtNum(o.qtd)}
               </span>
             </button>
           );
         })}
         {opcoes.length === 0 && (
-          <div className="px-1.5 py-1 text-[12px] text-neutral-400">
-            Nenhuma operação com isso ainda
-          </div>
+          <div className="px-1.5 py-1 text-sm text-neutral-500">Nenhuma ainda</div>
         )}
         {cortar && (
           <button
             type="button"
             onClick={() => setTodas(true)}
-            className="h-[26px] px-1.5 text-[12px] text-neutral-500 hover:text-neutral-900"
+            className="h-8 px-1.5 text-sm font-medium text-sky-700 hover:text-sky-800 hover:underline"
           >
             Ver todos ({fmtNum(opcoes.length)})
           </button>
@@ -600,7 +600,7 @@ function BlocoCampo({
       </div>
       {campo.tipo === 'valor' && <EntreValores filtros={filtros} />}
       {campo.dica && (
-        <p className="mt-1 px-1.5 text-[11px] leading-snug text-neutral-400">{campo.dica}</p>
+        <p className="mt-1.5 px-1.5 text-sm leading-snug text-neutral-700">{campo.dica}</p>
       )}
     </div>
   );
@@ -625,11 +625,11 @@ function EntreValores({ filtros }: { filtros: FiltrosOperacoes }) {
       }}
       placeholder="0,00"
       aria-label={k === 'vmin' ? 'Valor mínimo em reais' : 'Valor máximo em reais'}
-      className="h-7 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-1.5 text-[12px] tabular-nums outline-none focus:border-neutral-900"
+      className="h-8 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-sm tabular-nums outline-none placeholder:text-neutral-400 focus:border-neutral-900"
     />
   );
   return (
-    <div className="mt-1 flex items-center gap-1 px-1.5 text-[12px] text-neutral-500">
+    <div className="mt-2 flex items-center gap-1.5 px-1.5 text-sm text-neutral-700">
       <span className="shrink-0">Entre R$</span>
       {campo('vmin')}
       <span className="shrink-0">e</span>

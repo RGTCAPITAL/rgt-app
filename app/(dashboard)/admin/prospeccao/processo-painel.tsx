@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { Button } from '@/components/ui/button';
+import { ComoFunciona } from '@/components/ui/como-funciona';
 import { infoRedFlag, ordenarFlagsParaExibir, temAlertaGrave } from '@/lib/djen/red-flags';
 import { emQuePe } from '@/lib/prospeccao/em-que-pe';
 import { proximoPasso } from '@/lib/prospeccao/fila';
@@ -165,19 +166,13 @@ export function ProcessoPainel({
             >
               <ChevronDown />
             </Button>
-            <span className="ml-1 text-neutral-500 tabular-nums">
+            <span className="ml-1 text-neutral-600 tabular-nums">
               {posicao} de {total}
             </span>
-            <kbd className="ml-2 rounded border border-neutral-200 px-1 text-[11px] text-neutral-500">
-              K
-            </kbd>
-            <kbd className="rounded border border-neutral-200 px-1 text-[11px] text-neutral-500">
-              J
-            </kbd>
             <Button
               variant="ghost"
               size="sm"
-              className="ml-auto text-neutral-500"
+              className="ml-auto text-neutral-700"
               onClick={() => copiar(window.location.href, 'Link copiado.')}
             >
               <Link2 className="size-3.5" />
@@ -188,9 +183,11 @@ export function ProcessoPainel({
           <div className="min-h-0 flex-1 overflow-y-auto">
             {/* Cabeçalho: situação, nome, CNJ, tribunal e vara */}
             <section className="px-6 pt-5 pb-5">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
                 {situacao && (
-                  <span className={cn('rounded-md px-2 py-0.5 font-medium', situacao.color)}>
+                  <span
+                    className={cn('rounded-md px-2 py-0.5 text-xs font-medium', situacao.color)}
+                  >
                     {situacao.label}
                     {responsavelNome && ` · ${responsavelNome}`}
                   </span>
@@ -211,13 +208,13 @@ export function ProcessoPainel({
                 )}
               </DialogPrimitive.Title>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600">
-                <span className="flex items-center gap-1 font-mono text-[13px] text-neutral-800">
+                <span className="flex items-center gap-1 font-mono text-sm text-neutral-800">
                   {row.numero_processo}
                   <button
                     type="button"
                     aria-label="Copiar número do processo"
                     onClick={() => copiar(row.numero_processo, 'Número copiado.')}
-                    className="rounded p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+                    className="rounded p-0.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800"
                   >
                     <Copy className="size-3.5" />
                   </button>
@@ -229,43 +226,41 @@ export function ProcessoPainel({
               </div>
 
               {/* Os 3 números */}
-              <div className="mt-4 grid grid-cols-3 divide-x divide-neutral-200 rounded-xl border border-neutral-200">
-                <div className="p-3">
+              <div className="mt-5 grid grid-cols-3 divide-x divide-neutral-200 rounded-xl border border-neutral-200">
+                <div className="p-4">
                   <div className="text-xs text-neutral-500">
                     {certo.valorDoTexto ? 'Valor do credor' : 'Valor de face'}
                   </div>
-                  <div className="mt-1 font-semibold text-neutral-900 tabular-nums">
+                  <div className="mt-1 text-base font-semibold text-neutral-900 tabular-nums">
                     {certo.valor !== null ? fmtBRL(certo.valor) : 'sem valor ainda'}
                   </div>
                   {certo.valorDoTexto && (
-                    <div className="mt-0.5 text-[11px] text-neutral-500">citado no processo</div>
+                    <div className="mt-0.5 text-xs text-neutral-500">citado no processo</div>
                   )}
                   {row.qtd_rps > 1 && (
-                    <div className="mt-0.5 text-[11px] text-neutral-500">
-                      {row.qtd_rps} RPs somados
-                    </div>
+                    <div className="mt-0.5 text-xs text-neutral-500">{row.qtd_rps} RPs somados</div>
                   )}
                 </div>
-                <div className="p-3">
+                <div className="p-4">
                   <div className="text-xs text-neutral-500">Paga em</div>
-                  <div className="mt-1 font-semibold text-neutral-900">
+                  <div className="mt-1 text-base font-semibold text-neutral-900">
                     {row.vencimento_ano ? `LOA ${row.vencimento_ano}` : '—'}
                   </div>
                   {/* Ordem na fila do tribunal ainda não é guardada no banco. */}
                   {!row.vencimento_ano && (
-                    <div className="mt-0.5 text-[11px] text-neutral-500">ainda não sabemos</div>
+                    <div className="mt-0.5 text-xs text-neutral-500">ainda não sabemos</div>
                   )}
                 </div>
-                <div className="p-3">
+                <div className="p-4">
                   <div className="text-xs text-neutral-500">Devedor</div>
                   <div
-                    className="mt-1 truncate font-semibold text-neutral-900"
+                    className="mt-1 truncate text-base font-semibold text-neutral-900"
                     title={certo.devedor ?? undefined}
                   >
                     {devedor || '—'}
                   </div>
                   {(esfera || row.natureza_credito) && (
-                    <div className="mt-0.5 text-[11px] text-neutral-500">
+                    <div className="mt-0.5 text-xs text-neutral-500">
                       {[esfera, row.natureza_credito].filter(Boolean).join(' · ')}
                     </div>
                   )}
@@ -308,17 +303,18 @@ export function ProcessoPainel({
                     <div className="font-semibold text-neutral-900">
                       {n.bloqueado ? 'Por que fica no fim da lista' : `Por que nota ${nota}`}
                     </div>
-                    <div className="text-xs text-neutral-500">
-                      Conta só com o que já está no banco. Os pesos ficam em Regras.
-                    </div>
+                    <ComoFunciona titulo="Como a nota é feita" className="mt-1">
+                      A nota conta só com o que já está no banco, antes da leitura da IA. Os pesos
+                      de cada sinal ficam em Regras.
+                    </ComoFunciona>
                   </div>
                 </div>
                 {n.sinais.length === 0 ? (
-                  <p className="mt-3 text-sm text-neutral-500">
+                  <p className="mt-3 text-sm text-neutral-700">
                     Nenhum sinal bom ainda: sem nome, ofício ou devedor.
                   </p>
                 ) : (
-                  <ul className="mt-3 space-y-1.5 text-sm">
+                  <ul className="mt-3 space-y-2 text-sm">
                     {n.sinais.map((s) => (
                       <li key={s.texto} className="flex items-center gap-2">
                         {s.pontos > 0 ? (
@@ -328,7 +324,7 @@ export function ProcessoPainel({
                         ) : (
                           <Minus className="size-4 shrink-0 text-neutral-400" />
                         )}
-                        <span className={s.pontos === 0 ? 'text-neutral-500' : 'text-neutral-800'}>
+                        <span className={s.pontos === 0 ? 'text-neutral-700' : 'text-neutral-900'}>
                           {s.texto}
                         </span>
                         <span className="ml-auto text-neutral-500 tabular-nums">
@@ -347,7 +343,7 @@ export function ProcessoPainel({
               {passo && (
                 <p
                   className={cn(
-                    'mb-3 rounded-lg px-3 py-2 text-[13px]',
+                    'mb-4 rounded-lg px-3 py-2.5 text-sm',
                     temAlertaGrave(row.red_flags) || /^esp[óo]lio/i.test(passo)
                       ? 'bg-amber-50 text-amber-900'
                       : 'bg-neutral-50 text-neutral-700',
@@ -356,7 +352,7 @@ export function ProcessoPainel({
                   {passo}
                 </p>
               )}
-              <dl className="grid grid-cols-[110px_1fr] gap-y-2">
+              <dl className="grid grid-cols-[110px_1fr] gap-y-3">
                 <dt className="text-neutral-500">Advogado</dt>
                 <dd className="text-neutral-900">
                   {row.advogado_nome ? (
@@ -367,7 +363,7 @@ export function ProcessoPainel({
                       )}
                     </>
                   ) : (
-                    <span className="text-neutral-400">não identificado</span>
+                    <span className="text-neutral-500">não identificado</span>
                   )}
                 </dd>
                 <dt className="text-neutral-500">Partes</dt>
@@ -415,12 +411,12 @@ export function ProcessoPainel({
                   })}
                 </ul>
               ) : (
-                <p className="mt-1 text-neutral-500">Nenhum alerta nas publicações lidas.</p>
+                <p className="mt-1 text-neutral-700">Nenhum alerta nas publicações lidas.</p>
               )}
             </section>
 
             <section className="border-t border-neutral-200 px-6 py-5">
-              <h3 className="mb-2 text-sm font-semibold text-neutral-900">Observações</h3>
+              <h3 className="mb-3 text-sm font-semibold text-neutral-900">Observações</h3>
               {/* key: o painel troca de processo sem desmontar; a observação
                   guarda o texto em estado e precisa recomeçar. */}
               <ObservacaoCelula
@@ -434,35 +430,44 @@ export function ProcessoPainel({
 
           {/* Rodapé de ações */}
           {podeEditar && !terminal && (
-            <div className="flex shrink-0 items-center gap-2 border-t border-neutral-200 px-4 py-3">
-              <Button
-                variant="ghost"
-                className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                onClick={onDescartar}
-              >
-                <XCircle className="size-4" />
-                Descartar
-              </Button>
-              <Button
-                variant="outline"
-                className="ml-auto"
-                onClick={onMandarCRM}
-                disabled={semNomePendente}
-                title={semNomePendente ? 'Enriqueça pelo DJEN primeiro pra ter o nome' : undefined}
-              >
-                <UserPlus className="size-4" />
-                Mandar pro CRM
-              </Button>
-              {podeDistribuir && (
-                <Button
-                  onClick={onDistribuir}
-                  disabled={!cedente}
-                  title={!cedente ? 'Sem nome do credor não dá pra distribuir' : undefined}
-                >
-                  <Send className="size-4" />
-                  Distribuir
-                </Button>
+            <div className="shrink-0 border-t border-neutral-200 px-4 py-3">
+              {/* Por que um botão está apagado: à vista, não só no "passar o mouse". */}
+              {(semNomePendente || (podeDistribuir && !cedente)) && (
+                <p className="mb-3 flex items-center gap-1.5 text-sm text-amber-800">
+                  <AlertTriangle className="size-4 shrink-0" />
+                  {semNomePendente
+                    ? 'Sem nome do credor: enriqueça pelo Diário antes.'
+                    : 'Sem nome do credor não dá para distribuir.'}
+                </p>
               )}
+              <div className="flex items-center gap-2">
+                <Button variant="destructive" onClick={onDescartar}>
+                  <XCircle className="size-4" />
+                  Descartar
+                </Button>
+                <Button
+                  variant="outline"
+                  className="ml-auto"
+                  onClick={onMandarCRM}
+                  disabled={semNomePendente}
+                  title={
+                    semNomePendente ? 'Enriqueça pelo DJEN primeiro pra ter o nome' : undefined
+                  }
+                >
+                  <UserPlus className="size-4" />
+                  Mandar pro CRM
+                </Button>
+                {podeDistribuir && (
+                  <Button
+                    onClick={onDistribuir}
+                    disabled={!cedente}
+                    title={!cedente ? 'Sem nome do credor não dá pra distribuir' : undefined}
+                  >
+                    <Send className="size-4" />
+                    Distribuir
+                  </Button>
+                )}
+              </div>
             </div>
           )}
         </DialogPrimitive.Popup>

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { exigirPerfil } from '@/lib/auth/roles';
 import { lerConfig, type ChaveRegra, type LinhaRegra } from '@/lib/regras/decidir';
 import { createClient } from '@/lib/supabase/server';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { SectionHero } from '@/components/ui/section-hero';
 import { PainelRegras, type RegraVista } from './painel-regras';
 
@@ -34,6 +35,11 @@ const ROTULO_REGRA: Record<ChaveRegra, string> = {
   follow_up: 'Follow-up',
   lead_parado: 'Credor parado',
   processo_andou: 'Processo andou',
+};
+
+/** Só a tarefa concluída ganha cor (verde = feito); o resto fica neutro. */
+const COR_STATUS_TAREFA: Record<string, string> = {
+  concluida: 'font-medium text-green-700',
 };
 
 const STATUS_TAREFA: Record<string, string> = {
@@ -125,40 +131,23 @@ export default async function RegrasPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      {/* Subtítulo curto (até 8 palavras) e o "como funciona" num clique, em
+          vez da caixa de texto cinza que ficava sempre aberta (22/12/2026). */}
       <SectionHero
         title="Regras automáticas"
-        subtitle="Cada regra cria uma tarefa para uma pessoa da equipe. Nenhuma manda mensagem pro cliente."
+        subtitle="Tarefas para a equipe. Nada vai ao cliente."
         tom="ardosia"
-      />
-
-      <div className="mb-6 rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-600">
-        <div className="mb-2 font-medium text-neutral-900">Como isto é usado</div>
-        <ul className="list-disc space-y-1 pl-4">
-          <li>
-            As regras começam desligadas. Follow-up e Credor parado rodam de segunda a sexta, de
-            manhã (entre 9h e 10h). Processo andou roda junto com a leitura diária do Diário, todo
-            dia; a tarefa que nasce no fim de semana vence na segunda. Ligar ou mudar um número vale
-            a partir da rodada seguinte.
-          </li>
-          <li>A tarefa aparece em Tarefas, no card do credor e no sino de quem recebe.</li>
-          <li>
-            Credor sem dono, ou com dono inativo, gera tarefa para a gestão. Os credores e operações
-            de exemplo ficam de fora.
-          </li>
-          <li>
-            Para os credores que já existiam quando as regras foram instaladas, a contagem de dias
-            começa na instalação, e não no dia em que entraram na etapa.
-          </li>
-        </ul>
-      </div>
+      >
+        <ComoFunciona sobreCor topicos={TOPICOS_REGRAS} />
+      </SectionHero>
 
       {erroRegras ? (
-        <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {ERRO_CARREGAR}
         </p>
       ) : (
         vistas.length < ORDEM.length && (
-          <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             Alguma regra não foi encontrada no banco. Confira se a migration 048 foi aplicada.
           </p>
         )
@@ -167,16 +156,14 @@ export default async function RegrasPage() {
       <PainelRegras regras={vistas} />
 
       <section className="mt-8">
-        <h2 className="mb-3 text-sm font-semibold text-neutral-900">Últimos atingidos</h2>
+        <h2 className="mb-4 text-lg font-semibold text-neutral-900">Últimos atingidos</h2>
         {!disparos?.length ? (
-          <div className="rounded-md border border-dashed border-neutral-300 bg-white p-6 text-center text-sm text-neutral-600">
-            {erroDisparos
-              ? ERRO_CARREGAR
-              : 'Nenhuma regra atingiu ninguém ainda. Ligue uma regra acima; a primeira rodada é na manhã seguinte.'}
+          <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center text-sm text-neutral-700">
+            {erroDisparos ? ERRO_CARREGAR : 'Ninguém atingido ainda.'}
           </div>
         ) : (
           // Lista e não tabela: no celular uma tabela de seis colunas rolaria de lado.
-          <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
+          <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white shadow-sm">
             {disparos.map((d) => {
               const alvo = d.lead
                 ? { nome: d.lead.nome, href: `/crm?lead=${d.lead.id}` }
@@ -192,7 +179,7 @@ export default async function RegrasPage() {
               return (
                 <li
                   key={d.id}
-                  className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                  className="flex flex-col gap-2 px-5 py-4 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-6"
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -206,17 +193,17 @@ export default async function RegrasPage() {
                       ) : (
                         <span className="text-neutral-500">Removido</span>
                       )}
-                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-700">
+                      <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                         {ROTULO_REGRA[d.regra] ?? d.regra}
                         {d.regra === 'follow_up' && ` · tentativa ${d.tentativa}`}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs break-words text-neutral-600">{d.motivo}</p>
+                    <p className="mt-1 text-sm break-words text-neutral-700">{d.motivo}</p>
                   </div>
-                  <div className="flex shrink-0 flex-wrap gap-x-3 text-[11px] text-neutral-500 sm:flex-col sm:items-end sm:text-right">
+                  <div className="flex shrink-0 flex-wrap gap-x-3 gap-y-0.5 text-sm text-neutral-500 sm:flex-col sm:items-end sm:text-right">
                     <span>{dataHoraSP.format(new Date(d.created_at))}</span>
                     {para && <span>para {para}</span>}
-                    <span>
+                    <span className={d.tarefa ? COR_STATUS_TAREFA[d.tarefa.status] : undefined}>
                       {d.tarefa
                         ? `Tarefa ${(STATUS_TAREFA[d.tarefa.status] ?? d.tarefa.status).toLowerCase()}`
                         : 'Tarefa apagada'}
@@ -231,3 +218,33 @@ export default async function RegrasPage() {
     </div>
   );
 }
+
+const TOPICOS_REGRAS: TopicoAjuda[] = [
+  {
+    titulo: 'Ligar e mudar',
+    texto:
+      'As regras começam desligadas. Ligar ou mudar um número vale a partir da rodada seguinte.',
+  },
+  {
+    titulo: 'Quando rodam',
+    texto:
+      'Follow-up e Credor parado rodam de segunda a sexta, de manhã (entre 9h e 10h). Processo andou roda junto com a leitura diária do Diário, todo dia; a tarefa que nasce no fim de semana vence na segunda.',
+  },
+  {
+    titulo: 'Onde a tarefa aparece',
+    texto: 'Em Tarefas, no card do credor e no sino de quem recebe.',
+  },
+  {
+    titulo: 'Credor sem dono',
+    texto: 'Credor sem dono, ou com dono inativo, gera tarefa para a gestão.',
+  },
+  {
+    titulo: 'Dados de exemplo',
+    texto: 'Os credores e operações de exemplo ficam de fora.',
+  },
+  {
+    titulo: 'Credores antigos',
+    texto:
+      'Para os credores que já existiam quando as regras foram instaladas, a contagem de dias começa na instalação, e não no dia em que entraram na etapa.',
+  },
+];

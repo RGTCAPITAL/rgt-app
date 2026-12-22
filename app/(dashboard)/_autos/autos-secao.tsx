@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import { AlertTriangle, Check, ExternalLink, FileUp, Quote, Scale, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { ComoFunciona } from '@/components/ui/como-funciona';
 import { Spinner } from '@/components/ui/spinner';
 import { MAX_ARQUIVOS, MAX_BYTES_ARQUIVO } from '@/lib/autos/envio';
 import {
@@ -142,8 +143,8 @@ export function AutosSecao({
 
   return (
     <section className={cn('text-sm', className)}>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-1.5 font-semibold text-neutral-900">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold text-neutral-900">
           <Scale className="size-4 text-neutral-500" />
           Autos e parecer
         </h3>
@@ -154,7 +155,7 @@ export function AutosSecao({
           disabled={enviando !== null || lendo}
           onClick={() => campo.current?.click()}
         >
-          {enviando ? <Spinner className="size-3.5" /> : <FileUp className="size-3.5" />}
+          {enviando ? <Spinner className="size-4" /> : <FileUp className="size-4" />}
           {enviando ?? (autos ? 'Colocar outros autos' : 'Colocar os autos')}
         </Button>
         <input
@@ -173,22 +174,24 @@ export function AutosSecao({
       </div>
 
       {!autos ? (
-        <p className="text-neutral-500">
-          Baixe os autos no tribunal e envie o PDF. A Rita lê e escreve o rascunho do parecer para
-          você corrigir.
-        </p>
+        <div className="space-y-2">
+          <p className="text-neutral-800">Envie o PDF dos autos baixado do tribunal.</p>
+          <ComoFunciona>
+            A Rita lê os autos e escreve o rascunho do parecer para você corrigir.
+          </ComoFunciona>
+        </div>
       ) : (
-        <div className="space-y-4">
-          <p className="text-xs text-neutral-500">
+        <div className="space-y-5">
+          <p className="text-neutral-500">
             {autos.arquivos.map((nome, i) => (
               <button
                 key={i}
                 type="button"
                 onClick={() => void abrir(autos.id, i)}
-                className="mr-2 inline-flex items-center gap-1 text-sky-700 hover:underline"
+                className="mr-3 inline-flex items-center gap-1 font-medium text-sky-700 hover:underline"
               >
                 {nome}
-                <ExternalLink className="size-3" />
+                <ExternalLink className="size-3.5" />
               </button>
             ))}
             {autos.paginas ? `${autos.paginas.toLocaleString('pt-BR')} páginas · ` : ''}
@@ -196,13 +199,12 @@ export function AutosSecao({
           </p>
 
           {lendo && (
-            <p className="flex items-center gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-neutral-700">
-              <Spinner className="size-4" />A Rita está lendo os autos. Leva alguns minutos; você
-              pode sair desta tela e voltar depois.
+            <p className="flex items-center gap-2 rounded-lg bg-neutral-50 p-4 text-neutral-800">
+              <Spinner className="size-4" />A Rita está lendo os autos. Pode sair e voltar depois.
             </p>
           )}
           {autos.status === 'erro' && (
-            <div className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 p-4 text-amber-900">
               <span>{autos.erro}</span>
               <Button
                 type="button"
@@ -273,11 +275,11 @@ function Parecer({
             Leitura da Rita · confiança {CONFIANCA[r.confianca]}
           </span>
         </div>
-        <p className="mt-2 text-neutral-900">{r.resumo}</p>
+        <p className="mt-2 text-base text-neutral-900">{r.resumo}</p>
       </div>
 
       {r.avisos.length > 0 && (
-        <ul className="space-y-1.5 rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+        <ul className="space-y-2 rounded-lg bg-amber-50 p-4 text-amber-900">
           {r.avisos.map((a, i) => (
             <li key={i} className="flex gap-2">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
@@ -287,7 +289,7 @@ function Parecer({
         </ul>
       )}
 
-      <dl className="grid grid-cols-[110px_1fr] gap-y-1.5">
+      <dl className="grid grid-cols-[110px_1fr] gap-y-2">
         <dt className="text-neutral-500">Credor</dt>
         <dd className="text-neutral-900">{r.credor || 'não identificado'}</dd>
         <dt className="text-neutral-500">Quem deve</dt>
@@ -304,27 +306,27 @@ function Parecer({
       </dl>
 
       <div>
-        <h4 className="mb-1 font-medium text-neutral-900">O que os autos mostram</h4>
+        <h4 className="mb-2 font-semibold text-neutral-900">O que os autos mostram</h4>
         <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200">
           {r.pontos.map((p) => (
             <li key={p.tema}>
-              <details className="group px-3 py-2" open={p.situacao === 'problema'}>
+              <details className="group px-4 py-3" open={p.situacao === 'problema'}>
                 <summary className="flex cursor-pointer items-baseline justify-between gap-3">
                   <span className="text-neutral-900">
                     {TEMAS.find((t) => t.key === p.tema)?.rotulo}
                   </span>
                   <span
-                    className={cn('shrink-0 text-xs font-medium', SITUACAO_TEXTO[p.situacao].cls)}
+                    className={cn('shrink-0 text-sm font-medium', SITUACAO_TEXTO[p.situacao].cls)}
                   >
                     {SITUACAO_TEXTO[p.situacao].rotulo}
                   </span>
                 </summary>
-                <p className="mt-1.5 text-neutral-700">{p.texto}</p>
+                <p className="mt-2 text-neutral-800">{p.texto}</p>
                 {p.provas.map((x, i) => (
-                  <p key={i} className="mt-1.5 rounded bg-neutral-50 px-2 py-1.5 text-neutral-700">
+                  <p key={i} className="mt-2 rounded-md bg-neutral-50 p-3 text-neutral-800">
                     <Quote className="mr-1 inline size-3 text-neutral-400" />
                     {x.trecho}
-                    <span className="mt-0.5 block text-xs text-neutral-500">
+                    <span className="mt-1 block text-sm text-neutral-500">
                       {varios && `${autos.arquivos[x.arquivo - 1] ?? `arquivo ${x.arquivo}`}, `}
                       página {x.pagina} do PDF
                       {x.confere === false && (
@@ -333,7 +335,12 @@ function Parecer({
                           · trecho não encontrado nesta página
                         </span>
                       )}
-                      {x.confere === null && ' · folha digitalizada, confira olhando'}
+                      {x.confere === null && (
+                        <span className="text-neutral-700">
+                          {' '}
+                          · folha digitalizada, confira olhando
+                        </span>
+                      )}
                     </span>
                   </p>
                 ))}
@@ -345,8 +352,8 @@ function Parecer({
 
       {r.falta.length > 0 && (
         <div>
-          <h4 className="mb-1 font-medium text-neutral-900">O que falta</h4>
-          <ul className="list-disc space-y-1 pl-4 text-neutral-700">
+          <h4 className="mb-2 font-semibold text-neutral-900">O que falta</h4>
+          <ul className="list-disc space-y-1.5 pl-5 text-neutral-800">
             {r.falta.map((x, i) => (
               <li key={i}>{x}</li>
             ))}
@@ -355,8 +362,8 @@ function Parecer({
       )}
 
       {revisao ? (
-        <div className="rounded-lg border border-neutral-200 p-3">
-          <div className="text-xs text-neutral-500">
+        <div className="rounded-lg border border-neutral-200 p-4">
+          <div className="text-sm text-neutral-500">
             <span
               className={cn(
                 'font-medium',
@@ -369,7 +376,7 @@ function Parecer({
             </span>
             {revisao.por && ` · ${revisao.por}`} · {dia(revisao.quando)}
           </div>
-          <p className="mt-1.5 whitespace-pre-wrap text-neutral-800">{revisao.texto}</p>
+          <p className="mt-2 whitespace-pre-wrap text-neutral-800">{revisao.texto}</p>
           {aoUsarRascunho && (
             <Button
               type="button"
@@ -387,7 +394,7 @@ function Parecer({
           <summary className="cursor-pointer font-medium text-neutral-900">
             Rascunho do parecer
           </summary>
-          <p className="mt-2 rounded-lg bg-neutral-50 p-3 whitespace-pre-wrap text-neutral-800">
+          <p className="mt-2 rounded-lg bg-neutral-50 p-4 whitespace-pre-wrap text-neutral-800">
             {r.parecer}
           </p>
           <Button
@@ -413,24 +420,23 @@ function Parecer({
             disabled={gravando}
             className="w-full rounded-md border border-neutral-200 bg-white p-3 text-sm outline-none focus:border-neutral-900"
           />
-          <p className="text-xs text-neutral-500">
-            Corrija o que precisar. Depois de aprovar ou não, o texto não muda mais.
-          </p>
-          <div className="flex gap-2">
+          <p className="text-neutral-700">Depois de decidir, o texto não muda mais.</p>
+          <div className="flex gap-3">
             <Button
               type="button"
               disabled={gravando || !texto.trim()}
               onClick={() => decidir('aprovado')}
-              className="flex-1 bg-green-600 text-white hover:bg-green-700"
+              className="h-10 flex-1"
             >
               <Check className="size-4" />
               Aprovo
             </Button>
             <Button
               type="button"
+              variant="destructive"
               disabled={gravando || !texto.trim()}
               onClick={() => decidir('reprovado')}
-              className="flex-1 bg-red-600 text-white hover:bg-red-700"
+              className="h-10 flex-1"
             >
               <X className="size-4" />
               Não aprovo
@@ -438,7 +444,7 @@ function Parecer({
           </div>
         </div>
       ) : (
-        <p className="text-neutral-500">O rascunho espera o advogado.</p>
+        <p className="text-neutral-700">O rascunho espera o advogado.</p>
       )}
     </>
   );

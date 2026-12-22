@@ -6,6 +6,8 @@ import { SeloExemplo } from '@/components/ui/selo-exemplo';
 import { ESFERAS, NATUREZAS, TIPOS_ATIVO } from './nova/schemas';
 import { buttonVariants } from '@/components/ui/button';
 import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
+import { ComoFunciona } from '@/components/ui/como-funciona';
+import { ICONE, TOPO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 import { veSoOSeu } from '@/lib/auth/perfis';
 import { hojeEmSaoPaulo } from '@/lib/datas';
@@ -277,10 +279,11 @@ export default async function OperacoesPage({
     <div>
       <SectionHero
         title="Operações"
+        // Só aparece quando tem coisa com a pessoa (até 8 palavras, 22/12/2026).
         subtitle={
           resumo.comVoce > 0
-            ? `Do aceite do credor ao pagamento. ${fmtNum(resumo.comVoce)} ${resumo.comVoce === 1 ? 'está' : 'estão'} com você.`
-            : 'Do aceite do credor ao pagamento.'
+            ? `${fmtNum(resumo.comVoce)} ${resumo.comVoce === 1 ? 'está' : 'estão'} com você.`
+            : undefined
         }
         tom="operacoes"
         lado={
@@ -290,7 +293,7 @@ export default async function OperacoesPage({
             <NumeroTopo
               rotulo="Paradas"
               valor={fmtNum(resumo.paradas)}
-              sub={resumo.paradas > 0 ? 'passaram do prazo' : 'nenhuma fora do prazo'}
+              sub={resumo.paradas > 0 ? 'passaram do prazo' : undefined}
             />
           </div>
         }
@@ -298,61 +301,77 @@ export default async function OperacoesPage({
       />
 
       {/* Funil das 7 etapas: clicar marca a etapa (o mesmo `?etapa=` de antes). */}
-      <div className="mb-6 grid grid-cols-2 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm sm:grid-cols-4 xl:grid-cols-7">
-        {funil.map((e) => {
-          const marcada = filtros.etapa.includes(e.etapa);
-          const maior = Math.max(1, ...funil.map((x) => x.qtd));
-          return (
-            <Link
-              key={e.etapa}
-              href={hrefEtapa(e.etapa)}
-              scroll={false}
-              className={cn(
-                'border-neutral-100 p-4 transition-colors not-last:border-r hover:bg-neutral-50',
-                marcada && 'bg-neutral-50 ring-1 ring-neutral-900 ring-inset',
-              )}
-            >
-              <div className="truncate text-[13px] text-neutral-600">{e.rotulo}</div>
-              <div className="mt-1 flex items-center gap-2">
-                <span className="text-2xl font-semibold text-neutral-900 tabular-nums">
-                  {fmtNum(e.qtd)}
-                </span>
-                {e.paradas > 0 && (
-                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
-                    {fmtNum(e.paradas)} {e.paradas === 1 ? 'parada' : 'paradas'}
-                  </span>
+      <div className="mb-8">
+        <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm sm:grid-cols-4 xl:grid-cols-7">
+          {funil.map((e) => {
+            const marcada = filtros.etapa.includes(e.etapa);
+            const maior = Math.max(1, ...funil.map((x) => x.qtd));
+            return (
+              <Link
+                key={e.etapa}
+                href={hrefEtapa(e.etapa)}
+                scroll={false}
+                className={cn(
+                  'border-neutral-100 px-4 py-5 transition-colors not-last:border-r hover:bg-neutral-50',
+                  marcada && 'bg-neutral-50 ring-1 ring-neutral-900 ring-inset',
                 )}
-              </div>
-              <div className="mt-2 h-1 rounded-full bg-neutral-100">
-                <div
-                  className="h-1 rounded-full bg-neutral-900"
-                  style={{ width: `${(e.qtd / maior) * 100}%` }}
-                />
-              </div>
-              <div className="mt-2 truncate text-xs text-neutral-700 tabular-nums">
-                {fmtBRL(e.valor)}
-              </div>
-              <div className="text-[11px] text-neutral-400">
-                valor dos ofícios · prazo {PRAZO_ETAPA[e.etapa]}d
-              </div>
-            </Link>
-          );
-        })}
+              >
+                <div className="truncate text-sm text-neutral-600">{e.rotulo}</div>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="text-2xl font-semibold text-neutral-900 tabular-nums">
+                    {fmtNum(e.qtd)}
+                  </span>
+                  {e.paradas > 0 && (
+                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
+                      {fmtNum(e.paradas)} {e.paradas === 1 ? 'parada' : 'paradas'}
+                    </span>
+                  )}
+                </div>
+                {/* Barra na cor da área (enfeite, não sinal). */}
+                <div className="mt-3 h-1.5 rounded-full bg-neutral-100">
+                  <div
+                    className={cn('h-1.5 rounded-full', TOPO.operacoes)}
+                    style={{ width: `${(e.qtd / maior) * 100}%` }}
+                  />
+                </div>
+                {/* Valor sem truncate: os centavos nunca somem; se não couber, quebra. */}
+                <div className="mt-3 text-sm font-medium break-words text-neutral-800 tabular-nums">
+                  {fmtBRL(e.valor)}
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+        <ComoFunciona
+          titulo="Como ler estes números"
+          className="mt-3"
+          topicos={[
+            {
+              titulo: 'Os cartões',
+              texto:
+                'Cada cartão é uma etapa: quantas operações estão nela e a soma do valor dos ofícios (o valor de face, não o preço). Clique num cartão para ver só aquela etapa.',
+            },
+            {
+              titulo: 'Prazo de cada etapa',
+              texto: `O prazo conta de quando a operação entrou na etapa. Passou do prazo, ela fica parada: ${funil.map((e) => `${e.rotulo} ${PRAZO_ETAPA[e.etapa]} dias`).join(' · ')}.`,
+            },
+          ]}
+        />
       </div>
 
-      <div className="space-y-3">
+      <div className="space-y-4">
         <VisoesOperacoes visao={filtros.visao} contagens={contagens} />
         <BarraOperacoes grupos={grupos} filtros={filtros} ativos={ativos} />
       </div>
 
       {error && (
-        <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           Erro ao carregar operações: {error.message}
         </div>
       )}
 
       {!error && filtradas.length === 0 && (
-        <div className="mt-4 rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-sm text-neutral-600">
+        <div className="mt-4 rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-sm text-neutral-700">
           Nenhuma operação nesta visão
           {ativos.length > 0 ? ' com esses filtros' : ''}.
           {ativos.length > 0 && (
@@ -371,7 +390,7 @@ export default async function OperacoesPage({
       )}
 
       {totalPaginas > 1 && (
-        <div className="mt-3 flex items-center justify-between text-sm text-neutral-600">
+        <div className="mt-4 flex items-center justify-between text-sm text-neutral-600">
           <span>
             Página {page} de {totalPaginas} · {fmtNum(filtradas.length)} operações
           </span>
@@ -394,11 +413,11 @@ export default async function OperacoesPage({
 function NumeroTopo({ rotulo, valor, sub }: { rotulo: string; valor: string; sub?: string }) {
   return (
     <div className="border-white/15 px-5 py-3 not-last:border-r">
-      <div className="text-[11px] font-medium tracking-wide whitespace-nowrap text-white/75 uppercase">
+      <div className="text-xs font-medium tracking-wide whitespace-nowrap text-white uppercase">
         {rotulo}
       </div>
-      <div className="mt-0.5 text-xl font-semibold whitespace-nowrap tabular-nums">{valor}</div>
-      {sub && <div className="text-[11px] text-white/75">{sub}</div>}
+      <div className="mt-1 text-2xl font-semibold whitespace-nowrap tabular-nums">{valor}</div>
+      {sub && <div className="mt-0.5 text-sm text-white">{sub}</div>}
     </div>
   );
 }
@@ -425,14 +444,14 @@ function TabelaOperacoes({
     <div className="mt-4 overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
       <table className="w-full min-w-[960px] text-sm">
         <thead>
-          <tr className="border-b border-neutral-200 text-left text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
-            <th className="px-4 py-2.5 font-semibold">Credor · processo</th>
-            <th className="px-3 py-2.5 font-semibold">Devedor</th>
-            <th className="px-3 py-2.5 font-semibold">Com quem</th>
-            <th className="px-3 py-2.5 font-semibold">Na etapa</th>
-            <th className="px-3 py-2.5 font-semibold">Falta</th>
-            {!isBroker && <th className="px-3 py-2.5 font-semibold">Dono</th>}
-            <th className="px-4 py-2.5 text-right font-semibold">Valor · preço</th>
+          <tr className="border-b border-neutral-200 text-left text-xs font-semibold tracking-wider text-neutral-500 uppercase">
+            <th className="px-4 py-3 font-semibold">Credor · processo</th>
+            <th className="px-3 py-3 font-semibold">Devedor</th>
+            <th className="px-3 py-3 font-semibold">Com quem</th>
+            <th className="px-3 py-3 font-semibold">Na etapa</th>
+            <th className="px-3 py-3 font-semibold">Falta</th>
+            {!isBroker && <th className="px-3 py-3 font-semibold">Dono</th>}
+            <th className="px-4 py-3 text-right font-semibold">Valor · preço</th>
           </tr>
         </thead>
         {grupos.map((g) => {
@@ -441,14 +460,14 @@ function TabelaOperacoes({
           return (
             <tbody key={g.etapa} className="border-b border-neutral-100 last:border-b-0">
               <tr className="bg-neutral-50/70">
-                <td colSpan={colunas - 1} className="px-4 py-2 text-[13px]">
+                <td colSpan={colunas - 1} className="px-4 py-3 text-sm">
                   <span className="font-semibold text-neutral-900">{rotuloEtapa(g.etapa)}</span>
-                  <span className="ml-2 text-neutral-400 tabular-nums">{g.linhas.length}</span>
+                  <span className="ml-2 text-neutral-500 tabular-nums">{g.linhas.length}</span>
                   {prazo !== undefined && (
-                    <span className="ml-2 text-xs text-neutral-400">· prazo {prazo} dias</span>
+                    <span className="ml-2 text-neutral-500">· prazo {prazo} dias</span>
                   )}
                 </td>
-                <td className="px-4 py-2 text-right text-[13px] text-neutral-500 tabular-nums">
+                <td className="px-4 py-3 text-right text-sm font-medium text-neutral-700 tabular-nums">
                   {fmtBRL(soma)}
                 </td>
               </tr>
@@ -504,7 +523,7 @@ function LinhaOperacao({
 
   return (
     <tr className="group border-t border-neutral-100 hover:bg-neutral-50/60">
-      <td className="max-w-[320px] px-4 py-2.5">
+      <td className="max-w-[320px] px-4 py-3">
         <Link href={href} className="block">
           <span className="flex items-center gap-1.5">
             <span className="truncate font-medium text-neutral-900 group-hover:underline">
@@ -512,25 +531,26 @@ function LinhaOperacao({
             </span>
             {l.is_exemplo && <SeloExemplo />}
           </span>
-          <span className="block font-mono text-[11.5px] text-neutral-500">
+          <span className="mt-0.5 block font-mono text-xs text-neutral-500">
             {l.numero_processo}
           </span>
         </Link>
       </td>
-      <td className="max-w-[200px] px-3 py-2.5">
-        <div className="truncate text-neutral-800" title={l.devedor ?? undefined}>
+      <td className="max-w-[200px] px-3 py-3">
+        {/* Sem truncate: o nome curto do devedor aparece inteiro, sem depender do mouse. */}
+        <div className="text-neutral-800" title={l.devedor ?? undefined}>
           {devedor || '—'}
         </div>
-        <div className="text-[11.5px] text-neutral-400">{tribunalCurto(l.tribunal)}</div>
+        <div className="mt-0.5 text-xs text-neutral-500">{tribunalCurto(l.tribunal)}</div>
       </td>
-      <td className="px-3 py-2.5">
+      <td className="px-3 py-3">
         {l.etapa_atual === 'finalizada' || l.etapa_atual === 'cancelada' ? (
           <span className="text-neutral-400">—</span>
         ) : (
           <span className="inline-flex items-center gap-2 whitespace-nowrap">
             <span
               className={cn(
-                'flex size-6 items-center justify-center rounded-full text-[10px] font-semibold',
+                'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
                 ehVoce ? 'bg-neutral-200 text-neutral-700' : 'bg-neutral-900 text-white',
               )}
             >
@@ -542,12 +562,12 @@ function LinhaOperacao({
           </span>
         )}
       </td>
-      <td className="px-3 py-2.5 whitespace-nowrap">
+      <td className="px-3 py-3 whitespace-nowrap">
         {prazo === undefined ? (
           <span className="text-neutral-400">—</span>
         ) : (
           <div className="w-24">
-            <div className="flex items-baseline gap-1 text-[13px] tabular-nums">
+            <div className="flex items-baseline gap-1 text-sm tabular-nums">
               <span
                 className={cn(
                   'font-semibold',
@@ -556,12 +576,12 @@ function LinhaOperacao({
               >
                 {dias}d
               </span>
-              <span className="text-neutral-400">/ {prazo}d</span>
+              <span className="text-neutral-500">/ {prazo}d</span>
             </div>
-            <div className="mt-1 h-1 rounded-full bg-neutral-100">
+            <div className="mt-1.5 h-1.5 rounded-full bg-neutral-100">
               <div
                 className={cn(
-                  'h-1 rounded-full',
+                  'h-1.5 rounded-full',
                   sinal === 'estourado'
                     ? 'bg-red-600'
                     : sinal === 'vence'
@@ -572,22 +592,22 @@ function LinhaOperacao({
               />
             </div>
             {sinal === 'estourado' && (
-              <span className="mt-1 inline-block rounded bg-red-50 px-1.5 text-[11px] font-medium text-red-700">
+              <span className="mt-1.5 inline-block rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700">
                 {dias - prazo}d de atraso
               </span>
             )}
           </div>
         )}
       </td>
-      <td className="max-w-[200px] px-3 py-2.5">
+      <td className="max-w-[200px] px-3 py-3">
         {falta ? (
           <>
             <div className="truncate text-neutral-800">{falta.titulo}</div>
             {falta.sub && (
               <div
                 className={cn(
-                  'text-[11.5px]',
-                  falta.alerta ? 'text-amber-700' : 'text-neutral-400',
+                  'mt-0.5 text-xs',
+                  falta.alerta ? 'font-medium text-amber-700' : 'text-neutral-500',
                 )}
               >
                 {falta.sub}
@@ -599,14 +619,20 @@ function LinhaOperacao({
         )}
       </td>
       {!isBroker && (
-        <td className="max-w-[140px] truncate px-3 py-2.5 text-neutral-700">
+        <td className="max-w-[140px] truncate px-3 py-3 text-neutral-700">
           {nomeDe(l.dono_id) ?? '—'}
         </td>
       )}
-      <td className="px-4 py-2.5 text-right whitespace-nowrap tabular-nums">
+      <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
         <div className="font-medium text-neutral-900">{fmtBRL(l.valor_total)}</div>
         {l.preco_proposto !== null && (
-          <div className="text-[11.5px] text-neutral-500">
+          // Preço aceito em verde (fechado); proposto fica neutro.
+          <div
+            className={cn(
+              'mt-0.5 text-xs',
+              l.preco_aceito ? 'font-medium text-green-700' : 'text-neutral-500',
+            )}
+          >
             {l.preco_aceito ? 'aceito ' : 'proposto '}
             {fmtBRL(l.preco_proposto)}
           </div>
@@ -616,48 +642,52 @@ function LinhaOperacao({
   );
 }
 
-/** Lista vazia: explica de onde vem uma operação (hoje são poucas ou nenhuma). */
+/** Lista vazia: de onde vem uma operação (hoje são poucas ou nenhuma). */
 function EstadoVazio({ qualificados }: { qualificados: number }) {
   const passos = [
     {
       titulo: 'Credor qualificado no CRM',
-      texto:
-        'No cartão do credor, clique em “Operação”. Os dados do processo vêm junto, sem redigitar.',
+      texto: 'No cartão do credor, clique em “Operação”. Os dados vêm junto.',
     },
     {
       titulo: 'Preço e proposta',
-      texto: 'A plataforma atualiza o valor, calcula o líquido cedível e sugere o preço pela LOA.',
+      texto: 'A plataforma calcula o líquido e sugere o preço pela LOA.',
     },
     {
       titulo: 'Jurídico → fiscal → compra',
-      texto:
-        'Só depois do aceite do credor começa a due diligence; cada pessoa recebe a tarefa na hora certa, até o pagamento.',
+      // Regra de negócio: fica visível, curta e escura.
+      texto: 'A due diligence só começa depois do aceite do credor.',
     },
   ];
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-8 shadow-sm sm:p-10">
-      <div className="text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">
+      <div className="text-xs font-semibold tracking-wider text-neutral-500 uppercase">
         Ainda não há operações
       </div>
       <h2 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-900">
         Uma operação nasce quando o credor topa conversar sobre a venda
       </h2>
-      <p className="mt-2 max-w-2xl text-sm text-neutral-600">
+      <ComoFunciona className="mt-3">
         Aqui você acompanha cada compra do começo ao fim: quanto vale, em que etapa está, com quem
         está e o que falta. Cada etapa passa a bola sozinha para a próxima pessoa.
-      </p>
+      </ComoFunciona>
       <ol className="mt-8 grid gap-4 md:grid-cols-3">
         {passos.map((p, i) => (
           <li key={p.titulo} className="rounded-xl border border-neutral-200 p-5">
-            <span className="flex size-7 items-center justify-center rounded-full bg-neutral-900 text-xs font-semibold text-white">
+            <span
+              className={cn(
+                'flex size-8 items-center justify-center rounded-full text-sm font-semibold',
+                ICONE.operacoes,
+              )}
+            >
               {i + 1}
             </span>
-            <div className="mt-3 text-sm font-semibold text-neutral-900">{p.titulo}</div>
-            <p className="mt-1 text-sm text-neutral-600">{p.texto}</p>
+            <div className="mt-3 text-base font-semibold text-neutral-900">{p.titulo}</div>
+            <p className="mt-1 text-sm text-neutral-700">{p.texto}</p>
             {i === 0 && qualificados > 0 && (
               <Link
                 href="/crm?etapa=qualificado,proposta_enviada"
-                className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-neutral-900 underline-offset-2 hover:underline"
+                className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-sky-700 underline-offset-2 hover:underline"
               >
                 {fmtNum(qualificados)}{' '}
                 {qualificados === 1
@@ -677,9 +707,6 @@ function EstadoVazio({ qualificados }: { qualificados: number }) {
         <Link href="/crm" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}>
           Ir para o CRM
         </Link>
-        <span className="text-xs text-neutral-400">
-          Tem o PDF do ofício? A plataforma lê e preenche para você.
-        </span>
       </div>
     </div>
   );

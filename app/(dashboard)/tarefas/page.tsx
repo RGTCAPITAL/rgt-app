@@ -29,11 +29,14 @@ type TarefaLinha = {
   regras_disparos: { regra: ChaveRegra }[] | null;
 };
 
+// Cor com significado (limpeza visual, 22/12/2026): verde concluída, vermelho
+// cancelada, azul-céu em andamento (informação). O blue/emerald de antes caía
+// no cinza da regra P&B do globals.css.
 const STATUS_LABEL: Record<string, { label: string; cor: string }> = {
   pendente: { label: 'Pendente', cor: 'bg-neutral-100 text-neutral-700' },
-  em_andamento: { label: 'Em andamento', cor: 'bg-blue-100 text-blue-800' },
-  concluida: { label: 'Concluída', cor: 'bg-emerald-100 text-emerald-800' },
-  cancelada: { label: 'Cancelada', cor: 'bg-red-100 text-red-800' },
+  em_andamento: { label: 'Em andamento', cor: 'bg-sky-50 text-sky-700' },
+  concluida: { label: 'Concluída', cor: 'bg-green-50 text-green-700' },
+  cancelada: { label: 'Cancelada', cor: 'bg-red-50 text-red-700' },
 };
 
 const PERFIS_LABEL: Record<string, string> = {
@@ -114,11 +117,13 @@ export default async function TarefasPage({
         tom="ardosia"
       />
 
-      <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
+      {/* Sem a linha de baixo: "sendo trabalhadas", "prazo passou" só
+          repetiam o rótulo (limpeza visual, 22/12/2026). */}
+      <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <KpiTile
-          label="Total abertas"
+          label="Abertas"
           value={String(abertas.length)}
-          sub="pendentes + em andamento"
+          sub="pendentes e em andamento"
           icon={CheckSquare}
           tom="azul"
           href="/tarefas"
@@ -126,22 +131,19 @@ export default async function TarefasPage({
         <KpiTile
           label="Em andamento"
           value={String(emAndamento.length)}
-          sub="sendo trabalhadas"
           icon={Clock}
-          tom="ambar"
+          tom="ceu"
           href="/tarefas?status=em_andamento"
         />
         <KpiTile
           label="Atrasadas"
           value={String(atrasadas.length)}
-          sub="prazo passou"
           icon={AlertTriangle}
           tom="vermelho"
         />
         <KpiTile
           label="Concluídas"
           value={String(concluidas.length)}
-          sub="últimas concluídas"
           icon={CheckCircle}
           tom="verde"
           href="/tarefas?status=concluida"
@@ -149,11 +151,11 @@ export default async function TarefasPage({
       </div>
 
       {listaFinal.length === 0 ? (
-        <div className="rounded-md border border-dashed border-neutral-300 bg-white p-10 text-center text-sm text-neutral-600">
-          Nenhuma tarefa por aqui. Crie tarefas dentro de uma operação (aba Tarefas).
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-sm text-neutral-700">
+          Nenhuma tarefa por aqui. Crie uma dentro da operação, na aba Tarefas.
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {listaFinal.map((t) => {
             const stat = STATUS_LABEL[t.status] ?? STATUS_LABEL.pendente;
             const atrasada = estaAtrasada(t.prazo, t.status);
@@ -172,9 +174,9 @@ export default async function TarefasPage({
               <div key={t.id} className="relative">
                 <Link
                   href={href}
-                  // pr-28 reserva o lugar do botão "Concluir", que fica por
+                  // pr-32 reserva o lugar do botão "Concluir", que fica por
                   // cima do cartão: no celular ele cobria o título.
-                  className={`block rounded-md border p-3 text-sm transition-colors ${temBotao ? 'pr-28' : ''} ${
+                  className={`block rounded-xl border p-5 text-sm transition-colors ${temBotao ? 'pr-32' : ''} ${
                     atrasada
                       ? 'border-red-300 bg-red-50/50 hover:bg-red-50'
                       : 'border-neutral-200 bg-white hover:bg-neutral-50'
@@ -184,18 +186,18 @@ export default async function TarefasPage({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${stat.cor}`}
+                          className={`rounded-full px-2 py-0.5 text-xs font-medium ${stat.cor}`}
                         >
                           {stat.label}
                         </span>
                         {atrasada && (
-                          <span className="rounded-full bg-red-200 px-2 py-0.5 text-[10px] font-medium text-red-800">
+                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700">
                             Atrasada
                           </span>
                         )}
-                        <span className="font-medium text-neutral-900">{t.titulo}</span>
+                        <span className="text-base font-medium text-neutral-900">{t.titulo}</span>
                       </div>
-                      <p className="mt-1 text-xs text-neutral-600">
+                      <p className="mt-1.5 text-sm text-neutral-600">
                         {t.operacao
                           ? `${t.operacao.numero_processo} · ${t.operacao.cedente_nome}`
                           : t.lead
@@ -208,12 +210,12 @@ export default async function TarefasPage({
                           tentativa"); a escrita à mão corta em 4 linhas. */}
                       {descricao && (
                         <p
-                          className={`mt-1 text-xs break-words whitespace-pre-line text-neutral-600 ${regra ? '' : 'line-clamp-4'}`}
+                          className={`mt-2 text-sm break-words whitespace-pre-line text-neutral-700 ${regra ? '' : 'line-clamp-4'}`}
                         >
                           {descricao}
                         </p>
                       )}
-                      <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-neutral-500">
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-neutral-500">
                         {regra ? (
                           <span>Criada pela regra {NOME_REGRA[regra]}</span>
                         ) : (
@@ -236,14 +238,14 @@ export default async function TarefasPage({
                 {/* Os links da publicação ficam fora do cartão: dentro do <Link>
                     o clique ia pro lead, e âncora dentro de âncora é inválido. */}
                 {links.length > 0 && (
-                  <div className="flex flex-wrap gap-x-3 px-3 pt-1 text-xs">
+                  <div className="flex flex-wrap gap-x-4 px-5 pt-1.5 text-sm">
                     {links.map((l) => (
                       <a
                         key={l.url}
                         href={l.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-neutral-700 underline hover:text-neutral-900"
+                        className="text-sky-700 underline underline-offset-2 hover:text-sky-800"
                       >
                         {l.rotulo}
                       </a>
@@ -252,7 +254,7 @@ export default async function TarefasPage({
                 )}
                 {/* Fora do <Link>: botão dentro de âncora é HTML inválido e o clique navegaria. */}
                 {temBotao && (
-                  <div className="absolute top-3 right-3">
+                  <div className="absolute top-4 right-4">
                     <ConcluirRetorno tarefaId={t.id} />
                   </div>
                 )}

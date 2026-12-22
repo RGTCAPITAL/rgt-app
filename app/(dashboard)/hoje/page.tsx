@@ -226,17 +226,18 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
   const titulo = vendoOutro
     ? `Pasta de ${nome1 ?? 'funcionário'}: hoje tem ${fila.total} ${fila.total === 1 ? 'credor' : 'credores'}.`
     : `${saudacao(agora)}${nome1 ? `, ${nome1}` : ''}. Hoje você tem ${fila.total} ${fila.total === 1 ? 'credor' : 'credores'}.`;
-  const comeco = fila.agora[0]
-    ? `Comece pelo retorno combinado com ${primeiroNome(fila.agora[0].credor.nome)} e depois siga a lista de cima pra baixo.`
-    : fila.pendentes[0]
-      ? `Comece por ${primeiroNome(fila.pendentes[0].credor.nome)} e siga a lista de cima pra baixo.`
-      : null;
+  // Uma frase curta, só o que fazer agora (limpeza visual, 22/12/2026). Pasta
+  // vazia não tem frase aqui: o aviso fica no cartão embaixo.
   const frase =
     fila.total === 0
-      ? 'Pasta vazia hoje — a gestão ainda não mandou credores.'
+      ? null
       : fila.pendentes.length === 0
         ? 'Tudo registrado por hoje. Bom trabalho.'
-        : `As mensagens já estão prontas. ${comeco}`;
+        : fila.agora[0]
+          ? `Comece pelo retorno com ${primeiroNome(fila.agora[0].credor.nome)}.`
+          : fila.pendentes[0]
+            ? `Comece por ${primeiroNome(fila.pendentes[0].credor.nome)}.`
+            : null;
 
   return (
     <div>
@@ -250,18 +251,20 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
         />
       )}
 
-      <div className={cn('mb-6 rounded-2xl px-6 py-6 text-white sm:px-8 sm:py-7', TOPO.crm)}>
+      {/* Texto em branco cheio: o branco 75% ficava em 3,5:1 sobre o petróleo
+          do CRM, abaixo do mínimo de leitura (limpeza visual, 22/12/2026). */}
+      <div className={cn('mb-8 rounded-2xl px-6 py-6 text-white sm:px-8 sm:py-7', TOPO.crm)}>
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="min-w-0">
-            <div className="text-xs font-medium tracking-[0.12em] text-white/75 uppercase">
+            <div className="text-sm font-medium text-white">
               {dataExtenso(agora)} · {horaSP.format(agora)}
             </div>
             <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">{titulo}</h1>
-            <p className="mt-1.5 text-sm text-white/75 sm:text-base">{frase}</p>
+            {frase && <p className="mt-1.5 text-base text-white">{frase}</p>}
           </div>
           {fila.total > 0 && (
-            <div className="w-full max-w-xs rounded-xl border border-white/15 bg-white/10 px-4 py-3 sm:w-80">
-              <div className="flex items-baseline justify-between text-sm text-white/75">
+            <div className="w-full max-w-xs rounded-xl border border-white/15 bg-white/10 px-5 py-4 sm:w-80">
+              <div className="flex items-baseline justify-between text-sm text-white">
                 <span>Feitos hoje</span>
                 <span>
                   <strong className="text-xl font-semibold text-white tabular-nums">

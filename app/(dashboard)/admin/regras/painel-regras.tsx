@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ComoFunciona } from '@/components/ui/como-funciona';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,6 +26,13 @@ export type RegraVista = {
   alteradaEm: string;
 };
 
+/** Uma linha na tela; o texto completo (O_QUE_FAZ) abre no "Como funciona". */
+const RESUMO: Record<ChaveRegra, string> = {
+  follow_up: 'Credor sem resposta ganha tarefa de follow-up para o dono.',
+  lead_parado: 'Credor que não avança ganha tarefa e aviso para o dono.',
+  processo_andou: 'Publicação nova no Diário vira tarefa de leitura para o dono.',
+};
+
 const O_QUE_FAZ: Record<ChaveRegra, string> = {
   follow_up:
     'Credor na etapa Em contato, sem resposta no WhatsApp da RGT e sem tarefa aberta, ganha uma tarefa de follow-up para o dono: ligar ou mandar mensagem do próprio WhatsApp. Para quando a pessoa responde, quando alguém registra um retorno ou tarefa no card, quando o card muda de etapa ou depois do número máximo de tentativas.',
@@ -42,7 +50,7 @@ const diaMesSP = new Intl.DateTimeFormat('pt-BR', {
 
 export function PainelRegras({ regras }: { regras: RegraVista[] }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {regras.map((r) => (
         <CartaoRegra key={r.chave} regra={r} />
       ))}
@@ -118,19 +126,21 @@ function CartaoRegra({ regra }: { regra: RegraVista }) {
 
   return (
     <Card>
-      <CardContent className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <CardContent className="space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 basis-60">
-            <div className="text-sm font-semibold text-neutral-900">{regra.nome}</div>
-            <p className="mt-1 text-xs break-words text-neutral-600">{O_QUE_FAZ[regra.chave]}</p>
+            <div className="text-base font-semibold text-neutral-900">{regra.nome}</div>
+            <p className="mt-1 text-sm break-words text-neutral-700">{RESUMO[regra.chave]}</p>
+            <ComoFunciona className="mt-2">{O_QUE_FAZ[regra.chave]}</ComoFunciona>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {/* Selo neutro: desligada é o estado normal, não um alerta. */}
+          <div className="flex shrink-0 items-center gap-3">
+            {/* Ligada em verde (está funcionando); desligada neutra, porque é o
+                estado normal e não um alerta. */}
             <span
               className={
                 ativa
-                  ? 'rounded bg-neutral-900 px-1.5 py-0.5 text-[11px] font-medium text-white'
-                  : 'rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600'
+                  ? 'rounded-md bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700 ring-1 ring-green-200'
+                  : 'rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700'
               }
             >
               {ativa ? 'Ligada' : 'Desligada'}
@@ -145,14 +155,13 @@ function CartaoRegra({ regra }: { regra: RegraVista }) {
         </div>
 
         {!regra.valida && (
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            Os números desta regra no banco não fecham, então ela está sendo tratada como desligada.
-            Salve os números abaixo para corrigir.
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Números inválidos: a regra está parada. Salve os números abaixo para corrigir.
           </p>
         )}
 
         {temCampos && (
-          <div className="grid grid-cols-2 gap-3 sm:flex sm:items-end">
+          <div className="grid grid-cols-2 gap-4 sm:flex sm:items-end">
             <div
               className={`flex min-w-0 flex-col gap-1.5 ${regra.chave === 'lead_parado' ? 'col-span-2 sm:col-span-1' : ''}`}
             >
@@ -171,7 +180,7 @@ function CartaoRegra({ regra }: { regra: RegraVista }) {
                 aria-invalid={diasNum === null}
                 className="max-w-32 sm:w-28"
               />
-              <span className="text-[11px] text-neutral-500">
+              <span className="text-xs text-neutral-500">
                 de {faixaDias.min} a {faixaDias.max}
               </span>
             </div>
@@ -190,7 +199,7 @@ function CartaoRegra({ regra }: { regra: RegraVista }) {
                   aria-invalid={maxNum === null}
                   className="max-w-32 sm:w-28"
                 />
-                <span className="text-[11px] text-neutral-500">
+                <span className="text-xs text-neutral-500">
                   de {LIMITES.followUpMaxTentativas.min} a {LIMITES.followUpMaxTentativas.max}
                 </span>
               </div>
@@ -206,10 +215,10 @@ function CartaoRegra({ regra }: { regra: RegraVista }) {
           </div>
         )}
 
-        <p className="text-[11px] text-neutral-500">
+        <p className="text-sm text-neutral-500">
           {regra.alteradaPor
             ? `Alterada por ${regra.alteradaPor} em ${diaMesSP.format(new Date(regra.alteradaEm))}`
-            : 'Ainda não alterada por ninguém'}
+            : 'Nunca alterada'}
         </p>
       </CardContent>
     </Card>

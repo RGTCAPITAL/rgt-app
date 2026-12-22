@@ -64,7 +64,7 @@ function Campo({
     <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{rotulo}</Label>
       {children}
-      {ajuda && <span className="text-xs text-neutral-500">{ajuda}</span>}
+      {ajuda && <span className="text-sm text-neutral-700">{ajuda}</span>}
     </div>
   );
 }
@@ -112,7 +112,7 @@ export function FormBusca() {
     <Card>
       <CardContent>
         <form onSubmit={enviar} className="space-y-5">
-          <h2 className="text-sm font-semibold text-neutral-900">Nova busca</h2>
+          <h2 className="text-lg font-semibold text-neutral-900">Nova busca</h2>
           <Campo id="busca-nome" rotulo="Nome da busca">
             <Input
               id="busca-nome"
@@ -252,7 +252,7 @@ export function FormBusca() {
                         aria-label={d}
                         onClick={() => virarDia(i)}
                         className={cn(
-                          'h-9 rounded-md border text-xs transition',
+                          'h-9 rounded-md border text-sm transition',
                           marcado
                             ? 'border-neutral-900 bg-neutral-900 text-white'
                             : 'border-neutral-200 text-neutral-700 hover:border-neutral-400',

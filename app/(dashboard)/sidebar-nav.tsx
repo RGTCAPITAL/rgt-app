@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { buttonVariants } from '@/components/ui/button';
 import {
   Home,
   Users,
@@ -104,7 +105,7 @@ export function SidebarNav({
       {podeCriar && (
         <Link
           href="/operacoes/nova"
-          className="mb-3 flex items-center justify-center gap-2 rounded-lg bg-[#0b0b0c] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800 active:scale-[0.97]"
+          className={buttonVariants({ size: 'lg', className: 'mb-4 w-full gap-2 font-semibold' })}
         >
           <Plus className="size-4" />
           Nova operação
@@ -120,7 +121,7 @@ export function SidebarNav({
       ))}
       {admin.length > 0 && (
         <>
-          <div className="mt-5 mb-1 px-3 text-[11px] font-medium tracking-wider text-neutral-400 uppercase">
+          <div className="mt-6 mb-2 px-3 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
             Administração
           </div>
           {admin.map((item) => (
@@ -146,18 +147,18 @@ function NavLink({
     <Link
       href={item.href}
       className={cn(
-        'relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors duration-200 active:scale-[0.98]',
+        'relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-200 active:scale-[0.98]',
         // Item ativo em cinza claro com texto preto (revisão de design, 16/12/2026):
         // a cor fica na faixa do topo de cada página, não no menu.
         active
           ? 'bg-neutral-200/70 font-semibold text-neutral-950'
-          : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900',
+          : 'font-medium text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950',
       )}
     >
       <Icon className={cn('size-4', active ? 'text-neutral-950' : 'text-neutral-500')} />
       <span>{item.label}</span>
       {!!contador && (
-        <span className="ml-auto rounded-md bg-neutral-900 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white tabular-nums">
+        <span className="ml-auto rounded-md bg-neutral-900 px-1.5 py-1 text-xs leading-none font-semibold text-white tabular-nums">
           {contador}
         </span>
       )}

@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Bot, RotateCcw, Send, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ComoFunciona } from '@/components/ui/como-funciona';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
@@ -14,26 +15,38 @@ import { simularRobo } from './actions';
 
 type Passo = { plano: PlanoRobo };
 
-const FONTE: Record<PlanoRobo['fonte'], { rotulo: string; explica: string; cor: string }> = {
+/**
+ * Cor com significado (limpeza visual, 22/12): azul o caminho normal (a IA
+ * respondeu), âmbar quando o código interveio, vermelho quando a IA errou ou
+ * foi barrada. `anel` contorna o balão que não veio direto da IA.
+ */
+const FONTE: Record<
+  PlanoRobo['fonte'],
+  { rotulo: string; explica: string; cor: string; anel: string }
+> = {
   freio_entrada: {
     rotulo: 'Freio de entrada',
     explica: 'O código respondeu sozinho. A IA nem viu a mensagem.',
-    cor: 'bg-amber-100 text-amber-900',
+    cor: 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
+    anel: 'ring-1 ring-amber-300',
   },
   ia: {
     rotulo: 'IA (Claude)',
     explica: 'A IA escreveu e o freio de saída aprovou.',
-    cor: 'bg-blue-100 text-blue-900',
+    cor: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',
+    anel: '',
   },
   freio_saida: {
     rotulo: 'Freio de saída',
     explica: 'A IA escreveu algo proibido. O texto dela não saiu.',
-    cor: 'bg-rose-100 text-rose-900',
+    cor: 'bg-red-50 text-red-700 ring-1 ring-red-200',
+    anel: 'ring-1 ring-red-300',
   },
   erro_ia: {
     rotulo: 'Erro da IA',
     explica: 'A IA falhou. A pessoa recebeu a passagem pro broker.',
-    cor: 'bg-rose-100 text-rose-900',
+    cor: 'bg-red-50 text-red-700 ring-1 ring-red-200',
+    anel: 'ring-1 ring-red-300',
   },
 };
 
@@ -123,11 +136,15 @@ export function Simulador() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-      <div className="flex min-h-[32rem] flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm">
-        <div className="grid gap-3 border-b border-neutral-200 p-4 sm:grid-cols-2">
-          <p className="text-xs text-neutral-500 sm:col-span-2">
-            O que a RGT já sabe do processo. O robô apresenta isso e pede confirmação.
-          </p>
+      <div className="flex min-h-[32rem] flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm">
+        <div className="grid gap-4 border-b border-neutral-200 p-5 sm:grid-cols-2">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 sm:col-span-2">
+            <p className="text-base font-semibold text-neutral-900">O que a RGT já sabe</p>
+            <ComoFunciona>
+              O robô apresenta esses dados ao cliente e pede confirmação. Para testar, tente
+              perguntar o preço duas vezes, dizer que é golpe ou contar que o titular faleceu.
+            </ComoFunciona>
+          </div>
           <Campo rotulo="Credor" valor={credor} onChange={setCredor} travado={comecou} />
           <Campo rotulo="Tribunal" valor={tribunal} onChange={setTribunal} travado={comecou} />
           <Campo rotulo="Devedor" valor={devedor} onChange={setDevedor} travado={comecou} />
@@ -148,11 +165,10 @@ export function Simulador() {
           </label>
         </div>
 
-        <ol className="flex flex-1 flex-col gap-2 overflow-y-auto bg-neutral-50 p-4">
+        <ol className="flex flex-1 flex-col gap-4 overflow-y-auto bg-neutral-50 p-5">
           {!comecou && (
-            <li className="m-auto max-w-sm text-center text-sm text-neutral-500">
-              Escreva como se fosse o cliente. Tente perguntar o preço duas vezes, dizer que é
-              golpe, ou contar que o titular faleceu.
+            <li className="m-auto max-w-sm text-center text-base text-neutral-700">
+              Escreva como se fosse o cliente.
             </li>
           )}
           {historico.map((m, i) => {
@@ -161,24 +177,26 @@ export function Simulador() {
             return (
               <li
                 key={i}
-                className={cn('flex flex-col gap-0.5', daRgt ? 'items-end' : 'items-start')}
+                className={cn('flex flex-col gap-1', daRgt ? 'items-end' : 'items-start')}
               >
                 {daRgt && (
-                  <span className="flex items-center gap-1 text-[11px] text-neutral-500">
+                  <span className="flex items-center gap-1 text-xs text-neutral-500">
                     {m.autor === 'bot' ? (
-                      <Bot className="size-3" />
+                      <Bot className="size-3.5" />
                     ) : (
-                      <UserRound className="size-3" />
+                      <UserRound className="size-3.5" />
                     )}
                     {m.autor === 'bot' ? 'Robô' : 'Equipe RGT'}
-                    {fonte && <span className="text-neutral-400">· {FONTE[fonte].rotulo}</span>}
+                    {fonte && <span>· {FONTE[fonte].rotulo}</span>}
                   </span>
                 )}
                 <div
                   className={cn(
-                    'max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap shadow-sm',
-                    daRgt ? 'bg-blue-50' : 'bg-white',
-                    fonte && fonte !== 'ia' && 'ring-1 ring-amber-300',
+                    'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap',
+                    daRgt
+                      ? 'rounded-br-md bg-neutral-100 text-neutral-800'
+                      : 'rounded-bl-md bg-white text-neutral-900 ring-1 ring-neutral-200',
+                    fonte && FONTE[fonte].anel,
                   )}
                 >
                   {m.conteudo}
@@ -187,7 +205,7 @@ export function Simulador() {
             );
           })}
           {pending && (
-            <li className="flex items-center gap-2 self-end text-xs text-neutral-500">
+            <li className="flex items-center gap-2 self-end text-sm text-neutral-700">
               <Spinner /> o robô está pensando…
             </li>
           )}
@@ -196,9 +214,9 @@ export function Simulador() {
         {parou ? (
           <div
             className={cn(
-              'flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm',
+              'flex flex-wrap items-center justify-between gap-3 border-t px-5 py-4 text-sm',
               parou.urgente
-                ? 'border-rose-200 bg-rose-50 text-rose-900'
+                ? 'border-red-200 bg-red-50 text-red-900'
                 : 'border-amber-200 bg-amber-50 text-amber-900',
             )}
           >
@@ -216,7 +234,7 @@ export function Simulador() {
           </div>
         ) : (
           <form
-            className="flex items-end gap-2 border-t border-neutral-200 p-3"
+            className="flex items-end gap-3 border-t border-neutral-200 p-4"
             onSubmit={(e) => {
               e.preventDefault();
               enviar();
@@ -236,8 +254,9 @@ export function Simulador() {
               className="min-h-0 flex-1 resize-none"
               disabled={pending}
             />
-            <Button type="submit" disabled={pending || !texto.trim()} aria-label="Enviar">
+            <Button type="submit" disabled={pending || !texto.trim()}>
               {pending ? <Spinner /> : <Send className="size-4" />}
+              Enviar
             </Button>
           </form>
         )}
@@ -246,18 +265,21 @@ export function Simulador() {
       <aside className="flex flex-col gap-4">
         <Painel titulo="Última decisão">
           {ultimo ? (
-            <div className="flex flex-col gap-2 text-sm">
+            <div className="flex flex-col gap-3 text-sm">
               <span
                 className={cn(
-                  'w-fit rounded-full px-2 py-0.5 text-xs font-medium',
+                  'w-fit rounded-full px-2.5 py-1 text-xs font-medium',
                   FONTE[ultimo.plano.fonte].cor,
                 )}
               >
                 {FONTE[ultimo.plano.fonte].rotulo}
               </span>
-              <p className="text-neutral-600">{FONTE[ultimo.plano.fonte].explica}</p>
+              <p className="text-neutral-700">{FONTE[ultimo.plano.fonte].explica}</p>
               {ultimo.plano.gatilho && (
-                <p className="text-xs text-neutral-500">Gatilho: {ultimo.plano.gatilho}</p>
+                <p>
+                  <span className="text-neutral-500">Gatilho:</span>{' '}
+                  <span className="text-neutral-900">{ultimo.plano.gatilho}</span>
+                </p>
               )}
             </div>
           ) : (
@@ -266,7 +288,7 @@ export function Simulador() {
         </Painel>
 
         <Painel titulo="Dados anotados">
-          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2.5 text-sm">
             {(Object.keys(ROTULO_DADO) as (keyof DadosColetados)[]).map((k) => (
               <div key={k} className="contents">
                 <dt className="text-neutral-600">{ROTULO_DADO[k]}</dt>
@@ -295,7 +317,7 @@ function Campo({
 }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-neutral-700">{rotulo}</span>
+      <span className="text-sm font-medium text-neutral-700">{rotulo}</span>
       <Input value={valor} onChange={(e) => onChange(e.target.value)} disabled={travado} />
     </label>
   );
@@ -303,10 +325,8 @@ function Campo({
 
 function Painel({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-neutral-200 bg-white p-4 shadow-sm">
-      <h2 className="mb-2 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
-        {titulo}
-      </h2>
+    <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-sm">
+      <h2 className="mb-3 text-base font-semibold text-neutral-900">{titulo}</h2>
       {children}
     </section>
   );

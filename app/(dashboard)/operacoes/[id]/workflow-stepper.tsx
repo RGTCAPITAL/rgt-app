@@ -13,7 +13,7 @@ export function WorkflowStepper({ etapaAtual }: { etapaAtual: string }) {
         {cancelada && (
           <div className="mb-4 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             <XCircle className="size-4 shrink-0" />
-            Operação cancelada — o workflow foi interrompido.
+            Operação cancelada.
           </div>
         )}
 
@@ -30,7 +30,7 @@ export function WorkflowStepper({ etapaAtual }: { etapaAtual: string }) {
                     <div
                       className={cn(
                         'flex size-9 items-center justify-center rounded-full text-xs font-semibold transition-colors',
-                        done && 'bg-emerald-600 text-white',
+                        done && 'bg-green-600 text-white',
                         active && 'bg-neutral-900 text-white ring-4 ring-neutral-900/10',
                         !done && !active && 'bg-neutral-200 text-neutral-500',
                       )}
@@ -52,7 +52,7 @@ export function WorkflowStepper({ etapaAtual }: { etapaAtual: string }) {
                     <div
                       className={cn(
                         'mx-1 mt-4 h-0.5 flex-1 transition-colors',
-                        done ? 'bg-emerald-600' : 'bg-neutral-200',
+                        done ? 'bg-green-600' : 'bg-neutral-200',
                       )}
                     />
                   )}

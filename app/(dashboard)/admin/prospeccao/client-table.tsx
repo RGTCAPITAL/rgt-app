@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   Send,
   ListChecks,
+  X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -143,18 +144,21 @@ const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof 
   // "Disponível": ainda não foi pra ninguém. "Enriquecido" ficou sem sentido
   // (tudo chega do Diário com credor e advogado) e "Localizado" fica pra
   // quando entrarem os dados de contato (combinado em 07/12).
-  enriquecido: { label: 'Disponível', color: 'bg-blue-100 text-blue-700', icon: Inbox },
+  // Cor só com significado (limpeza visual, 22/12/2026): disponível é o normal
+  // (cinza), em prospecção é informação (azul-céu), foi pro CRM é concluído
+  // (verde) e descartado é vermelho.
+  enriquecido: { label: 'Disponível', color: 'bg-neutral-100 text-neutral-700', icon: Inbox },
   em_prospeccao: {
     label: 'Em prospecção',
-    color: 'bg-purple-100 text-purple-700',
+    color: 'bg-sky-50 text-sky-700',
     icon: UserPlus,
   },
   lead_criado: {
     label: 'Foi pro CRM',
-    color: 'bg-green-100 text-green-700',
+    color: 'bg-green-50 text-green-700',
     icon: CheckCircle,
   },
-  descartado: { label: 'Descartado', color: 'bg-red-100 text-red-700', icon: XCircle },
+  descartado: { label: 'Descartado', color: 'bg-red-50 text-red-700', icon: XCircle },
 };
 
 /**
@@ -227,7 +231,6 @@ export function ProspeccaoTable({
   const [qtdMarcar, setQtdMarcar] = useState(String(META_DIARIA));
   const qtd = Math.min(Math.max(Number.parseInt(qtdMarcar, 10) || 0, 0), 500);
 
-  const canImport = role === 'admin' || role === 'gestao';
   const canWrite = ['admin', 'gestao', 'broker'].includes(role);
   // A action de enriquecer também aceita o jurídico, mas no Banco ele só lê
   // (combinado em 07/12: o Robson consulta, não gasta consulta da Judit por
@@ -422,7 +425,7 @@ export function ProspeccaoTable({
   return (
     <>
       {/* Visões, barra de filtros e resumo do recorte (redesign de 16/12/2026). */}
-      <div className="mb-3 space-y-3">
+      <div className="mb-4 space-y-4">
         <VisoesBanco visao={filtros.visao} visoes={visoes} />
         <FiltrosBarra
           visao={filtros.visao}
@@ -437,7 +440,7 @@ export function ProspeccaoTable({
         <ResumoRecorte total={total} resumo={resumoRecorte} ordem={ordem}>
           {canSelecionar && escolhiveis.length > 0 && (
             <>
-              <div className="mx-1 h-5 w-px bg-neutral-200" />
+              <div className="mx-1 h-6 w-px bg-neutral-200" />
               <label htmlFor="qtd-marcar">Marcar os</label>
               <Input
                 id="qtd-marcar"
@@ -447,18 +450,16 @@ export function ProspeccaoTable({
                 max={500}
                 value={qtdMarcar}
                 onChange={(e) => setQtdMarcar(e.target.value)}
-                className="h-7 w-14 text-center tabular-nums"
+                className="h-9 w-16 text-center tabular-nums"
               />
               <Button
-                size="sm"
                 variant="outline"
-                className="h-7"
                 onClick={marcarOuDesmarcarPrimeiros}
                 disabled={primeiros.length === 0}
                 // Marca nesta página: com mais que a página, aumente "por página".
                 title="Os primeiros desta página com nome do credor e sem alerta grave"
               >
-                <ListChecks className="size-3.5" />
+                <ListChecks className="size-4" />
                 {primeirosMarcados
                   ? `Desmarcar os ${primeiros.length}`
                   : `${ordem === 'melhores' ? 'melhores' : 'primeiros'}${primeiros.length < qtd ? ` (${primeiros.length})` : ''}`}
@@ -474,7 +475,7 @@ export function ProspeccaoTable({
         <div className="fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#0b0b0c] px-3 py-2.5 text-sm text-white shadow-2xl">
             <span className="flex items-center gap-2 pl-1">
-              <span className="rounded-md bg-white px-1.5 text-[13px] font-semibold text-neutral-900 tabular-nums">
+              <span className="rounded-md bg-white px-1.5 text-sm font-semibold text-neutral-900 tabular-nums">
                 {selecionados.size}
               </span>
               selecionado{selecionados.size === 1 ? '' : 's'}
@@ -483,20 +484,18 @@ export function ProspeccaoTable({
             {somaSelecao.comValor > 0 ? (
               <span className="leading-tight">
                 <span className="block font-semibold tabular-nums">{fmtBRL(somaSelecao.soma)}</span>
-                <span className="block text-[11px] text-white/55">
+                <span className="block text-xs text-white">
                   em {somaSelecao.comValor} com valor
                 </span>
               </span>
             ) : (
-              <span className="text-[13px] text-white/55">sem valor ainda</span>
+              <span className="text-sm text-white">sem valor ainda</span>
             )}
             {podeDistribuir && semNomeSelecionados > 0 && (
-              <span
-                className="flex items-center gap-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs text-amber-300"
-                title="Sem nome do credor não dá pra distribuir: ficam de fora"
-              >
-                <AlertTriangle className="size-3.5" />
-                {semNomeSelecionados} sem nome
+              <span className="flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-sm text-amber-300">
+                <AlertTriangle className="size-4" />
+                {semNomeSelecionados} sem nome {semNomeSelecionados === 1 ? 'fica' : 'ficam'} de
+                fora
               </span>
             )}
             {/* "Buscar contato" (consulta paga de telefone) entra aqui, antes do
@@ -525,7 +524,7 @@ export function ProspeccaoTable({
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Mais ações"
-                className="flex size-9 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white"
+                className="flex size-9 items-center justify-center rounded-lg text-white hover:bg-white/10"
               >
                 {pending ? <Spinner size={3} /> : <MoreHorizontal className="size-4" />}
               </DropdownMenuTrigger>
@@ -548,18 +547,22 @@ export function ProspeccaoTable({
               type="button"
               onClick={() => setSelecionados(new Set())}
               title="Limpar seleção (Esc)"
-              className="rounded-md border border-white/20 px-1.5 py-0.5 text-xs text-white/70 hover:bg-white/10 hover:text-white"
+              className="flex h-9 items-center gap-1 rounded-lg border border-white/20 px-2.5 text-sm text-white hover:bg-white/10"
             >
-              Esc
+              <X className="size-4" />
+              Limpar
             </button>
           </div>
         </div>
       )}
 
       {rows.length === 0 ? (
-        <Card className="p-10 text-center text-sm text-neutral-500">
+        <Card className="items-center gap-3 p-10 text-center text-base text-neutral-800">
+          <Inbox className="size-8 text-neutral-400" aria-hidden />
           {naIA && erroIA ? (
-            'Não consegui ler as listas da IA agora. Atualize a página em um minuto.'
+            <span className="text-red-700">
+              Não consegui ler as listas da IA agora. Atualize a página em um minuto.
+            </span>
           ) : ehVisaoIA(filtros.visao) &&
             filtrosAtivos(lerFiltros((k) => sp.get(k))).length === 0 ? (
             VAZIO_IA[filtros.visao]
@@ -568,12 +571,9 @@ export function ProspeccaoTable({
           ) : naFila ? (
             // Broker abre na fila sem ter escolhido filtro nenhum: "com esse
             // filtro" fazia parecer que ele tinha filtrado algo.
-            'A fila está vazia: nenhum processo esperando ligação.'
+            'A fila está vazia.'
           ) : (
-            <>
-              Nenhum precatório importado ainda. Comece pelo botão &quot;Importar planilha&quot; no
-              topo.
-            </>
+            'Nenhum processo no banco ainda. Use “Trazer processos”, no topo.'
           )}
         </Card>
       ) : (
@@ -630,7 +630,7 @@ export function ProspeccaoTable({
                     <Fragment key={r.id}>
                       {grupo !== null && abreGrupo && (
                         <TableRow className={GRUPO_CLS[grupo]}>
-                          <TableCell colSpan={totalColunas} className="py-2.5 whitespace-normal">
+                          <TableCell colSpan={totalColunas} className="px-4 py-3 whitespace-normal">
                             <div className="flex items-center gap-1.5 text-sm font-semibold">
                               {grupo === 'conferir' && (
                                 <AlertTriangle className="size-4 shrink-0" />
@@ -642,7 +642,7 @@ export function ProspeccaoTable({
                               </span>
                             </div>
                             <div
-                              className={`mt-0.5 text-xs ${grupo === 'conferir' ? 'text-amber-800' : 'text-neutral-500'}`}
+                              className={`mt-0.5 text-sm ${grupo === 'conferir' ? 'text-amber-800' : 'text-neutral-700'}`}
                             >
                               {GRUPO_TEXTO[grupo].subtitulo}
                             </div>
@@ -656,8 +656,7 @@ export function ProspeccaoTable({
                           'h-14 cursor-pointer',
                           isTerminal && 'opacity-60',
                           selecionados.has(r.id) && 'bg-neutral-50',
-                          aberto &&
-                            'bg-blue-50/70 shadow-[inset_3px_0_0_#2f5fe3] hover:bg-blue-50/70',
+                          aberto && 'bg-sky-50 shadow-[inset_3px_0_0_#2f5fe3] hover:bg-sky-50',
                         )}
                       >
                         {canSelecionar && (
@@ -696,7 +695,7 @@ export function ProspeccaoTable({
                             {lida && !item && (
                               <span
                                 title={lida.resultado.motivo_em_uma_frase}
-                                className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${DECISAO_TEXTO[lida.decisao].cls}`}
+                                className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${DECISAO_TEXTO[lida.decisao].cls}`}
                               >
                                 <Sparkles className="size-3" />
                                 {DECISAO_TEXTO[lida.decisao].rotulo}
@@ -705,7 +704,7 @@ export function ProspeccaoTable({
                             {/* Situação só quando foge do normal ("Disponível"). */}
                             {s && r.status !== 'enriquecido' && (
                               <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${s.color}`}
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${s.color}`}
                               >
                                 {s.label}
                                 {r.status === 'lead_criado' &&
@@ -716,7 +715,7 @@ export function ProspeccaoTable({
                             )}
                           </div>
                           <div className="mt-0.5 flex items-center gap-2 text-xs text-neutral-500">
-                            <span className="font-mono text-[11.5px]">{r.numero_processo}</span>
+                            <span className="font-mono text-xs">{r.numero_processo}</span>
                             <span>{r.tribunal}</span>
                             {r.observacao?.trim() && (
                               <span
@@ -752,20 +751,18 @@ export function ProspeccaoTable({
                             <>
                               <div className="font-semibold text-neutral-900">{fmtBRL(valor)}</div>
                               {item?.valorDoTexto && (
-                                <div className="text-[11px] text-neutral-500">
-                                  citado no processo
-                                </div>
+                                <div className="text-xs text-neutral-500">citado no processo</div>
                               )}
                             </>
                           ) : (
                             <>
-                              <div className="text-neutral-300">—</div>
-                              <div className="text-[11px] text-neutral-400">sem valor ainda</div>
+                              <div className="text-neutral-500">—</div>
+                              <div className="text-xs text-neutral-500">sem valor ainda</div>
                             </>
                           )}
                           {r.qtd_rps > 1 && (
                             <div
-                              className="text-[11px] text-neutral-500"
+                              className="text-xs text-neutral-500"
                               title="Soma de múltiplos RPs (juros/honorários/principal) do mesmo processo"
                             >
                               {r.qtd_rps} RPs somados
@@ -775,12 +772,12 @@ export function ProspeccaoTable({
                         <TableCell
                           className={cn(
                             'min-w-52',
-                            item ? 'max-w-md min-w-72 py-2.5 whitespace-normal' : 'max-w-72',
+                            item ? 'max-w-md min-w-72 py-3 whitespace-normal' : 'max-w-72',
                           )}
                         >
                           {item ? (
                             <p
-                              className="line-clamp-3 text-[13px] text-neutral-700"
+                              className="line-clamp-3 text-sm text-neutral-800"
                               title={item.trava ?? lida?.resultado.motivo_em_uma_frase}
                             >
                               {item.trava ?? lida?.resultado.motivo_em_uma_frase}
@@ -809,7 +806,7 @@ export function ProspeccaoTable({
 
       {/* Paginação no servidor (antes a lista cortava em 200 sem avisar). */}
       {total > 0 && (
-        <div className="mt-3">
+        <div className="mt-4">
           <Paginacao total={total} pagina={pagina} porPagina={porPagina} naPagina={rows.length} />
         </div>
       )}
@@ -826,12 +823,6 @@ export function ProspeccaoTable({
             </Button>
           </div>
         )}
-
-      {!canImport && role === 'broker' && (
-        <p className="mt-4 text-xs text-neutral-500 italic">
-          Como broker, você trabalha a fila mas não importa planilhas. Peça pra admin/gestão.
-        </p>
-      )}
 
       {dialogLead && (
         <VirarLeadDialog
@@ -908,32 +899,25 @@ export function ProspeccaoTable({
 const podeMarcar = (v: VisaoProspeccao) =>
   v === 'prontos' || !(ehVisaoIA(v) || v === 'todos' || v === 'distribuidos');
 
+// A frase embaixo das abas já diz o que é cada lista: aqui só o "vazio".
 const VAZIO_IA: Record<VisaoIA, string> = {
-  prontos:
-    'Nenhum processo pronto agora. Ele aparece aqui quando a IA diz "Vale ligar" e o telefone do credor já foi encontrado.',
+  prontos: 'Nenhum processo pronto agora.',
   'sem-telefone': 'Nenhum processo bom esperando telefone.',
-  'ia-conferir': 'Nenhuma dúvida esperando conferência.',
-  acompanhar: 'Nenhum processo em acompanhamento.',
+  'ia-conferir': 'Nenhum processo com dúvida.',
+  acompanhar: 'Nenhum processo ainda cedo.',
   'nao-serve': 'Nenhum processo recusado pela IA.',
 };
 
-/** Quantas pastas os prontos enchem, ou quanto falta pra primeira. */
+/**
+ * Quanto falta pra encher a primeira pasta. Quando já dá pra encher (o normal),
+ * não aparece nada: a contagem está na aba e as vagas, no topo.
+ */
 function AvisoProntos({ prontos }: { prontos: number }) {
   const { texto, falta } = avisoDaMeta(prontos);
+  if (!falta) return null;
   return (
-    <p
-      className={cn(
-        'flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px]',
-        falta
-          ? 'border-amber-200 bg-amber-50 text-amber-900'
-          : 'border-green-200 bg-green-50 text-green-900',
-      )}
-    >
-      {falta ? (
-        <AlertTriangle className="size-4 shrink-0" />
-      ) : (
-        <CheckCircle className="size-4 shrink-0" />
-      )}
+    <p className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <AlertTriangle className="size-4 shrink-0" />
       <span>
         <b className="font-semibold">
           {prontos} {prontos === 1 ? 'pronto' : 'prontos'}.
@@ -946,7 +930,7 @@ function AvisoProntos({ prontos }: { prontos: number }) {
 
 function TelefoneCelula({ item }: { item: ItemIA | undefined }) {
   if (!item?.telefone)
-    return <span className="text-[13px] text-neutral-500">{item?.faltaTelefone ?? '—'}</span>;
+    return <span className="text-sm text-neutral-700">{item?.faltaTelefone ?? '—'}</span>;
   return (
     <div>
       <div className="flex items-center gap-1.5 font-medium whitespace-nowrap text-neutral-900 tabular-nums">
@@ -1048,7 +1032,7 @@ function SituacaoCelula({
         <span className={`size-1.5 shrink-0 rounded-full ${TOM_PONTO[s.tom]}`} />
         <span className="truncate">{s.frase}</span>
       </div>
-      {segunda && <div className="mt-0.5 truncate pl-3 text-xs text-neutral-500">{segunda}</div>}
+      {segunda && <div className="mt-0.5 truncate pl-3 text-sm text-neutral-700">{segunda}</div>}
     </div>
   );
   if (detalhes.length === 0) return corpo;

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/server';
 import { NovaOperacaoForm } from './nova-operacao-form';
 import { iaConfigurada } from '@/lib/ia/client';
@@ -66,20 +68,22 @@ export default async function NovaOperacaoPage({
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-8 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Nova operação</h1>
-          <p className="mt-1 text-sm text-neutral-600">
-            {leadInicial
-              ? `Vindo do credor "${leadInicial.nome}" no CRM — dados pré-preenchidos.`
-              : 'Cadastre um precatório, RPV ou direito creditório em 3 passos.'}
-          </p>
+          {/* Os 3 passos já aparecem logo abaixo; a frase só fica quando veio do CRM. */}
+          {leadInicial && (
+            <p className="mt-1 text-base text-neutral-700">
+              Dados de “{leadInicial.nome}”, vindos do CRM.
+            </p>
+          )}
         </div>
         <Link
           href={leadInicial ? '/crm' : '/operacoes'}
-          className="text-sm text-neutral-500 hover:text-neutral-900"
+          className={buttonVariants({ variant: 'outline' })}
         >
-          ← Cancelar
+          <ArrowLeft className="size-4" />
+          Cancelar
         </Link>
       </div>
 

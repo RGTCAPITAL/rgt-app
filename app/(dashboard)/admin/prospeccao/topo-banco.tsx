@@ -30,7 +30,7 @@ export function FaixaNoite({ noite }: { noite: Noite }) {
         Noite de {diaCurto(noite.dia)}: {noite.novos.toLocaleString('pt-BR')} processos novos
       </span>
       {noite.top.length > 0 && (
-        <span className="text-white/80">
+        <span className="text-white">
           {noite.top.map((t) => `${t.tribunal} ${t.novos}`).join(' · ')}
         </span>
       )}
@@ -73,21 +73,21 @@ export function PastasAmanha({
   const livres = linhas.reduce((a, l) => a + Math.max(0, META_DIARIA - l.tem), 0);
   return (
     <div className="w-full rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/20 sm:w-80">
-      <div className="mb-2 flex items-baseline justify-between gap-3 text-xs">
+      <div className="mb-3 flex items-baseline justify-between gap-3 text-sm">
         <span className="font-semibold">
           Pastas de {rotulo.toLowerCase()} ({diaCurto(dia)})
         </span>
-        <span className="text-white/75">
+        <span className="text-white">
           {livres} de {linhas.length * META_DIARIA} vagas livres
         </span>
       </div>
       {linhas.length === 0 ? (
-        <p className="text-xs text-white/75">Ninguém da equipe recebe credor ainda.</p>
+        <p className="text-sm text-white">Ninguém da equipe recebe credor ainda.</p>
       ) : (
-        <ul className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+        <ul className="max-h-40 space-y-2 overflow-y-auto pr-1">
           {linhas.map((l) => (
             <li key={l.id} className="flex items-center gap-2 text-sm">
-              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-[#2f5fe3]">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-[#2f5fe3]">
                 {iniciais(l.nome)}
               </span>
               <span className="w-24 truncate">{nomeCurto(l.nome)}</span>
@@ -100,7 +100,7 @@ export function PastasAmanha({
                   style={{ width: `${Math.min(100, (l.tem / META_DIARIA) * 100)}%` }}
                 />
               </span>
-              <span className="w-12 text-right text-xs tabular-nums">
+              <span className="w-12 text-right text-sm tabular-nums">
                 {l.tem}/{META_DIARIA}
               </span>
             </li>

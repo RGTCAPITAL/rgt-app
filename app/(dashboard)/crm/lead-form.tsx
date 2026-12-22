@@ -188,7 +188,7 @@ export function LeadForm({
         </DialogHeader>
 
         {editando?.consentimento_em && (
-          <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+          <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
             Autorizou o contato no formulário do site em{' '}
             {dataHoraSP.format(new Date(editando.consentimento_em))}.
           </p>
@@ -200,7 +200,7 @@ export function LeadForm({
         )}
         {editando && <Historico key={editando.id} leadId={editando.id} />}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Nome *" full>
             <Input
               value={nome}
@@ -287,16 +287,15 @@ export function LeadForm({
                 maxLength={300}
                 placeholder="Ex.: saiu da empresa, pediu pra passar"
               />
-              <span className="text-[11px] text-neutral-500">
-                A comissão segue o dono. O motivo fica no histórico do credor.
+              <span className="text-sm text-neutral-700">
+                A comissão segue o dono. O motivo fica no histórico.
               </span>
             </Field>
           )}
-          <div className="border-t border-neutral-200 pt-3 sm:col-span-2">
-            <div className="text-xs font-medium text-neutral-900">Dados do precatório</div>
-            <p className="mt-0.5 text-[11px] text-neutral-500">
-              Opcional, e é o que a mensagem de WhatsApp usa. Sem o devedor e o valor, o texto que
-              abre pronto no botão do card fica na versão curta.
+          <div className="border-t border-neutral-200 pt-4 sm:col-span-2">
+            <div className="text-sm font-semibold text-neutral-900">Dados do precatório</div>
+            <p className="mt-1 text-sm text-neutral-700">
+              Opcional. Sem devedor e valor, a mensagem de WhatsApp sai curta.
             </p>
           </div>
           <Field label="Quem deve">
@@ -337,7 +336,7 @@ export function LeadForm({
         </div>
 
         {erro && (
-          <div className="rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
             {erro}
           </div>
         )}
@@ -394,33 +393,30 @@ function Historico({ leadId }: { leadId: string }) {
   const mostrados = itens ? (tudo ? itens : itens.slice(0, VISIVEIS)) : [];
 
   return (
-    <section className="rounded-lg border border-neutral-200 p-3">
-      <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-neutral-900">
-        <History className="size-3.5 text-neutral-500" />
+    <section className="rounded-lg border border-neutral-200 p-4">
+      <div className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-neutral-900">
+        <History className="size-4 text-neutral-500" />
         Histórico
       </div>
       {erro ? (
-        <p className="text-xs text-neutral-500">Não deu pra carregar o histórico: {erro}</p>
+        <p className="text-sm text-red-700">Não deu pra carregar o histórico: {erro}</p>
       ) : !itens ? (
-        <p className="flex items-center gap-2 text-xs text-neutral-500">
+        <p className="flex items-center gap-2 text-sm text-neutral-500">
           <Spinner /> Carregando…
         </p>
       ) : itens.length === 0 ? (
-        <p className="text-xs text-neutral-500">Nada registrado ainda.</p>
+        <p className="text-sm text-neutral-500">Nada registrado ainda.</p>
       ) : (
         <>
-          <ol className={cn('flex flex-col gap-2', tudo && 'max-h-64 overflow-y-auto pr-1')}>
+          <ol className={cn('flex flex-col gap-2.5', tudo && 'max-h-64 overflow-y-auto pr-1')}>
             {mostrados.map((i, n) => (
-              <li key={`${i.quando}-${n}`} className="flex gap-3 text-xs">
-                <time
-                  dateTime={i.quando}
-                  className="w-[5.5rem] shrink-0 text-neutral-500 tabular-nums"
-                >
+              <li key={`${i.quando}-${n}`} className="flex gap-3 text-sm">
+                <time dateTime={i.quando} className="w-24 shrink-0 text-neutral-500 tabular-nums">
                   {horaCurta.format(new Date(i.quando)).replace(',', '')}
                 </time>
                 <div className="min-w-0">
                   <div className="text-neutral-900">{i.texto}</div>
-                  {i.detalhe && <div className="truncate text-neutral-500">{i.detalhe}</div>}
+                  {i.detalhe && <div className="truncate text-neutral-600">{i.detalhe}</div>}
                 </div>
               </li>
             ))}
@@ -429,7 +425,7 @@ function Historico({ leadId }: { leadId: string }) {
             <button
               type="button"
               onClick={() => setTudo((v) => !v)}
-              className="mt-2 text-xs font-medium text-sky-700 hover:underline"
+              className="mt-3 text-sm font-medium text-sky-700 hover:underline"
             >
               {tudo ? 'Mostrar menos' : `Ver tudo (${itens.length})`}
             </button>
@@ -464,10 +460,10 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
   const perdido = lead.status === 'perdido' && lead.motivo_perda;
 
   return (
-    <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-3">
+    <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-xs text-neutral-500">Status:</span>
+          <span className="text-sm text-neutral-500">Etapa</span>
           <Badge
             className={cn('border-transparent', stat?.cor ?? 'bg-neutral-100 text-neutral-700')}
           >
@@ -477,15 +473,7 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
         {podeConverter && (
           <AlertDialog>
             <AlertDialogTrigger
-              render={
-                <button
-                  type="button"
-                  className={cn(
-                    buttonVariants({ size: 'sm' }),
-                    'bg-emerald-600 text-white hover:bg-emerald-700',
-                  )}
-                />
-              }
+              render={<button type="button" className={buttonVariants({ size: 'sm' })} />}
             >
               Virar operação
               <ArrowRight className="size-3.5" />
@@ -493,24 +481,16 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Converter em operação?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Você será levado ao formulário de nova operação com nome e CPF do credor
-                  <strong className="text-neutral-900"> {lead.nome} </strong>
-                  pré-preenchidos. Se salvar, o credor vira <strong>ganho</strong> e fica vinculado
-                  à operação.
+                <AlertDialogDescription className="text-neutral-700">
+                  Abre o formulário de nova operação já com nome e CPF de
+                  <strong className="text-neutral-900"> {lead.nome}</strong>. Ao salvar, o credor
+                  vira <strong>ganho</strong>.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
                 <AlertDialogAction
-                  render={
-                    <a
-                      href={`/operacoes/nova?lead_id=${lead.id}`}
-                      className="bg-emerald-600 text-white hover:bg-emerald-700"
-                    >
-                      Ir para o formulário
-                    </a>
-                  }
+                  render={<a href={`/operacoes/nova?lead_id=${lead.id}`}>Ir para o formulário</a>}
                 />
               </AlertDialogFooter>
             </AlertDialogContent>
@@ -521,7 +501,7 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
             href={`/operacoes/${lead.operacao_id}`}
             className={cn(
               buttonVariants({ variant: 'outline', size: 'sm' }),
-              'border-emerald-300 text-emerald-700 hover:bg-emerald-50',
+              'border-green-300 text-green-700 hover:bg-green-50 hover:text-green-800',
             )}
           >
             Ver operação vinculada
@@ -530,7 +510,7 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
         )}
       </div>
       {perdido && (
-        <p className="mt-2 border-l-2 border-red-300 pl-2 text-xs text-neutral-600 italic">
+        <p className="mt-3 border-l-2 border-red-300 pl-3 text-sm text-neutral-700">
           Motivo: {lead.motivo_perda}
         </p>
       )}

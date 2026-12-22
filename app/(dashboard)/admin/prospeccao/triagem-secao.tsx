@@ -52,7 +52,7 @@ export function TriagemSecao({
       </div>
 
       {!triagem || !r ? (
-        <p className="text-neutral-500">
+        <p className="text-neutral-700">
           {lendo
             ? 'Leva de um a três minutos. Você pode continuar olhando o processo.'
             : 'A IA ainda não leu este processo.'}
@@ -70,7 +70,7 @@ export function TriagemSecao({
               >
                 {DECISAO_TEXTO[triagem.decisao].rotulo}
               </span>
-              <span className="text-xs text-neutral-500">
+              <span className="text-sm text-neutral-600">
                 Confiança {CONFIANCA[r.confianca]} · lido em{' '}
                 {new Date(triagem.created_at).toLocaleDateString('pt-BR', {
                   timeZone: 'America/Maceio',
@@ -81,7 +81,7 @@ export function TriagemSecao({
           </div>
 
           {r.gancho_para_ligacao && (
-            <p className="flex gap-2 rounded-lg bg-green-50 px-3 py-2 text-green-900">
+            <p className="flex gap-2 rounded-lg bg-sky-50 px-3 py-2.5 text-sky-900">
               <Phone className="mt-0.5 size-4 shrink-0" />
               <span>
                 <b className="font-semibold">Para a ligação:</b> {r.gancho_para_ligacao}
@@ -89,15 +89,22 @@ export function TriagemSecao({
             </p>
           )}
 
-          <dl className="grid grid-cols-[110px_1fr] gap-y-2">
+          <dl className="grid grid-cols-[110px_1fr] gap-y-3">
             <dt className="text-neutral-500">Credor</dt>
             <dd className="text-neutral-900">
               {r.credor || 'não identificado'}
+              {/* Os outros credores abrem no clique, não no "passar o mouse". */}
               {r.outros_credores.length > 0 && (
-                <span className="text-neutral-500" title={r.outros_credores.join('\n')}>
-                  {' '}
-                  e mais {r.outros_credores.length}
-                </span>
+                <details className="mt-1">
+                  <summary className="cursor-pointer text-sky-700 hover:underline">
+                    e mais {r.outros_credores.length}
+                  </summary>
+                  <ul className="mt-1 space-y-0.5 text-neutral-700">
+                    {r.outros_credores.map((c) => (
+                      <li key={c}>{c}</li>
+                    ))}
+                  </ul>
+                </details>
               )}
             </dd>
             <dt className="text-neutral-500">Quem deve</dt>
@@ -125,7 +132,7 @@ export function TriagemSecao({
 
           {r.pendencias.length > 0 && (
             <div>
-              <h4 className="mb-1 font-medium text-neutral-900">O que falta saber</h4>
+              <h4 className="mb-1.5 font-medium text-neutral-900">O que falta saber</h4>
               <ul className="list-disc space-y-1 pl-4 text-neutral-700">
                 {r.pendencias.map((p, i) => (
                   <li key={i}>{p}</li>
@@ -139,13 +146,13 @@ export function TriagemSecao({
               <h4 className="mb-1.5 font-medium text-neutral-900">Provas no processo</h4>
               <ul className="space-y-2">
                 {r.provas.map((p, i) => (
-                  <li key={i} className="rounded-lg bg-neutral-50 px-3 py-2 text-neutral-700">
+                  <li key={i} className="rounded-lg bg-neutral-50 px-3 py-2.5 text-neutral-800">
                     <Quote className="mr-1 inline size-3 text-neutral-400" />
                     {p.trecho}
-                    <span className="mt-1 flex items-center gap-1 text-xs text-neutral-500">
+                    <span className="mt-1 flex items-center gap-1.5 text-xs text-neutral-500">
                       {p.data}
                       {!p.confere && (
-                        <span className="flex items-center gap-1 text-amber-700">
+                        <span className="flex items-center gap-1 text-sm text-amber-700">
                           <AlertTriangle className="size-3" />
                           trecho não encontrado no texto
                         </span>
@@ -159,15 +166,15 @@ export function TriagemSecao({
 
           {r.duvidas.length > 0 && (
             <details>
-              <summary className="cursor-pointer text-neutral-600 hover:text-neutral-900">
+              <summary className="cursor-pointer text-neutral-700 hover:text-neutral-900">
                 Dúvidas que a IA investigou ({r.duvidas.length})
               </summary>
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-2 space-y-3">
                 {r.duvidas.map((d, i) => (
                   <li key={i}>
-                    <div className="font-medium text-neutral-800">{d.pergunta}</div>
-                    <div className="text-neutral-600">{d.resposta}</div>
-                    <div className="text-xs text-neutral-500">{d.como_resolveu}</div>
+                    <div className="font-medium text-neutral-900">{d.pergunta}</div>
+                    <div className="text-neutral-700">{d.resposta}</div>
+                    <div className="text-neutral-700 italic">{d.como_resolveu}</div>
                   </li>
                 ))}
               </ul>

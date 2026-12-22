@@ -34,5 +34,5 @@ export function LoginError({ initialError }: { initialError: string | null }) {
   }, [erro, router, pathname, params]);
 
   if (!erro) return null;
-  return <p className="text-sm text-red-600">{erro}</p>;
+  return <p className="text-sm font-medium text-red-700">{erro}</p>;
 }

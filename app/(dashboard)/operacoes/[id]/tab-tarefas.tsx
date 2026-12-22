@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { toast } from 'sonner';
+import { Check, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { criarTarefa, atualizarStatusTarefa } from './tarefas-actions';
 import { fmtDataBR } from '@/lib/formatters';
 import { hojeEmSaoPaulo } from '@/lib/datas';
@@ -39,9 +41,9 @@ const PERFIS_LABEL: Record<string, string> = {
 
 const STATUS_LABEL: Record<string, { label: string; cor: string }> = {
   pendente: { label: 'Pendente', cor: 'bg-neutral-100 text-neutral-700' },
-  em_andamento: { label: 'Em andamento', cor: 'bg-blue-100 text-blue-800' },
-  concluida: { label: 'Concluída', cor: 'bg-emerald-100 text-emerald-800' },
-  cancelada: { label: 'Cancelada', cor: 'bg-red-100 text-red-800' },
+  em_andamento: { label: 'Em andamento', cor: 'bg-sky-50 text-sky-700' },
+  concluida: { label: 'Concluída', cor: 'bg-green-50 text-green-700' },
+  cancelada: { label: 'Cancelada', cor: 'bg-red-50 text-red-700' },
 };
 
 function estaAtrasada(prazo: string | null, status: string): boolean {
@@ -120,54 +122,47 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
-        <span className="text-sm text-neutral-600">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <span className="text-sm text-neutral-700">
           {abertas.length} tarefa{abertas.length === 1 ? '' : 's'} aberta
           {abertas.length === 1 ? '' : 's'}
           {fechadas.length > 0 &&
             ` · ${fechadas.length} fechada${fechadas.length === 1 ? '' : 's'}`}
         </span>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="bg-primary text-primary-foreground hover:bg-primary/85 rounded-md px-3 py-1.5 text-xs font-medium"
-        >
-          + Nova tarefa
-        </button>
+        <Button onClick={() => setModalOpen(true)}>
+          <Plus className="size-4" />
+          Nova tarefa
+        </Button>
       </div>
 
       {erro && (
-        <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+        <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
           {erro}
         </div>
       )}
 
       {tarefas.length === 0 ? (
-        <p className="py-6 text-center text-sm text-neutral-500">
-          Nenhuma tarefa nesta operação. Crie uma pra atribuir ação estruturada.
-        </p>
+        <p className="py-6 text-center text-sm text-neutral-500">Nenhuma tarefa nesta operação</p>
       ) : (
-        <div className="space-y-2">
+        <div className="space-y-3">
           {[...abertas, ...fechadas].map((t) => {
             const atrasada = estaAtrasada(t.prazo, t.status);
             const stat = STATUS_LABEL[t.status] ?? STATUS_LABEL.pendente;
             return (
               <div
                 key={t.id}
-                className={`rounded-md border p-3 text-sm ${
+                className={`rounded-lg border p-4 text-sm ${
                   atrasada ? 'border-red-300 bg-red-50/50' : 'border-neutral-200 bg-white'
                 } ${tarefaPendente === t.id ? 'animate-pulse opacity-60' : ''}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${stat.cor}`}
-                      >
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${stat.cor}`}>
                         {stat.label}
                       </span>
                       {atrasada && (
-                        <span className="rounded-full bg-red-200 px-2 py-0.5 text-[10px] font-medium text-red-800">
+                        <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
                           Atrasada
                         </span>
                       )}
@@ -180,19 +175,19 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
                       return (
                         <>
                           {texto && (
-                            <p className="mt-1 text-xs whitespace-pre-wrap text-neutral-700">
+                            <p className="mt-1.5 text-sm whitespace-pre-wrap text-neutral-800">
                               {texto}
                             </p>
                           )}
                           {links.length > 0 && (
-                            <div className="mt-1 flex flex-wrap gap-x-3 text-xs">
+                            <div className="mt-1.5 flex flex-wrap gap-x-3 text-sm">
                               {links.map((l) => (
                                 <a
                                   key={l.url}
                                   href={l.url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-neutral-700 underline hover:text-neutral-900"
+                                  className="text-sky-700 underline underline-offset-2 hover:text-sky-800"
                                 >
                                   {l.rotulo}
                                 </a>
@@ -202,7 +197,7 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
                         </>
                       );
                     })()}
-                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-neutral-500">
+                    <div className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-neutral-500">
                       {t.criado_por?.nome && <span>Por {t.criado_por.nome}</span>}
                       <span>
                         Para:{' '}
@@ -217,44 +212,45 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
                     </div>
                   </div>
                   {t.status !== 'concluida' && t.status !== 'cancelada' && (
-                    <div className="flex shrink-0 gap-1">
+                    <div className="flex shrink-0 flex-wrap justify-end gap-2">
                       {t.status === 'pendente' && (
-                        <button
-                          type="button"
+                        <Button
+                          size="sm"
+                          variant="outline"
                           onClick={() => mudarStatus(t.id, 'em_andamento')}
                           disabled={pending}
-                          className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-700 hover:bg-neutral-100 disabled:opacity-40"
                         >
                           Iniciar
-                        </button>
+                        </Button>
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        size="sm"
                         onClick={() => mudarStatus(t.id, 'concluida')}
                         disabled={pending}
-                        className="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-emerald-700 disabled:opacity-40"
                       >
-                        ✓ Concluir
-                      </button>
-                      <button
-                        type="button"
+                        <Check className="size-3.5" />
+                        Concluir
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
                         onClick={() => mudarStatus(t.id, 'cancelada')}
                         disabled={pending}
-                        className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
                       >
                         Cancelar
-                      </button>
+                      </Button>
                     </div>
                   )}
                   {t.status === 'concluida' && (
-                    <button
-                      type="button"
+                    <Button
+                      size="sm"
+                      variant="outline"
                       onClick={() => mudarStatus(t.id, 'pendente')}
                       disabled={pending}
-                      className="shrink-0 rounded-md border border-neutral-300 bg-white px-2 py-1 text-[11px] text-neutral-500 hover:bg-neutral-100 disabled:opacity-40"
+                      className="shrink-0"
                     >
                       Reabrir
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -269,13 +265,13 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
           onClick={() => !pending && setModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-md border border-neutral-200 bg-white p-6 shadow-lg"
+            className="w-full max-w-md rounded-xl border border-neutral-200 bg-white p-6 shadow-lg"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-lg font-semibold text-neutral-900">Nova tarefa</h2>
 
-            <label className="mt-4 flex flex-col gap-1 text-sm">
-              <span className="text-xs font-medium text-neutral-700">Título *</span>
+            <label className="mt-4 flex flex-col gap-1.5 text-sm">
+              <span className="text-sm font-medium text-neutral-700">Título *</span>
               <input
                 value={titulo}
                 onChange={(e) => setTitulo(e.target.value)}
@@ -286,8 +282,8 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
               />
             </label>
 
-            <label className="mt-3 flex flex-col gap-1 text-sm">
-              <span className="text-xs font-medium text-neutral-700">Descrição (opcional)</span>
+            <label className="mt-4 flex flex-col gap-1.5 text-sm">
+              <span className="text-sm font-medium text-neutral-700">Descrição (opcional)</span>
               <textarea
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
@@ -297,9 +293,9 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
               />
             </label>
 
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-xs font-medium text-neutral-700">Perfil destino</span>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="text-sm font-medium text-neutral-700">Perfil destino</span>
                 <select
                   value={destPerfil}
                   onChange={(e) => {
@@ -317,8 +313,8 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
                   ))}
                 </select>
               </label>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="text-xs font-medium text-neutral-700">OU Pessoa</span>
+              <label className="flex flex-col gap-1.5 text-sm">
+                <span className="text-sm font-medium text-neutral-700">Ou pessoa</span>
                 <select
                   value={destId}
                   onChange={(e) => {
@@ -340,8 +336,8 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
               </label>
             </div>
 
-            <label className="mt-3 flex flex-col gap-1 text-sm">
-              <span className="text-xs font-medium text-neutral-700">Prazo (opcional)</span>
+            <label className="mt-4 flex flex-col gap-1.5 text-sm">
+              <span className="text-sm font-medium text-neutral-700">Prazo (opcional)</span>
               <input
                 type="date"
                 value={prazo}
@@ -352,28 +348,18 @@ export function TabTarefas({ operacaoId, tarefas, usuarios, meuId }: Props) {
             </label>
 
             {erro && (
-              <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+              <div className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
                 {erro}
               </div>
             )}
 
             <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                disabled={pending}
-                className="rounded-md px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-100 disabled:opacity-40"
-              >
+              <Button variant="ghost" onClick={() => setModalOpen(false)} disabled={pending}>
                 Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={criar}
-                disabled={pending || !titulo.trim()}
-                className="bg-primary text-primary-foreground hover:bg-primary/85 rounded-md px-4 py-2 text-sm font-medium disabled:opacity-40"
-              >
+              </Button>
+              <Button onClick={criar} disabled={pending || !titulo.trim()}>
                 {pending ? 'Criando…' : 'Criar tarefa'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

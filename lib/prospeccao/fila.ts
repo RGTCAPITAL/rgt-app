@@ -44,19 +44,91 @@ export type VisaoProspeccao =
 export const ehVisaoIA = (v: VisaoProspeccao): v is VisaoIA =>
   (VISOES_IA as readonly string[]).includes(v);
 
-export const VISOES: Record<VisaoProspeccao, { rotulo: string }> = {
-  prontos: { rotulo: 'Prontos para distribuir' },
-  'sem-telefone': { rotulo: 'Sem telefone' },
-  'ia-conferir': { rotulo: 'Conferir' },
-  acompanhar: { rotulo: 'Acompanhar' },
-  'nao-serve': { rotulo: 'Não serve' },
-  distribuir: { rotulo: 'Para distribuir' },
-  noite: { rotulo: 'Chegaram esta noite' },
-  conferir: { rotulo: 'Conferir antes' },
-  distribuidos: { rotulo: 'Distribuídos' },
-  todos: { rotulo: 'Todos' },
-  fila: { rotulo: 'Fila do broker' },
+/**
+ * Rótulo, frase e grupo de cada aba.
+ *   - rotulo: o nome na aba. Só o rótulo muda; a chave (e a URL) continua a
+ *     mesma. "Sem telefone" virou "Bons, sem telefone", "Conferir" virou "Com
+ *     dúvida" e "Acompanhar" virou "Ainda cedo" (opção A do Mateo, 22/12/2026:
+ *     "sem telefone, o que significa isso? significa que vale ir atrás?").
+ *   - frase: a linha curta embaixo das abas, dizendo o que é a lista aberta.
+ *   - grupo: 'trabalho' (o que a pessoa faz hoje) ou 'consulta' (só olhar).
+ *     As de consulta ficam separadas, depois do rótulo "Consulta:".
+ */
+export const VISOES: Record<
+  VisaoProspeccao,
+  { rotulo: string; frase: string; grupo: 'trabalho' | 'consulta' }
+> = {
+  prontos: {
+    rotulo: 'Prontos para distribuir',
+    frase: 'Bons para comprar e já com o telefone do credor.',
+    grupo: 'trabalho',
+  },
+  'sem-telefone': {
+    rotulo: 'Bons, sem telefone',
+    frase: 'Bons para comprar, mas ainda sem telefone confirmado.',
+    grupo: 'trabalho',
+  },
+  'ia-conferir': {
+    rotulo: 'Com dúvida',
+    frase: 'Pedem uma conferência: abra o processo e decida.',
+    grupo: 'trabalho',
+  },
+  acompanhar: {
+    rotulo: 'Ainda cedo',
+    frase: 'Ainda é cedo para comprar. Vale olhar de novo depois.',
+    grupo: 'consulta',
+  },
+  'nao-serve': {
+    rotulo: 'Não serve',
+    frase: 'Não dá para comprar. O motivo está na coluna Por quê.',
+    grupo: 'consulta',
+  },
+  distribuir: {
+    rotulo: 'Para distribuir',
+    frase: 'Ainda no banco e sem alerta grave.',
+    grupo: 'trabalho',
+  },
+  noite: {
+    rotulo: 'Chegaram esta noite',
+    frase: 'O que o robô trouxe do Diário na última noite.',
+    grupo: 'trabalho',
+  },
+  conferir: {
+    rotulo: 'Conferir antes',
+    frase: 'Têm alerta grave no Diário: veja no PJe antes de ligar.',
+    grupo: 'trabalho',
+  },
+  distribuidos: {
+    rotulo: 'Distribuídos',
+    frase: 'Já foram para a pasta de alguém no CRM.',
+    grupo: 'consulta',
+  },
+  todos: {
+    rotulo: 'Todos',
+    frase: 'Todos os processos do banco, inclusive os descartados.',
+    grupo: 'consulta',
+  },
+  fila: {
+    rotulo: 'Fila do broker',
+    frase: 'Sua fila de ligação: comece pelos de cima.',
+    grupo: 'trabalho',
+  },
 };
+
+/**
+ * As abas da tela em dois grupos: as de trabalho primeiro e, separadas, as de
+ * consulta. Só separa quando a primeira aba do perfil é de trabalho (gestão e
+ * broker); o jurídico, que abre em "Todos" e só lê, fica com uma fileira só,
+ * na ordem de sempre. A ordem dentro de cada grupo não muda.
+ */
+export function gruposDeAbas<T extends { key: VisaoProspeccao }>(
+  abas: readonly T[],
+): { trabalho: T[]; consulta: T[] } {
+  const consulta = abas.filter((a) => VISOES[a.key].grupo === 'consulta');
+  if (abas.length === 0 || VISOES[abas[0].key].grupo === 'consulta' || consulta.length === 0)
+    return { trabalho: [...abas], consulta: [] };
+  return { trabalho: abas.filter((a) => VISOES[a.key].grupo === 'trabalho'), consulta };
+}
 
 /**
  * Status que ainda pedem ação do broker. `lead_criado` já virou lead no CRM e
@@ -178,17 +250,16 @@ export const GRUPOS_EM_ORDEM: readonly GrupoFila[] = (Object.keys(ORDEM_GRUPO) a
 export const GRUPO_TEXTO: Record<GrupoFila, { titulo: string; subtitulo: string }> = {
   oficio: {
     titulo: 'Ofício citado no DJEN',
-    subtitulo: 'Sem alerta grave. Comece por aqui, do maior valor pro menor.',
+    subtitulo: 'Sem alerta grave. Comece por aqui.',
   },
   outros: {
     titulo: 'Outros precatórios sem alerta grave',
-    subtitulo:
-      'Também estão na planilha do tribunal; o DJEN só não citou o ofício nas publicações recentes.',
+    subtitulo: 'Sem alerta grave. O Diário só não citou o ofício.',
   },
   conferir: {
     titulo: 'Conferir antes de ligar',
     subtitulo:
-      'Provável cessão, FIDC, penhora ou pagamento. Abra o processo no PJe e veja quanto ainda é do credor antes de qualquer contato.',
+      'Provável cessão, FIDC, penhora ou pagamento. Veja no PJe quanto sobra antes de ligar.',
   },
 };
 

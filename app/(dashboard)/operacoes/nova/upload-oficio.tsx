@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
-import { FileUp, Sparkles, X } from 'lucide-react';
+import { Check, FileUp, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { extrairDoOficio, prepararLeituraOficio, type ExtrairResult } from './ia-actions';
@@ -50,9 +50,9 @@ async function lerOficio(file: File): Promise<ExtrairResult> {
 }
 
 const CONFIANCA_UI: Record<Confianca, { label: string; classe: string }> = {
-  alta: { label: 'alta', classe: 'bg-emerald-100 text-emerald-800' },
-  media: { label: 'média', classe: 'bg-amber-100 text-amber-800' },
-  baixa: { label: 'baixa', classe: 'bg-red-100 text-red-800' },
+  alta: { label: 'alta', classe: 'bg-green-50 text-green-700' },
+  media: { label: 'média', classe: 'bg-amber-50 text-amber-800' },
+  baixa: { label: 'baixa', classe: 'bg-red-50 text-red-700' },
 };
 
 export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
@@ -79,7 +79,7 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
       }
       setRevisao(res.revisao);
       toast.success(`${res.revisao.campos.length} campos encontrados no documento`, {
-        description: 'Confira cada um antes de aplicar — a IA lê, você decide.',
+        description: 'Confira cada um antes de aplicar.',
       });
     });
   }
@@ -110,14 +110,12 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
 
   if (!iaConfigurada) {
     return (
-      <div className="mb-4 rounded-md border border-dashed border-neutral-300 bg-neutral-50 p-4 text-sm text-neutral-600">
-        <div className="flex items-center gap-2 font-medium text-neutral-800">
+      <div className="mb-6 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-5 text-sm text-neutral-700">
+        <div className="flex items-center gap-2 text-base font-semibold text-neutral-900">
           <Sparkles className="size-4" />
           Preenchimento automático pelo ofício
         </div>
-        <p className="mt-1">
-          Leitura automática do ofício indisponível no momento. Preencha à mão.
-        </p>
+        <p className="mt-1">Leitura do ofício indisponível agora. Preencha à mão.</p>
       </div>
     );
   }
@@ -127,23 +125,23 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
   const pendentes = (lista: CampoRevisao[]) => lista.filter((c) => !aplicados.has(c.id));
 
   return (
-    <div className="mb-4 rounded-md border border-dashed border-neutral-300 bg-neutral-50 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2 text-sm font-medium text-neutral-900">
+    <div className="mb-6 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-base font-semibold text-neutral-900">
             <Sparkles className="size-4" />
             Preenchimento automático pelo ofício
           </div>
-          <p className="mt-1 text-xs text-neutral-600">
+          <p className="mt-1 text-sm break-words text-neutral-700">
             {nomeArquivo && !pending
               ? nomeArquivo
-              : 'Suba o PDF do ofício requisitório e a IA propõe o preenchimento. Nada é salvo sem sua revisão.'}
+              : 'Envie o PDF e confira os campos antes de aplicar.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           {revisao && (
-            <Button type="button" variant="ghost" size="sm" onClick={descartar}>
+            <Button type="button" variant="ghost" onClick={descartar}>
               <X className="size-4" />
               Descartar leitura
             </Button>
@@ -161,7 +159,6 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
           <Button
             type="button"
             variant="outline"
-            size="sm"
             disabled={pending}
             onClick={() => inputRef.current?.click()}
           >
@@ -172,17 +169,20 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
       </div>
 
       {pending && (
-        <p className="mt-3 text-xs text-neutral-500">
-          A IA está lendo página por página. Ofício escaneado leva mais tempo — até um minuto.
+        <p className="mt-3 text-sm text-neutral-700">
+          Lendo o PDF. Ofício escaneado pode levar até um minuto.
         </p>
       )}
 
       {revisao && (
-        <div className="mt-4 space-y-4">
+        <div className="mt-5 space-y-5">
           {revisao.avisos.length > 0 && (
-            <ul className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <ul className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               {revisao.avisos.map((a) => (
-                <li key={a}>⚠️ {a}</li>
+                <li key={a} className="flex gap-2">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+                  <span>{a}</span>
+                </li>
               ))}
             </ul>
           )}
@@ -217,12 +217,12 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
                 <div className="flex flex-wrap items-center justify-end gap-3">
                   {/* Errar um valor aqui custa dinheiro. O botão em massa só
                       destrava depois que alguém afirma ter conferido no PDF. */}
-                  <label className="flex items-center gap-2 text-xs text-neutral-700">
+                  <label className="flex items-center gap-2 text-sm font-medium text-neutral-900">
                     <input
                       type="checkbox"
                       checked={conferiuValores}
                       onChange={(e) => setConferiuValores(e.target.checked)}
-                      className="size-3.5 accent-neutral-900"
+                      className="size-4 accent-neutral-900"
                     />
                     Conferi os valores no PDF
                   </label>
@@ -262,17 +262,17 @@ function BlocoCampos({
   return (
     <section
       className={cn(
-        'rounded-md border bg-white',
+        'overflow-hidden rounded-lg border bg-white',
         destaque ? 'border-amber-300' : 'border-neutral-200',
       )}
     >
       <header
         className={cn(
-          'flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2',
-          destaque ? 'border-amber-200 bg-amber-50/60' : 'border-neutral-100',
+          'flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3',
+          destaque ? 'border-amber-200 bg-amber-50' : 'border-neutral-100',
         )}
       >
-        <h4 className="text-xs font-semibold tracking-wide text-neutral-700 uppercase">{titulo}</h4>
+        <h4 className="text-sm font-semibold text-neutral-900">{titulo}</h4>
         {acao}
       </header>
       <ul className="divide-y divide-neutral-100">
@@ -280,33 +280,30 @@ function BlocoCampos({
           const foiAplicado = aplicados.has(c.id);
           const conf = CONFIANCA_UI[c.confianca];
           return (
-            <li key={c.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 px-3 py-2 text-sm">
+            <li key={c.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 text-sm">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-neutral-500">{c.label}</span>
                   <strong className="text-neutral-900">{c.valorExibido}</strong>
-                  <span
-                    className={cn('rounded px-1.5 py-0.5 text-[10px] font-medium', conf.classe)}
-                  >
+                  <span className={cn('rounded px-1.5 py-0.5 text-xs font-medium', conf.classe)}>
                     confiança {conf.label}
                   </span>
                 </div>
+                {/* Trecho do PDF que sustenta o valor: escuro e sem cortar no meio da
+                    linha (até 2 linhas), para dar para conferir. */}
                 {c.trecho && (
-                  <p className="mt-0.5 truncate text-xs text-neutral-500 italic">“{c.trecho}”</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-neutral-700 italic">“{c.trecho}”</p>
                 )}
               </div>
               {foiAplicado ? (
-                <span className="rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
-                  ✓ aplicado
+                <span className="inline-flex items-center gap-1 rounded bg-green-50 px-2 py-1 text-xs font-medium text-green-700">
+                  <Check className="size-3.5" aria-hidden />
+                  aplicado
                 </span>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => onAplicarUm(c)}
-                  className="text-xs text-neutral-700 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-900"
-                >
-                  aplicar
-                </button>
+                <Button type="button" variant="outline" size="sm" onClick={() => onAplicarUm(c)}>
+                  Aplicar
+                </Button>
               )}
             </li>
           );

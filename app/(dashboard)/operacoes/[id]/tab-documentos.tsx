@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { deletarDocumento, getSignedUrl } from './documentos-actions';
 import { enviarDocumento } from './enviar-documento';
@@ -91,28 +92,28 @@ export function TabDocumentos({
     <div className="space-y-6">
       <JuditCard operacaoId={operacaoId} {...juditProps} />
 
-      <div className="flex items-center justify-between rounded-md bg-neutral-50 p-3 text-sm">
+      <div className="flex items-center justify-between rounded-lg bg-neutral-50 p-4 text-sm">
         <div>
           <strong className="text-neutral-900">{enviados}</strong>
-          <span className="text-neutral-600">
+          <span className="text-neutral-700">
             {' '}
             documento{enviados === 1 ? '' : 's'} enviado{enviados === 1 ? '' : 's'}
           </span>
-          <span className="mx-2 text-neutral-400">·</span>
+          <span className="mx-2 text-neutral-500">·</span>
           <strong className="text-neutral-900">
             {enviadosObrig}/{totalObrig}
           </strong>
-          <span className="text-neutral-600"> obrigatórios completos</span>
+          <span className="text-neutral-700"> obrigatórios completos</span>
         </div>
         {enviadosObrig === totalObrig && totalObrig > 0 && (
-          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
+          <span className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700">
             ✓ Checklist completo
           </span>
         )}
       </div>
 
       {avisos.length > 0 && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <ul className="space-y-1">
             {avisos.map((a) => (
               <li key={a}>⚠️ {a}</li>
@@ -122,14 +123,14 @@ export function TabDocumentos({
       )}
 
       {erro && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {erro}
         </div>
       )}
 
       {GRUPOS.map((grupo) => (
         <section key={grupo.key}>
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
+          <h3 className="mb-3 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
             {grupo.label}
           </h3>
           <ul className="divide-y divide-neutral-100 rounded-md border border-neutral-200">
@@ -150,10 +151,7 @@ export function TabDocumentos({
         </section>
       ))}
 
-      <p className="text-xs text-neutral-500">
-        Máximo 20 MB por arquivo. Formatos aceitos: PDF, PNG, JPG. Downloads geram link temporário
-        de 60 segundos.
-      </p>
+      <p className="text-sm text-neutral-600">PDF, PNG ou JPG, até 20 MB</p>
     </div>
   );
 }
@@ -236,23 +234,23 @@ function ItemChecklist({
   }
 
   return (
-    <li className="flex flex-col gap-2 p-3">
+    <li className="flex flex-col gap-2 px-4 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-sm">
             <span
               className={`h-2 w-2 rounded-full ${
-                temDoc ? 'bg-emerald-500' : obrigatorio ? 'bg-amber-400' : 'bg-neutral-300'
+                temDoc ? 'bg-green-600' : obrigatorio ? 'bg-amber-500' : 'bg-neutral-300'
               }`}
             />
             <span className="font-medium text-neutral-900">{label}</span>
             {obrigatorio && !temDoc && (
-              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800">
                 obrigatório
               </span>
             )}
             {temDoc && (
-              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+              <span className="rounded bg-green-50 px-1.5 py-0.5 text-xs font-medium text-green-700">
                 enviado
               </span>
             )}
@@ -262,12 +260,12 @@ function ItemChecklist({
               {docsExistentes.map((d) => {
                 const podeApagar = isAdmin || d.uploaded_by === usuarioAtualId;
                 return (
-                  <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <li key={d.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
                     <button
                       type="button"
                       onClick={() => baixar(d.storage_path)}
                       disabled={pending}
-                      className="text-neutral-700 underline decoration-neutral-300 underline-offset-2 hover:text-neutral-900 disabled:opacity-40"
+                      className="text-sky-700 underline underline-offset-2 hover:text-sky-800 disabled:opacity-40"
                     >
                       {d.nome_original}
                     </button>
@@ -282,7 +280,7 @@ function ItemChecklist({
                           render={
                             <button
                               type="button"
-                              className="text-neutral-500 hover:text-red-600 disabled:opacity-40"
+                              className="font-medium text-red-700 hover:underline disabled:opacity-40"
                             />
                           }
                         >
@@ -301,10 +299,7 @@ function ItemChecklist({
                           </AlertDialogHeader>
                           <AlertDialogFooter>
                             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => apagar(d.id)}
-                              className="bg-red-600 text-white hover:bg-red-700"
-                            >
+                            <AlertDialogAction variant="destructive" onClick={() => apagar(d.id)}>
                               Apagar
                             </AlertDialogAction>
                           </AlertDialogFooter>
@@ -328,17 +323,12 @@ function ItemChecklist({
             }}
             accept=".pdf,.png,.jpg,.jpeg"
           />
-          <button
-            type="button"
-            onClick={abrirSeletor}
-            disabled={pending}
-            className="flex items-center gap-1.5 rounded-md border border-neutral-300 bg-white px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-40"
-          >
+          <Button size="sm" variant="outline" onClick={abrirSeletor} disabled={pending}>
             {/* Arquivo pode ter até 20MB: sem spinner o botão só ficava apagado
                 por segundos e parecia travado. */}
             {pending && <Spinner size={3} />}
             {pending ? 'Enviando…' : temDoc ? 'Enviar outra versão' : 'Enviar'}
-          </button>
+          </Button>
         </div>
       </div>
     </li>

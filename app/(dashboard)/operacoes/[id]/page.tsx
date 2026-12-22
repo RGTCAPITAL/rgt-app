@@ -443,6 +443,15 @@ export default async function OperacaoDetalhePage({
   );
   const hojeIso = hojeEmSaoPaulo();
 
+  // Aceite: enquanto o credor não respondeu, a regra da due diligence e os
+  // botões do cartão da proposta já dizem o que fazer.
+  const fraseAgora =
+    op.etapa_atual === 'aceite'
+      ? op.preco_aceito === true
+        ? 'O credor aceitou: escolha o advogado e peça os documentos pessoais.'
+        : null
+      : (O_QUE_FAZER[op.etapa_atual] ?? null);
+
   const valorTopo = valorAtualizado.liquido ?? op.valor_total;
   const rotuloValorTopo =
     valorAtualizado.liquido !== null
@@ -467,23 +476,23 @@ export default async function OperacaoDetalhePage({
         title={caixaTitulo(op.cedente_nome)}
         lado={
           <div className="flex overflow-hidden rounded-xl border border-white/15 bg-white/10">
-            <div className="px-5 py-3">
-              <div className="text-[11px] font-medium tracking-wide whitespace-nowrap text-white/75 uppercase">
+            <div className="px-5 py-4">
+              <div className="text-xs font-medium tracking-wide whitespace-nowrap text-white uppercase">
                 {rotuloValorTopo}
               </div>
-              <div className="mt-0.5 text-xl font-semibold whitespace-nowrap tabular-nums">
+              <div className="mt-1 text-xl font-semibold whitespace-nowrap tabular-nums">
                 {fmtBRL(valorTopo)}
               </div>
             </div>
-            <div className="border-l border-white/15 px-5 py-3">
-              <div className="text-[11px] font-medium tracking-wide whitespace-nowrap text-white/75 uppercase">
-                {op.preco_aceito ? 'Preço aceito pelo credor' : 'Preço proposto'}
+            <div className="border-l border-white/15 px-5 py-4">
+              <div className="text-xs font-medium tracking-wide whitespace-nowrap text-white uppercase">
+                {op.preco_aceito ? 'Preço aceito' : 'Preço proposto'}
               </div>
-              <div className="mt-0.5 text-xl font-semibold whitespace-nowrap tabular-nums">
+              <div className="mt-1 text-xl font-semibold whitespace-nowrap tabular-nums">
                 {op.preco_proposto !== null ? fmtBRL(op.preco_proposto) : '—'}
               </div>
               {op.preco_proposto !== null && valorAtualizado.liquido ? (
-                <div className="text-[11px] text-white/75 tabular-nums">
+                <div className="text-sm text-white tabular-nums">
                   {((op.preco_proposto / valorAtualizado.liquido) * 100).toLocaleString('pt-BR', {
                     minimumFractionDigits: 2,
                     maximumFractionDigits: 2,
@@ -502,8 +511,8 @@ export default async function OperacaoDetalhePage({
           </Link>
         }
       >
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-white/85">
-          <span className="font-mono text-[13px]">{op.numero_processo}</span>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-white">
+          <span className="font-mono text-sm">{op.numero_processo}</span>
           <span>{devedorCurto(op.ente_devedor?.nome) || '—'}</span>
           <span>{op.tribunal.split(' - ')[0]}</span>
           {op.loa ? (
@@ -522,12 +531,12 @@ export default async function OperacaoDetalhePage({
       >
         {!terminal && (
           <div className="flex items-center gap-3">
-            <span className="flex size-8 items-center justify-center rounded-full bg-neutral-900 text-[11px] font-semibold text-white">
+            <span className="flex size-9 items-center justify-center rounded-full bg-neutral-900 text-xs font-semibold text-white">
               {iniciais(comQuemView.nome)}
             </span>
             <div className="leading-tight">
-              <div className="text-[11px] text-neutral-500">Está com</div>
-              <div className="text-sm font-semibold text-neutral-900">
+              <div className="text-xs text-neutral-500">Está com</div>
+              <div className="mt-0.5 text-sm font-semibold text-neutral-900">
                 {comQuemView.ehVoce ? 'Você' : comQuemView.nome}
                 {comQuemView.perfil && (
                   <span className="font-normal text-neutral-500"> · {comQuemView.perfil}</span>
@@ -543,31 +552,25 @@ export default async function OperacaoDetalhePage({
             </div>
           </div>
         )}
-        {!terminal && (
-          <div className="leading-tight">
-            <div className="text-[11px] text-neutral-500">Etapa atual</div>
-            <div className="text-sm font-semibold text-neutral-900">
-              {labelEtapa(op.etapa_atual)}
-            </div>
-          </div>
-        )}
+        {/* A etapa atual já aparece marcada na linha do tempo e no título
+            "Agora" logo abaixo: não repete aqui (limpeza visual, 22/12). */}
         {terminal && (
-          <div className="text-sm text-neutral-700">
+          <div className="text-sm font-medium text-neutral-800">
             {op.etapa_atual === 'finalizada'
               ? 'Operação finalizada e paga.'
-              : 'Operação encerrada. O histórico e os pareceres ficam abaixo.'}
+              : 'Operação encerrada.'}
           </div>
         )}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-3">
           {prazoEtapa !== undefined && (
             <span
               className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium',
+                'inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium',
                 diasEtapa > prazoEtapa
                   ? 'border-red-200 bg-red-50 text-red-700'
                   : prazoEtapa - diasEtapa <= 2
                     ? 'border-amber-200 bg-amber-50 text-amber-800'
-                    : 'border-neutral-200 bg-white text-neutral-600',
+                    : 'border-neutral-200 bg-white text-neutral-700',
               )}
             >
               <Clock className="size-3.5" />
@@ -594,17 +597,17 @@ export default async function OperacaoDetalhePage({
         <div className="min-w-0 space-y-6">
           {/* O que fazer agora nesta etapa. */}
           <section>
-            <div className="mb-2 text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">
+            <div className="mb-3 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
               Agora · {labelEtapa(op.etapa_atual)}
             </div>
             <div className="space-y-4">
-              {O_QUE_FAZER[op.etapa_atual] && (
-                <p className="text-sm text-neutral-600">{O_QUE_FAZER[op.etapa_atual]}</p>
-              )}
+              {/* Uma frase curta e escura: o que fazer agora (limpeza visual, 22/12). */}
+              {fraseAgora && <p className="text-base text-neutral-800">{fraseAgora}</p>}
+              {/* Regra de negócio: fica sempre visível enquanto o credor não aceitou. */}
               {op.etapa_atual === 'aceite' && op.preco_aceito !== true && (
-                <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  <Lock className="mt-0.5 size-3.5 shrink-0" />A due diligence só começa depois que
-                  o credor aceitar o preço. Registre a resposta dele no cartão da proposta.
+                <p className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+                  <Lock className="size-4 shrink-0" />A due diligence só começa depois do aceite do
+                  credor.
                 </p>
               )}
               {etapaProposta && desagio && (
@@ -627,12 +630,15 @@ export default async function OperacaoDetalhePage({
                   proposta={{
                     texto,
                     telefone: telefoneLead,
+                    // Aparece escrito ao lado do botão: botão apagado sem motivo
+                    // à vista deixa a pessoa travada. Com erro na conta, o aviso
+                    // amarelo já diz qual.
                     motivoBloqueio:
                       op.preco_proposto === null
-                        ? 'Defina o preço acima pra gerar a proposta.'
-                        : pronto
+                        ? 'Defina o preço acima.'
+                        : pronto || valorAtualizado.erro
                           ? null
-                          : 'A conta da operação não fechou; veja a memória de cálculo.',
+                          : 'A conta não fechou. Veja a memória de cálculo.',
                   }}
                 />
               )}
@@ -717,24 +723,24 @@ export default async function OperacaoDetalhePage({
         </div>
 
         <aside className="space-y-4">
-          <Card size="sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="flex items-center justify-between text-sm font-semibold text-neutral-900">
+              <CardTitle className="flex items-center justify-between text-base font-semibold text-neutral-900">
                 Pendências
-                <span className="text-xs font-normal text-neutral-400">
+                <span className="text-sm font-normal text-neutral-500">
                   {tarefasAbertas.length} {tarefasAbertas.length === 1 ? 'aberta' : 'abertas'}
                 </span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-4">
               {tarefasAbertas.length === 0 ? (
-                <p className="text-sm text-neutral-500">Nenhuma tarefa aberta.</p>
+                <p className="text-sm text-neutral-500">Nenhuma tarefa aberta</p>
               ) : (
-                <ul className="space-y-2.5">
+                <ul className="space-y-3">
                   {tarefasAbertas.slice(0, 6).map((t) => {
                     const atrasada = t.prazo !== null && t.prazo < hojeIso;
                     return (
-                      <li key={t.id} className="text-sm leading-tight">
+                      <li key={t.id} className="text-sm leading-snug">
                         <div className="text-neutral-900">{t.titulo}</div>
                         <div className="mt-0.5 text-xs text-neutral-500">
                           {t.destinatario?.nome ?? t.destinatario_perfil ?? 'Sem responsável'}
@@ -749,13 +755,13 @@ export default async function OperacaoDetalhePage({
                     );
                   })}
                   {tarefasAbertas.length > 6 && (
-                    <li className="text-xs text-neutral-500">
+                    <li className="text-sm text-neutral-700">
                       e mais {tarefasAbertas.length - 6} na aba Tarefas
                     </li>
                   )}
                 </ul>
               )}
-              <div className="space-y-1.5 border-t border-neutral-100 pt-3">
+              <div className="space-y-1 border-t border-neutral-100 pt-3">
                 {blocosDocs.map((b) => {
                   // Bloco 1 é da precificação; o 2 a partir do aceite; o 3 da DD Fiscal.
                   const cobrado =
@@ -770,25 +776,26 @@ export default async function OperacaoDetalhePage({
                     <Link
                       key={b.key}
                       href={`/operacoes/${op.id}/documentos`}
-                      className="flex items-center justify-between gap-2 rounded-md px-1 py-0.5 text-sm hover:bg-neutral-50"
+                      className="-mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-2 text-sm hover:bg-neutral-50"
                     >
-                      <span className="flex items-center gap-2 text-neutral-700">
+                      <span className="flex items-center gap-2 text-neutral-800">
                         {b.sit.completo ? (
-                          <CircleCheck className="size-3.5 text-emerald-600" />
+                          <CircleCheck className="size-4 text-green-600" />
                         ) : (
                           <Circle
-                            className={cn(
-                              'size-3.5',
-                              falta ? 'text-amber-500' : 'text-neutral-300',
-                            )}
+                            className={cn('size-4', falta ? 'text-amber-600' : 'text-neutral-500')}
                           />
                         )}
                         {b.titulo}
                       </span>
                       <span
                         className={cn(
-                          'text-xs tabular-nums',
-                          falta ? 'font-medium text-amber-700' : 'text-neutral-400',
+                          'text-sm tabular-nums',
+                          b.sit.completo
+                            ? 'text-green-700'
+                            : falta
+                              ? 'font-medium text-amber-700'
+                              : 'text-neutral-500',
                         )}
                       >
                         {b.sit.enviados} de {b.sit.total}
@@ -800,19 +807,19 @@ export default async function OperacaoDetalhePage({
             </CardContent>
           </Card>
 
-          <Card size="sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-sm font-semibold text-neutral-900">Dados</CardTitle>
+              <CardTitle className="text-base font-semibold text-neutral-900">Dados</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="divide-y divide-neutral-100 text-sm">
                 <SideItem
                   label="Processo"
-                  value={<span className="font-mono text-xs">{op.numero_processo}</span>}
+                  value={<span className="font-mono text-sm">{op.numero_processo}</span>}
                 />
                 <SideItem
                   label="CPF"
-                  value={<span className="font-mono text-xs">{fmtCPF(op.cedente_cpf)}</span>}
+                  value={<span className="font-mono text-sm">{fmtCPF(op.cedente_cpf)}</span>}
                 />
                 <SideItem label="Devedor" value={op.ente_devedor?.nome ?? '—'} />
                 <SideItem label="Tribunal" value={op.tribunal.split(' - ')[0]} />
@@ -838,17 +845,17 @@ export default async function OperacaoDetalhePage({
   );
 }
 
-/** Uma frase do que a etapa pede, em cima dos cartões de ação. */
+/**
+ * Uma frase curta (até 12 palavras) do que a etapa pede, em cima dos cartões
+ * de ação. O Aceite é montado na página: depende de o credor já ter aceitado.
+ */
 const O_QUE_FAZER: Record<string, string> = {
-  precificacao:
-    'Conferir a conta, definir o preço pelo deságio da LOA, mandar a proposta ao credor e marcar "Enviei a proposta".',
-  aceite: 'Esperar a resposta do credor e registrar se ele aceitou ou recusou o preço.',
-  due_diligence_juridica:
-    'O advogado lê os autos e dá o parecer; enquanto isso, juntar os documentos do cedente.',
-  due_diligence_fiscal: 'Juntar as certidões e o Serasa do cedente e mandar para a análise.',
-  analise_investimento: 'Decidir a compra com o resumo do orçamento, do jurídico e do fiscal.',
-  cartorio: 'Marcar o cartório e assinar a escritura de cessão.',
-  pagamento: 'Pagar o cedente e anexar o comprovante para finalizar.',
+  precificacao: 'Defina o preço, mande a proposta e marque "Enviei a proposta".',
+  due_diligence_juridica: 'O advogado dá o parecer; enquanto isso, junte os documentos do cedente.',
+  due_diligence_fiscal: 'Junte as certidões e o Serasa do cedente e mande para análise.',
+  analise_investimento: 'Decida a compra com o resumo abaixo.',
+  cartorio: 'Marque o cartório e assine a escritura de cessão.',
+  pagamento: 'Pague o cedente e anexe o comprovante para finalizar.',
 };
 
 function iniciais(nome: string): string {
@@ -861,8 +868,8 @@ function iniciais(nome: string): string {
 
 function SideItem({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-2">
-      <dt className="shrink-0 text-xs text-neutral-500">{label}</dt>
+    <div className="flex items-baseline justify-between gap-3 py-3">
+      <dt className="shrink-0 text-sm text-neutral-500">{label}</dt>
       <dd className="text-right font-medium text-neutral-900">{value}</dd>
     </div>
   );

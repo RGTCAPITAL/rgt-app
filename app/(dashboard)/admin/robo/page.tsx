@@ -13,14 +13,14 @@ export default async function RoboPage() {
     <div>
       <SectionHero
         title="Simulador do robô"
-        subtitle="Você faz o papel do cliente. Nada é gravado nem vai pro WhatsApp."
+        subtitle="Você é o cliente. Nada vai pro WhatsApp."
         tom="ardosia"
       />
       <PainelConexao />
       {iaConfigurada() ? (
         <Simulador />
       ) : (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
           A chave da Anthropic não está configurada neste ambiente.
         </p>
       )}

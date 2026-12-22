@@ -7,6 +7,7 @@ import { Upload, AlertTriangle, CheckCircle, X, Copy, Ban, ArrowRight } from 'lu
 import { Button } from '@/components/ui/button';
 import { AvisoPdf } from '@/components/ui/aviso-pdf';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SectionHero } from '@/components/ui/section-hero';
@@ -177,7 +178,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
       if (duplicadas > 0 || invalidas > 0) {
         toast.warning(`${novas} novas · ${duplicadas} já existem · ${invalidas} com problema`);
       } else {
-        toast.success(`${novas} leads novos, nenhuma duplicata`);
+        toast.success(`${novas} credores novos, nenhuma duplicata`);
       }
     });
   }
@@ -199,7 +200,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
       }
       const { criados, puladas, erros } = res.data!;
       toast.success(
-        `${criados} lead${criados === 1 ? '' : 's'} importado${criados === 1 ? '' : 's'}` +
+        `${criados} ${criados === 1 ? 'credor importado' : 'credores importados'}` +
           (puladas > 0
             ? ` · ${puladas} duplicada${puladas === 1 ? '' : 's'} pulada${puladas === 1 ? '' : 's'}`
             : '') +
@@ -240,13 +241,13 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
             <CardContent>
               <label
                 htmlFor="file"
-                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-neutral-300 bg-neutral-50 px-6 py-10 text-center transition-colors hover:border-blue-400 hover:bg-blue-50"
+                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-neutral-300 bg-neutral-50 px-6 py-12 text-center transition-colors hover:border-sky-400 hover:bg-sky-50"
               >
                 {lendo ? <Spinner /> : <Upload className="size-8 text-neutral-400" />}
-                <div className="text-sm font-medium text-neutral-900">
+                <div className="text-base font-medium text-neutral-900">
                   {file ? file.name : 'Clique pra escolher a planilha'}
                 </div>
-                <div className="text-xs text-neutral-500">Excel (.xlsx, .xls) ou CSV</div>
+                <div className="text-sm text-neutral-500">Excel (.xlsx, .xls) ou CSV</div>
                 <input
                   id="file"
                   type="file"
@@ -280,44 +281,43 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                   {(colunasIgnoradas.length > 0 ||
                     colunasSemCabecalho.length > 0 ||
                     colunasDuplicadas.length > 0) && (
-                    <div className="mb-3 space-y-2">
+                    <div className="mb-4 space-y-3">
                       {colunasIgnoradas.length > 0 && (
-                        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                          <AlertTriangle className="size-4 shrink-0" />
+                        <div className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                           <div>
-                            <strong>Colunas que eu não reconheci</strong> e por isso não vão entrar:{' '}
-                            {colunasIgnoradas.join(', ')}. Se alguma delas importa, me avise que eu
-                            ensino o importador a ler.
+                            <strong>Não reconheci estas colunas, e elas não vão entrar:</strong>{' '}
+                            {colunasIgnoradas.join(', ')}. Se alguma importa, avise.
                           </div>
                         </div>
                       )}
 
                       {colunasSemCabecalho.length > 0 && (
-                        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                          <AlertTriangle className="size-4 shrink-0" />
+                        <div className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                           <div>
                             <strong>
                               Coluna{colunasSemCabecalho.length === 1 ? '' : 's'}{' '}
-                              {colunasSemCabecalho.join(', ')} tem dados mas não tem título
+                              {colunasSemCabecalho.join(', ')} sem título
                             </strong>{' '}
-                            na linha {linhaCabecalho} da planilha, então não sei o que é e não vou
-                            importar. Se for dado que importa, põe um título na coluna.
+                            (linha {linhaCabecalho}): não vai entrar. Se importa, ponha um título e
+                            suba de novo.
                           </div>
                         </div>
                       )}
 
                       {colunasDuplicadas.length > 0 && (
-                        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                          <AlertTriangle className="size-4 shrink-0" />
+                        <div className="flex gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                           <div>
                             <strong>Duas colunas para a mesma coisa.</strong>{' '}
                             {colunasDuplicadas.map((c) => (
                               <span key={c.cabecalho}>
                                 Usei &quot;{c.venceu}&quot; e ignorei &quot;{c.cabecalho}&quot; (as
-                                duas viraram {ROTULO[c.campo]}).{' '}
+                                duas eram {ROTULO[c.campo]}).{' '}
                               </span>
                             ))}
-                            Se escolhi errado, apague a coluna que não serve e suba de novo.
+                            Se errei, apague a coluna errada e suba de novo.
                           </div>
                         </div>
                       )}
@@ -329,7 +329,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                       <thead className="border-b border-neutral-200 bg-neutral-50 text-xs tracking-wide text-neutral-500 uppercase">
                         <tr>
                           {camposDetectados.map((c) => (
-                            <th key={c} className="px-3 py-2 text-left font-medium">
+                            <th key={c} className="px-3 py-3 text-left font-medium">
                               {ROTULO[c]}
                             </th>
                           ))}
@@ -341,7 +341,12 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                             {camposDetectados.map((c) => (
                               <td
                                 key={c}
-                                className="max-w-[200px] truncate px-3 py-2 text-neutral-700"
+                                // Valor em reais nunca é cortado.
+                                className={
+                                  c === 'valor_processo' || c === 'valor_proposta_indicativa'
+                                    ? 'px-3 py-3 whitespace-nowrap text-neutral-700 tabular-nums'
+                                    : 'max-w-[200px] truncate px-3 py-3 text-neutral-700'
+                                }
                               >
                                 {texto(r[c]) || <span className="text-neutral-400">—</span>}
                               </td>
@@ -351,7 +356,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                       </tbody>
                     </table>
                     {total > 5 && (
-                      <div className="mt-2 text-xs text-neutral-500">
+                      <div className="mt-3 text-sm text-neutral-500">
                         + {total - 5} outras linhas
                       </div>
                     )}
@@ -363,8 +368,8 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                 <CardHeader>
                   <CardTitle>3. De onde veio e quem trabalha</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <CardContent className="space-y-5">
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div className="flex flex-col gap-1.5">
                       <Label htmlFor="lote">Nome do lote</Label>
                       <Input
@@ -374,9 +379,6 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                         placeholder="Ex: Precatórios TRT19 setembro"
                         disabled={pending}
                       />
-                      <span className="text-[11px] text-neutral-500">
-                        Pra você achar depois de qual planilha veio cada credor
-                      </span>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -395,9 +397,6 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                           </option>
                         ))}
                       </select>
-                      <span className="text-[11px] text-neutral-500">
-                        Sem dono, os {total} caem no kanban sem responsável
-                      </span>
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -446,7 +445,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                         </option>
                       ))}
                     </select>
-                    <span className="text-[11px] text-neutral-500">
+                    <span className="text-sm text-neutral-700">
                       {VINCULOS.find((v) => v.value === vinculo)?.ajuda}
                     </span>
                   </div>
@@ -480,38 +479,38 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                       <CardTitle>4. Resultado da conferência</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      <div className="grid grid-cols-3 gap-3">
-                        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
-                          <div className="text-2xl font-semibold text-emerald-700">
+                      <div className="grid grid-cols-3 gap-4">
+                        <div className="rounded-lg border border-green-200 bg-green-50 p-4">
+                          <div className="text-2xl font-semibold text-green-700">
                             {conferencia.novas}
                           </div>
-                          <div className="text-xs text-emerald-800">novas</div>
+                          <div className="text-sm text-green-800">novas</div>
                         </div>
-                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
                           <div className="text-2xl font-semibold text-amber-700">
                             {conferencia.duplicadas}
                           </div>
-                          <div className="text-xs text-amber-800">já existem</div>
+                          <div className="text-sm text-amber-800">já existem</div>
                         </div>
-                        <div className="rounded-lg border border-red-200 bg-red-50 p-3">
+                        <div className="rounded-lg border border-red-200 bg-red-50 p-4">
                           <div className="text-2xl font-semibold text-red-700">
                             {conferencia.invalidas}
                           </div>
-                          <div className="text-xs text-red-800">com problema</div>
+                          <div className="text-sm text-red-800">com problema</div>
                         </div>
                       </div>
 
                       {duplicadas.length > 0 && (
                         <div>
-                          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-neutral-700">
-                            <Copy className="size-3.5" />
-                            Já existem no sistema — marque se quiser importar mesmo assim
+                          <div className="mb-2 flex items-center gap-1.5 text-sm font-medium text-neutral-800">
+                            <Copy className="size-4" />
+                            Já existem no sistema: marque se quiser importar mesmo assim
                           </div>
                           <div className="max-h-56 divide-y divide-neutral-100 overflow-y-auto rounded-md border border-neutral-200">
                             {duplicadas.map((l) => (
                               <label
                                 key={l.indice}
-                                className="flex cursor-pointer items-start gap-2 px-3 py-2 text-xs hover:bg-neutral-50"
+                                className="flex cursor-pointer items-start gap-2.5 px-3 py-3 text-sm hover:bg-neutral-50"
                               >
                                 <input
                                   type="checkbox"
@@ -522,17 +521,9 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="font-medium text-neutral-900">{l.nome}</div>
-                                  <div className="text-neutral-500">{l.duplicataDe?.motivo}</div>
+                                  <div className="text-neutral-600">{l.duplicataDe?.motivo}</div>
                                 </div>
-                                <span
-                                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
-                                    l.duplicataDe?.origem === 'prospeccao'
-                                      ? 'bg-blue-100 text-blue-700'
-                                      : l.duplicataDe?.origem === 'planilha'
-                                        ? 'bg-violet-100 text-violet-700'
-                                        : 'bg-neutral-100 text-neutral-600'
-                                  }`}
-                                >
+                                <span className="shrink-0 rounded-md bg-neutral-100 px-2 py-0.5 text-xs text-neutral-700">
                                   {l.duplicataDe?.origem === 'prospeccao'
                                     ? 'banco de processos'
                                     : l.duplicataDe?.origem === 'planilha'
@@ -547,13 +538,13 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
 
                       {invalidas.length > 0 && (
                         <div>
-                          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-neutral-700">
-                            <Ban className="size-3.5" />
-                            Não vão entrar — precisa corrigir na planilha
+                          <div className="mb-2 flex items-center gap-1.5 text-sm font-medium text-neutral-800">
+                            <Ban className="size-4" />
+                            Não vão entrar: precisa corrigir na planilha
                           </div>
                           <div className="max-h-40 divide-y divide-red-100 overflow-y-auto rounded-md border border-red-200">
                             {invalidas.map((l) => (
-                              <div key={l.indice} className="px-3 py-2 text-xs">
+                              <div key={l.indice} className="px-3 py-3 text-sm">
                                 <span className="font-medium text-neutral-900">
                                   Linha {l.linhaOrigem}
                                 </span>
@@ -573,11 +564,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                     <Button variant="ghost" onClick={() => setConferencia(null)} disabled={pending}>
                       Voltar
                     </Button>
-                    <Button
-                      onClick={importar}
-                      disabled={pending || vaiImportar === 0}
-                      className="bg-emerald-600 text-white hover:bg-emerald-700"
-                    >
+                    <Button onClick={importar} disabled={pending || vaiImportar === 0}>
                       {pending ? (
                         <>
                           <Spinner />
@@ -586,7 +573,7 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
                       ) : (
                         <>
                           <CheckCircle className="size-4" />
-                          Importar {vaiImportar} lead{vaiImportar === 1 ? '' : 's'}
+                          Importar {vaiImportar} {vaiImportar === 1 ? 'credor' : 'credores'}
                         </>
                       )}
                     </Button>
@@ -597,77 +584,24 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
           )}
         </div>
 
+        {/* Antes eram três cartões de texto miúdo. Fica o que a pessoa precisa
+            saber para importar; a lista de colunas abre com clique. */}
         <aside className="space-y-4">
-          <Card size="sm">
+          <Card>
             <CardHeader>
-              <CardTitle className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-                Colunas que eu reconheço
-              </CardTitle>
+              <CardTitle>Antes de importar</CardTitle>
             </CardHeader>
-            <CardContent>
-              <p className="text-xs text-neutral-600">
-                Não precisa renomear nada na sua planilha. Eu entendo variações:
-              </p>
-              <ul className="mt-2 space-y-1.5 text-xs text-neutral-700">
-                <li>
-                  <strong>Nome</strong> — Nome Completo, Cliente, Credor, Parte, Exequente
-                </li>
-                <li>
-                  <strong>Telefone</strong> — Celular, WhatsApp, Contato, Fone
-                </li>
-                <li>
-                  <strong>E-mail</strong>
-                </li>
-                <li>
-                  <strong>CPF/CNPJ</strong> — Documento
-                </li>
-                <li>
-                  <strong>Processo</strong> — Nº do Processo, CNJ
-                </li>
-                <li>
-                  <strong>Valor</strong> — Valor do Processo, Valor da Causa, Valor de Face
-                </li>
-                <li>
-                  <strong>Proposta</strong> — Eventual Proposta, Oferta
-                </li>
-                <li>
-                  <strong>Notas</strong> — Observações, Obs
-                </li>
+            <CardContent className="space-y-4">
+              <ul className="list-disc space-y-2 pl-5 text-sm text-neutral-700">
+                <li>Só o nome é obrigatório.</li>
+                <li>Até 1000 linhas por vez.</li>
+                <li>Todos entram como &quot;Novo&quot;.</li>
+                <li>Ninguém recebe mensagem ao importar.</li>
               </ul>
-              <p className="mt-3 text-xs text-neutral-500">
-                Só a coluna de nome é obrigatória. Valor pode vir como R$ 187.430,00 que eu entendo.
-                Coluna que eu não reconhecer aparece avisada na tela, não some calada.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card size="sm">
-            <CardHeader>
-              <CardTitle className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-                Importar não é abordar
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-xs text-neutral-600">
-                Subir a planilha só organiza os contatos aqui dentro. Ninguém recebe mensagem por
-                causa disso — o contato é um passo separado, feito por uma pessoa, um de cada vez.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card size="sm">
-            <CardHeader>
-              <CardTitle className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-                Limites
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-1 text-xs text-neutral-600">
-                <li>Máximo 1000 linhas por vez</li>
-                <li>Todos entram como &quot;Novo&quot;</li>
-                <li>Cabeçalho pode estar em qualquer uma das 10 primeiras linhas</li>
-                <li>Linha repetida na própria planilha é detectada</li>
-              </ul>
+              <ComoFunciona titulo="Colunas que eu reconheço" topicos={TOPICOS_COLUNAS}>
+                O título das colunas pode estar em qualquer uma das 10 primeiras linhas. Linha
+                repetida na planilha é detectada.
+              </ComoFunciona>
             </CardContent>
           </Card>
         </aside>
@@ -675,3 +609,18 @@ export function ImportForm({ donos }: { donos: DonoOption[] }) {
     </div>
   );
 }
+
+const TOPICOS_COLUNAS: TopicoAjuda[] = [
+  { titulo: 'Nome', texto: 'Também reconheço: Nome Completo, Cliente, Credor, Parte, Exequente.' },
+  { titulo: 'Telefone', texto: 'Também reconheço: Celular, WhatsApp, Contato, Fone.' },
+  { titulo: 'E-mail', texto: 'Coluna com o título E-mail.' },
+  { titulo: 'CPF/CNPJ', texto: 'Também reconheço: Documento.' },
+  { titulo: 'Processo', texto: 'Também reconheço: Nº do Processo, CNJ.' },
+  {
+    titulo: 'Valor',
+    texto:
+      'Também reconheço: Valor do Processo, Valor da Causa, Valor de Face. Pode vir como R$ 187.430,00.',
+  },
+  { titulo: 'Proposta', texto: 'Também reconheço: Eventual Proposta, Oferta.' },
+  { titulo: 'Notas', texto: 'Também reconheço: Observações, Obs.' },
+];

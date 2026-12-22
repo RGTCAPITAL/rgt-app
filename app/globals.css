@@ -16,13 +16,16 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  /* Primary = cinza escuro RGT (#3c3c3b da paleta oficial) */
-  --primary: oklch(0.32 0.003 250);
+  /* Primary: era o cinza escuro #3c3c3b; na limpeza visual (22/12/2026) virou
+     quase preto (#171717) para o botão principal se destacar. */
+  --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  /* Limpeza visual (22/12/2026): o cinza do texto secundário escureceu para
+     ler bem (#5f5f5f, 6:1 no branco). Igual ao neutral-500 do @theme abaixo. */
+  --muted-foreground: oklch(0.485 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -155,6 +158,17 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
   --color-primary-soft: var(--primary-soft);
+}
+
+/* Limpeza visual (22/12/2026, pedido do Mateo): o "cinza clarinho" do app era
+   o neutral-400 (#a1a1a1, contraste 2,6:1, abaixo do mínimo de leitura) e o
+   neutral-500 (#737373, 4,7:1). Em vez de trocar 580 classes, os dois tons
+   escurecem aqui: 500 = #5f5f5f (6:1) e 400 = #6b6b6b (5:1). Medido contra
+   Lajedo, Direct Data e Nextfit: lá o cinza só aparece em rótulo curto.
+   Regras de uso em RGT-OS/knowledge/redesign-2026-12/limpeza-visual/regras.md. */
+@theme {
+  --color-neutral-400: oklch(0.528 0 0);
+  --color-neutral-500: oklch(0.485 0 0);
 }
 
 html,

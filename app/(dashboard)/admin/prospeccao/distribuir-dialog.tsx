@@ -105,10 +105,10 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
             Distribuir {ids.length} {ids.length === 1 ? 'processo' : 'processos'}
           </DialogTitle>
           <DialogDescription>
-            Cada processo vira um credor na etapa <strong>Novo</strong> do CRM, na pasta de quem
+            Cada processo vira credor na etapa <strong>Novo</strong> do CRM, na pasta de quem
             receber.
             {foraSemNome > 0 && (
-              <span className="mt-1 block text-amber-700">
+              <span className="mt-1 block text-amber-800">
                 {foraSemNome} {foraSemNome === 1 ? 'selecionado ficou' : 'selecionados ficaram'} de
                 fora: sem nome do credor não dá pra criar no CRM.
               </span>
@@ -118,33 +118,26 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
 
         <div className="space-y-5">
           <section>
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-neutral-900">Pra quem</h3>
               <div className="flex gap-1">
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  className="h-7 text-xs"
                   onClick={() => setEscolhidos(equipe.map((p) => p.id))}
                 >
                   Todos
                 </Button>
                 {escolhidos.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 text-xs"
-                    onClick={() => setEscolhidos([])}
-                  >
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setEscolhidos([])}>
                     Limpar
                   </Button>
                 )}
               </div>
             </div>
             {equipe.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-neutral-300 p-4 text-sm text-neutral-500">
+              <p className="rounded-lg border border-dashed border-neutral-300 p-5 text-sm text-neutral-700">
                 Ninguém da equipe pode receber credores ainda. Convide em Admin → Usuários.
               </p>
             ) : (
@@ -178,11 +171,11 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
                         <span className="block truncate text-sm font-semibold text-neutral-900">
                           {nome}
                         </span>
-                        <span className="block truncate text-[11px] text-neutral-500">
+                        <span className="block truncate text-xs text-neutral-500">
                           {cargo ?? ' '}
                         </span>
-                        <span className="mt-1.5 flex flex-wrap gap-1 text-[11px] leading-none">
-                          <span className="rounded-full bg-neutral-100 px-1.5 py-1 text-neutral-600">
+                        <span className="mt-2 flex flex-wrap gap-1 text-xs leading-none">
+                          <span className="rounded-full bg-neutral-100 px-2 py-1 text-neutral-700">
                             {tem} {tem === 1 ? 'novo' : 'novos'} {rotuloDia}
                           </span>
                           {ativo && (
@@ -198,15 +191,14 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
               </div>
             )}
             {escolhidos.length > 1 && (
-              <p className="mt-2 text-xs text-neutral-500">
-                Dividido igual, um pra cada na vez, seguindo a ordem da lista: todo mundo recebe uma
-                mistura parecida de processos bons e médios.
+              <p className="mt-3 text-sm text-neutral-700">
+                Dividido igual, um para cada, na ordem da lista.
               </p>
             )}
           </section>
 
           <section>
-            <h3 className="mb-2 text-sm font-semibold text-neutral-900">Pra quando</h3>
+            <h3 className="mb-3 text-sm font-semibold text-neutral-900">Pra quando</h3>
             <div className="inline-flex rounded-xl bg-neutral-100 p-1">
               {(
                 [
@@ -219,10 +211,10 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
                   type="button"
                   onClick={() => setQuando(k)}
                   className={cn(
-                    'rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                    'rounded-lg px-3.5 py-2 text-sm font-medium transition-colors',
                     quando === k
                       ? 'bg-white text-neutral-900 shadow-sm'
-                      : 'text-neutral-500 hover:text-neutral-800',
+                      : 'text-neutral-600 hover:text-neutral-900',
                   )}
                 >
                   {rotulo}
@@ -232,7 +224,7 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
           </section>
 
           {avisos.length > 0 && (
-            <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <div className="flex gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <div>
                 {avisos.map((a) => (
@@ -240,7 +232,7 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
                     {nomeDe(a.dono)} fica com {a.total} pra {rotuloDia} (meta {META_DIARIA}).
                   </div>
                 ))}
-                <div className="text-xs text-amber-800">Dá pra mandar assim mesmo.</div>
+                <div className="text-amber-800">Dá pra mandar assim mesmo.</div>
               </div>
             </div>
           )}

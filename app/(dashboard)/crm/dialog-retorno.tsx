@@ -91,10 +91,10 @@ export function DialogRetorno({
         </DialogHeader>
 
         {lead && (
-          <div className="space-y-4">
-            <p className="text-sm text-neutral-600">
-              Para <strong className="text-neutral-900">{lead.nome}</strong>. Vai aparecer na lista
-              de tarefas de quem trabalha esse credor.
+          <div className="space-y-5">
+            <p className="text-sm text-neutral-700">
+              Para <strong className="text-neutral-900">{lead.nome}</strong>. Entra nas tarefas de
+              quem cuida desse credor.
             </p>
 
             <div className="flex flex-col gap-1.5">
@@ -105,17 +105,17 @@ export function DialogRetorno({
                 onChange={(e) => setTitulo(e.target.value)}
                 disabled={pending}
               />
-              <div className="flex flex-wrap gap-1 pt-1">
+              <div className="flex flex-wrap gap-1.5 pt-1">
                 {SUGESTOES.map((s) => (
                   <button
                     key={s}
                     type="button"
                     onClick={() => setTitulo(s)}
                     disabled={pending}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
+                    className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
                       titulo === s
                         ? 'border-neutral-900 bg-neutral-900 text-white'
-                        : 'border-neutral-200 text-neutral-600 hover:border-neutral-400'
+                        : 'border-neutral-200 text-neutral-700 hover:border-neutral-400'
                     }`}
                   >
                     {s}
@@ -126,7 +126,7 @@ export function DialogRetorno({
 
             <div className="flex flex-col gap-1.5">
               <Label>Quando</Label>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-1.5">
                 {PRAZOS_RETORNO.map((p) => (
                   <button
                     key={p.valor}
@@ -136,7 +136,7 @@ export function DialogRetorno({
                       setDataManual('');
                     }}
                     disabled={pending}
-                    className={`rounded-md border px-3 py-1.5 text-xs transition-colors ${
+                    className={`rounded-md border px-3 py-2 text-sm transition-colors ${
                       prazo === p.valor && !dataManual
                         ? 'border-neutral-900 bg-neutral-900 text-white'
                         : 'border-neutral-200 text-neutral-700 hover:border-neutral-400'
@@ -147,13 +147,13 @@ export function DialogRetorno({
                 ))}
               </div>
               <div className="flex items-center gap-2 pt-1">
-                <span className="text-[11px] text-neutral-400">ou</span>
+                <span className="text-sm text-neutral-500">ou</span>
                 <Input
                   type="date"
                   value={dataManual}
                   onChange={(e) => setDataManual(e.target.value)}
                   disabled={pending}
-                  className="h-8 w-auto text-xs"
+                  className="h-9 w-auto text-sm"
                 />
               </div>
             </div>

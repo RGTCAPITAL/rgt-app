@@ -259,14 +259,14 @@ export default async function ResumoFuncionarioPage({
       />
 
       {!pessoa.ativo && (
-        <div className="mb-6 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+        <div className="mb-6 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900">
           <AlertTriangle className="size-4 shrink-0" />
           Conta desativada: não entra mais na plataforma. O histórico fica.
         </div>
       )}
 
       {(mostraCredores || mostraOps) && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {mostraCredores && (
             <>
               <KpiTile
@@ -308,13 +308,11 @@ export default async function ResumoFuncionarioPage({
       )}
 
       <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-2">
+        {/* Vazio, o "Nada pendente agora." já basta: sem descrição embaixo do
+            título (limpeza visual, 22/12/2026). */}
         <Secao
           titulo="Pendente"
-          descricao={
-            pendencias.length
-              ? 'Do mais urgente pro menos'
-              : `Tarefas, retornos e credores esperando por ${nome}`
-          }
+          descricao={pendencias.length ? 'Do mais urgente pro menos' : undefined}
         >
           {pendencias.length === 0 ? (
             <Vazio texto="Nada pendente agora." />
@@ -334,12 +332,11 @@ export default async function ResumoFuncionarioPage({
           descricao={`Hoje: ${fraseHoje}`}
         >
           <Card className="gap-0 py-0">
-            <div className="px-4 pt-3 pb-2">
+            <div className="px-5 pt-5 pb-4">
               <div className="flex h-14 items-end gap-1.5" aria-hidden>
                 {dias.map((d) => (
                   <div
                     key={d.dia}
-                    title={`${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}: ${d.acoes} ${d.acoes === 1 ? 'ação' : 'ações'}`}
                     className={cn(
                       'flex-1 rounded-sm',
                       d.acoes ? (d.dia === hoje ? 'bg-sky-600' : 'bg-sky-300') : 'bg-neutral-100',
@@ -348,33 +345,43 @@ export default async function ResumoFuncionarioPage({
                   />
                 ))}
               </div>
-              <div className="mt-1 flex justify-between text-[11px] text-neutral-400">
-                <span>
-                  {dias[0].dia.slice(8, 10)}/{dias[0].dia.slice(5, 7)}
-                </span>
-                <span>hoje</span>
+              {/* Número e dia embaixo de cada barra, à vista: antes só apareciam
+                  com o mouse em cima (limpeza visual, 22/12/2026). */}
+              <div className="mt-2 flex gap-1.5">
+                {dias.map((d) => (
+                  <div key={d.dia} className="min-w-0 flex-1 text-center">
+                    <div className="text-sm font-medium text-neutral-900 tabular-nums">
+                      {d.acoes}
+                    </div>
+                    <div className="text-xs text-neutral-500 tabular-nums">
+                      {d.dia === hoje ? 'hoje' : `${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}`}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
             {linha.length === 0 ? (
-              <p className="border-t border-neutral-100 px-4 py-3 text-sm text-neutral-500">
-                Nenhum movimento registrado nesses dias. O histórico começou em 07/12/2026.
+              <p className="border-t border-neutral-100 px-5 py-4 text-sm text-neutral-700">
+                Nenhum movimento nesses dias.
               </p>
             ) : (
               <ol className="divide-y divide-neutral-100 border-t border-neutral-100">
                 {linha.slice(0, 30).map((it, i) => {
                   const corpo = (
                     <>
-                      <span className="w-24 shrink-0 text-xs text-neutral-500 tabular-nums">
+                      <span className="w-28 shrink-0 text-sm text-neutral-500 tabular-nums">
                         {quandoFoi(it.quando, hoje)}
                       </span>
                       <span className="min-w-0">
+                        {/* O que ela fez em escuro; o que fizeram com ela um
+                            tom abaixo, mas nunca em cinza claro. */}
                         <span
-                          className={cn('block', it.dela ? 'text-neutral-800' : 'text-neutral-500')}
+                          className={cn('block', it.dela ? 'text-neutral-900' : 'text-neutral-700')}
                         >
                           {it.texto}
                         </span>
                         {it.detalhe && (
-                          <span className="block text-xs text-neutral-500">{it.detalhe}</span>
+                          <span className="block text-sm text-neutral-600">{it.detalhe}</span>
                         )}
                       </span>
                     </>
@@ -384,12 +391,12 @@ export default async function ResumoFuncionarioPage({
                       {it.href ? (
                         <Link
                           href={it.href}
-                          className="flex gap-3 px-4 py-2 text-sm transition-colors hover:bg-neutral-50"
+                          className="flex gap-3 px-5 py-3 text-sm transition-colors hover:bg-neutral-50"
                         >
                           {corpo}
                         </Link>
                       ) : (
-                        <div className="flex gap-3 px-4 py-2 text-sm">{corpo}</div>
+                        <div className="flex gap-3 px-5 py-3 text-sm">{corpo}</div>
                       )}
                     </li>
                   );
@@ -397,7 +404,7 @@ export default async function ResumoFuncionarioPage({
               </ol>
             )}
             {linha.length > 30 && (
-              <p className="border-t border-neutral-100 px-4 py-2 text-xs text-neutral-500">
+              <p className="border-t border-neutral-100 px-5 py-3 text-sm text-neutral-600">
                 Mostrando os 30 mais recentes de {linha.length}.
               </p>
             )}
@@ -411,7 +418,7 @@ export default async function ResumoFuncionarioPage({
           descricao={
             opsAbertas.length
               ? `${num(opsAbertas.length)} em andamento · ${fmtBRL(numeros.valorOps)}`
-              : 'Que trouxe ou cuida no jurídico'
+              : undefined
           }
         >
           {opsAbertas.length === 0 ? (
@@ -424,22 +431,22 @@ export default async function ResumoFuncionarioPage({
                     const daEtapa = opsAbertas.filter((o) => o.etapa_atual === e.value);
                     const soma = daEtapa.reduce((t, o) => t + (Number(o.valor_total) || 0), 0);
                     return (
-                      <div key={e.value} className="px-4 py-2.5">
+                      <div key={e.value} className="px-5 py-4">
                         <div className="flex items-center justify-between gap-3 text-sm font-medium text-neutral-900">
                           <span>
                             {labelEtapa(e.value)}
-                            <span className="ml-1.5 text-xs font-normal text-neutral-400">
+                            <span className="ml-1.5 text-sm font-normal text-neutral-500">
                               {daEtapa.length === 1 ? '1 operação' : `${daEtapa.length} operações`}
                             </span>
                           </span>
                           <span className="tabular-nums">{fmtBRL(soma)}</span>
                         </div>
-                        <ul className="mt-1 space-y-0.5">
+                        <ul className="mt-2 space-y-1">
                           {daEtapa.map((o) => (
                             <li key={o.id}>
                               <Link
                                 href={`/operacoes/${o.id}`}
-                                className="flex justify-between gap-3 rounded px-1 py-0.5 text-sm text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900"
+                                className="flex justify-between gap-3 rounded-md px-2 py-1.5 text-sm text-neutral-700 hover:bg-neutral-50 hover:text-neutral-900"
                               >
                                 <span className="truncate">
                                   {o.cedente_nome || 'Cedente sem nome'}
@@ -477,7 +484,7 @@ function ItemPendencia({ p }: { p: Pendencia }) {
   return (
     <Link
       href={p.href}
-      className="flex items-start gap-3 px-4 py-2.5 text-sm transition-colors hover:bg-neutral-50"
+      className="flex items-start gap-3 px-5 py-3 text-sm transition-colors hover:bg-neutral-50"
     >
       <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', COR_NIVEL[p.nivel])} aria-hidden />
       <span className="min-w-0">
@@ -485,8 +492,8 @@ function ItemPendencia({ p }: { p: Pendencia }) {
         {p.detalhe && (
           <span
             className={cn(
-              'block text-xs',
-              p.nivel === 'atrasado' ? 'font-medium text-red-700' : 'text-neutral-500',
+              'block text-sm',
+              p.nivel === 'atrasado' ? 'font-medium text-red-700' : 'text-neutral-600',
             )}
           >
             {p.detalhe}
@@ -499,7 +506,7 @@ function ItemPendencia({ p }: { p: Pendencia }) {
 
 function Vazio({ texto }: { texto: string }) {
   return (
-    <p className="rounded-xl border border-dashed border-neutral-200 px-4 py-6 text-center text-sm text-neutral-500">
+    <p className="rounded-xl border border-dashed border-neutral-200 px-5 py-8 text-center text-sm text-neutral-600">
       {texto}
     </p>
   );

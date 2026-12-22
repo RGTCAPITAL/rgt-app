@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { CheckCircle2, CircleDashed } from 'lucide-react';
+import { CheckCircle2, CircleAlert, CircleDashed } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
 import { fmtDataHoraBR } from '@/lib/formatters';
 
@@ -20,15 +20,26 @@ const CHAVES = [
   { nome: 'ANTHROPIC_API_KEY', pra: 'a IA que conversa' },
 ] as const;
 
-function Item({ ok, children }: { ok: boolean; children: React.ReactNode }) {
+/** Verde: está de pé. Âmbar: falta (pede ação). Vermelho: a Meta recusou. */
+function Item({
+  ok,
+  erro = false,
+  children,
+}: {
+  ok: boolean;
+  erro?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <li className="flex items-start gap-2">
+    <li className="flex items-start gap-2.5">
       {ok ? (
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
+      ) : erro ? (
+        <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-600" />
       ) : (
-        <CircleDashed className="mt-0.5 size-4 shrink-0 text-neutral-400" />
+        <CircleDashed className="mt-0.5 size-4 shrink-0 text-amber-600" />
       )}
-      <span className={ok ? 'text-neutral-900' : 'text-neutral-600'}>{children}</span>
+      <span className="text-neutral-900">{children}</span>
     </li>
   );
 }
@@ -60,47 +71,50 @@ export async function PainelConexao() {
   const faltando = CHAVES.filter((c) => !process.env[c.nome]);
 
   return (
-    <section className="mb-6 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
-      <h2 className="mb-3 text-sm font-semibold text-neutral-900">Conexão com o WhatsApp</h2>
-      <div className="grid gap-5 md:grid-cols-2">
+    <section className="mb-8 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
+      <h2 className="mb-5 text-base font-semibold text-neutral-900">Conexão com o WhatsApp</h2>
+      <div className="grid gap-6 md:grid-cols-2">
         <div>
-          <p className="mb-2 text-xs font-medium tracking-wide text-neutral-500 uppercase">
-            Chaves neste ambiente
-          </p>
-          <ul className="space-y-1.5 text-sm">
-            {CHAVES.map((c) => (
-              <Item key={c.nome} ok={Boolean(process.env[c.nome])}>
-                <code className="text-xs">{c.nome}</code>
-                <span className="block text-xs text-neutral-500">{c.pra}</span>
-              </Item>
-            ))}
+          <p className="mb-3 text-sm font-semibold text-neutral-900">Chaves neste ambiente</p>
+          <ul className="space-y-2.5 text-sm">
+            {CHAVES.map((c) => {
+              const tem = Boolean(process.env[c.nome]);
+              return (
+                <Item key={c.nome} ok={tem}>
+                  <code className="text-sm">{c.nome}</code>
+                  {/* Para que serve só aparece quando falta: aí a pessoa precisa saber. */}
+                  {!tem && <span className="block text-neutral-700">{c.pra}</span>}
+                </Item>
+              );
+            })}
           </ul>
           {faltando.length > 0 && (
-            <p className="mt-2 text-xs text-amber-800">
+            <p className="mt-3 text-sm font-medium text-amber-800">
               Falta{faltando.length > 1 ? 'm' : ''} {faltando.length}. Sem elas o robô não envia
-              nada — e não finge que enviou.
+              nada.
             </p>
           )}
         </div>
-        <div className="space-y-4">
+        <div className="space-y-6">
           <div>
-            <p className="mb-1 text-xs font-medium tracking-wide text-neutral-500 uppercase">
+            <p className="mb-2 text-sm font-semibold text-neutral-900">
               Endereço do webhook (colar na Meta)
             </p>
-            <code className="block rounded-md bg-neutral-100 px-2 py-1.5 text-xs break-all">
+            <code className="block rounded-md bg-neutral-100 px-3 py-2 text-sm break-all">
               {urlWebhook}
             </code>
           </div>
           <div>
-            <p className="mb-1 text-xs font-medium tracking-wide text-neutral-500 uppercase">
-              Tráfego
-            </p>
-            <ul className="space-y-1.5 text-sm">
+            <p className="mb-3 text-sm font-semibold text-neutral-900">Tráfego</p>
+            <ul className="space-y-2.5 text-sm">
               <Item ok={Boolean(recebida)}>
                 Última mensagem recebida:{' '}
                 {recebida ? fmtDataHoraBR(recebida.created_at) : 'nenhuma ainda'}
               </Item>
-              <Item ok={Boolean(enviada) && enviada?.status_entrega !== 'falhou'}>
+              <Item
+                ok={Boolean(enviada) && enviada?.status_entrega !== 'falhou'}
+                erro={enviada?.status_entrega === 'falhou'}
+              >
                 Última enviada:{' '}
                 {enviada
                   ? `${fmtDataHoraBR(enviada.created_at)} · ${enviada.status_entrega ?? 'sem status'}`

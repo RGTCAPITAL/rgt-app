@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { buttonVariants } from '@/components/ui/button';
 import { signIn } from './actions';
 import { LoginError } from './login-error';
 
@@ -11,7 +12,7 @@ export default async function LoginPage({
 
   return (
     <div>
-      <h1 className="mb-6 text-xl font-semibold">Entrar</h1>
+      <h1 className="mb-6 text-2xl font-semibold">Entrar</h1>
       <form action={signIn} className="space-y-4">
         <label className="block">
           <span className="text-sm font-medium text-neutral-700">Email</span>
@@ -21,7 +22,7 @@ export default async function LoginPage({
             required
             autoComplete="email"
             defaultValue={email ?? ''}
-            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900 focus:ring-1 focus:ring-neutral-900"
+            className="mt-1.5 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-neutral-900 focus:ring-1 focus:ring-neutral-900"
           />
         </label>
         <label className="block">
@@ -31,25 +32,22 @@ export default async function LoginPage({
             type="password"
             required
             autoComplete="current-password"
-            className="mt-1 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm outline-none focus:border-neutral-900 focus:ring-1 focus:ring-neutral-900"
+            className="mt-1.5 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm outline-none focus:border-neutral-900 focus:ring-1 focus:ring-neutral-900"
           />
         </label>
         <LoginError initialError={error ?? null} />
         {message && <p className="text-sm text-green-700">{message}</p>}
-        <button
-          type="submit"
-          className="bg-primary text-primary-foreground hover:bg-primary/85 w-full rounded-md py-2.5 text-sm font-medium"
-        >
+        <button type="submit" className={buttonVariants({ size: 'lg', className: 'w-full' })}>
           Entrar
         </button>
       </form>
       <div className="mt-6 space-y-3 text-center text-sm">
         <div>
-          <Link href="/esqueci-senha" className="text-neutral-600 hover:underline">
+          <Link href="/esqueci-senha" className="font-medium text-sky-700 hover:underline">
             Esqueci minha senha
           </Link>
         </div>
-        <div className="text-neutral-600">O acesso é por convite. Fale com um admin da RGT.</div>
+        <div className="text-neutral-700">O acesso é por convite. Fale com um admin da RGT.</div>
       </div>
     </div>
   );

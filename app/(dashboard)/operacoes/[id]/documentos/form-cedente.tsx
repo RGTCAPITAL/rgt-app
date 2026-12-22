@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { Building2, ChevronDown, Save, User, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { TEXTO } from '@/components/ui/tons';
 import { salvarCedente, type DadosCedente } from './actions';
 
 /**
@@ -60,7 +61,7 @@ export function FormCedente({
         onChange={(e) => set(k, e.target.value as never)}
         placeholder={opts.placeholder}
         disabled={!podeEditar || pending}
-        className="h-9 w-full rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900 disabled:bg-neutral-50"
+        className="h-10 w-full rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900 disabled:bg-neutral-50"
       />
     </Campo>
   );
@@ -76,7 +77,7 @@ export function FormCedente({
         value={String(d[k] ?? '')}
         onChange={(e) => set(k, e.target.value as never)}
         disabled={!podeEditar || pending}
-        className="h-9 w-full rounded-md border border-neutral-200 bg-white px-2 text-sm outline-none focus:border-neutral-900 disabled:bg-neutral-50"
+        className="h-10 w-full rounded-md border border-neutral-200 bg-white px-2 text-sm outline-none focus:border-neutral-900 disabled:bg-neutral-50"
       >
         <option value="">Selecione…</option>
         {opcoes.map(([v, l]) => (
@@ -95,8 +96,8 @@ export function FormCedente({
         onClick={() => setAberto((a) => !a)}
         className="flex w-full items-center justify-between px-5 py-4"
       >
-        <span className="flex items-center gap-2 font-semibold text-neutral-900">
-          <UserRound className="size-5 text-sky-700" />
+        <span className="flex items-center gap-2 text-base font-semibold text-neutral-900">
+          <UserRound className={`size-5 ${TEXTO.operacoes}`} />
           Informações do cedente
         </span>
         <ChevronDown
@@ -122,7 +123,7 @@ export function FormCedente({
                   className={`flex items-center gap-2 rounded-md border px-3 py-2 text-sm ${
                     d.tipo_pessoa === v
                       ? 'border-sky-400 bg-sky-50 text-sky-700'
-                      : 'border-neutral-200 text-neutral-600'
+                      : 'border-neutral-200 text-neutral-700'
                   }`}
                 >
                   <Icone className="size-4" />
@@ -133,19 +134,19 @@ export function FormCedente({
           </Secao>
 
           <Secao titulo="Identificação">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Campo label="Nome completo do cedente" className="sm:col-span-2">
                 <input
                   value={nome}
                   disabled
-                  className="h-9 w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 text-sm"
+                  className="h-10 w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 text-sm"
                 />
               </Campo>
               <Campo label="CPF">
                 <input
                   value={cpf ?? ''}
                   disabled
-                  className="h-9 w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 text-sm"
+                  className="h-10 w-full rounded-md border border-neutral-200 bg-neutral-50 px-3 text-sm"
                 />
               </Campo>
               {campo('rg', 'RG', { placeholder: '00.000-000' })}
@@ -161,14 +162,14 @@ export function FormCedente({
           </Secao>
 
           <Secao titulo="Filiação">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {campo('nome_pai', 'Nome do pai')}
               {campo('nome_mae', 'Nome da mãe')}
             </div>
           </Secao>
 
           <Secao titulo="Contato e estado civil">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {campo('telefone', 'Telefone', { placeholder: '(82) 90000-0000' })}
               {campo('email', 'E-mail', { placeholder: 'email@exemplo.com', type: 'email' })}
               {selecao('estado_civil', 'Estado civil', [
@@ -191,7 +192,7 @@ export function FormCedente({
           </Secao>
 
           <Secao titulo="Endereço residencial">
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-3">
               {campo('cep', 'CEP', { placeholder: '00000-000' })}
               {campo('numero', 'Número')}
               {campo('complemento', 'Complemento', { placeholder: 'Apto, bloco…' })}
@@ -206,7 +207,7 @@ export function FormCedente({
           </Secao>
 
           <Secao titulo="Dados bancários">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {campo('banco', 'Banco', { placeholder: 'Nome ou código do banco' })}
               {campo('agencia', 'Agência', { placeholder: '0000' })}
               {campo('conta', 'Conta', { placeholder: '00000-0' })}
@@ -226,18 +227,9 @@ export function FormCedente({
             </div>
           </Secao>
 
-          <div className="rounded-lg bg-sky-50 p-3 text-xs text-sky-800">
-            <strong>Nota:</strong> antes de salvar, confira se os dados estão corretos pra evitar
-            retrabalho.
-          </div>
-
           {podeEditar && (
             <div className="flex justify-end">
-              <Button
-                onClick={salvar}
-                disabled={pending || !alterado}
-                className="bg-green-600 text-white hover:bg-green-700"
-              >
+              <Button onClick={salvar} disabled={pending || !alterado}>
                 {pending ? <Spinner /> : <Save className="size-4" />}
                 Salvar informações
               </Button>
@@ -271,7 +263,7 @@ function Campo({
 }) {
   return (
     <label className={`flex flex-col gap-1.5 ${className ?? ''}`}>
-      <span className="text-xs font-medium text-neutral-600">{label}</span>
+      <span className="text-sm font-medium text-neutral-700">{label}</span>
       {children}
     </label>
   );

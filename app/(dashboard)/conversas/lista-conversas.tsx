@@ -26,6 +26,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ComoFunciona } from '@/components/ui/como-funciona';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -165,46 +167,43 @@ export function ListaConversas({
 
   return (
     <div className="flex min-h-0 flex-col">
-      <div ref={barra} className="space-y-2.5 border-b border-neutral-100 p-3">
-        <nav className="flex flex-wrap gap-1 text-[12.5px]" aria-label="Visões">
+      <div ref={barra} className="space-y-3 border-b border-neutral-100 p-4">
+        <nav className="flex flex-wrap gap-1" aria-label="Visões">
           {visoes.map((v) => {
             const ativa = v.key === visaoAtual.key;
             const qtd = contagens[v.key];
             // Âmbar quando tem gente esperando ou conversa sem dono pra distribuir.
             const alerta = qtd > 0 && (v.key === 'esperando' || v.key === 'sem-dono');
             return (
-              <button
+              <Button
                 key={v.key}
                 type="button"
+                size="sm"
+                variant={ativa ? 'default' : 'ghost'}
                 aria-pressed={ativa}
                 onClick={() => mudar({ visao: v.key === 'todas' ? null : v.key })}
-                className={cn(
-                  'inline-flex h-7 items-center gap-1.5 rounded-md px-2 whitespace-nowrap',
-                  ativa
-                    ? 'bg-neutral-900 font-medium text-white'
-                    : 'text-neutral-600 hover:bg-neutral-100',
-                )}
+                className={cn('gap-1.5', !ativa && 'font-normal text-neutral-700')}
               >
                 {v.rotulo}
                 <span
                   className={cn(
-                    'rounded px-1 text-[11.5px] tabular-nums',
+                    'rounded px-1 text-xs tabular-nums',
                     ativa
-                      ? 'text-white/70'
+                      ? 'text-white'
                       : alerta
                         ? 'bg-amber-100 font-medium text-amber-900'
-                        : 'text-neutral-400',
+                        : 'text-neutral-500',
                   )}
                 >
                   {fmtNum(qtd)}
                 </span>
-              </button>
+              </Button>
             );
           })}
         </nav>
 
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-neutral-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-neutral-400" />
           <input
             ref={busca}
             key={filtros.q}
@@ -223,25 +222,25 @@ export function ListaConversas({
             }}
             placeholder="Nome, telefone ou processo"
             aria-label="Buscar conversa por nome, telefone ou número do processo"
-            className="h-8 w-full rounded-lg border border-neutral-200 bg-white pr-7 pl-8 text-[13px] outline-none placeholder:text-neutral-400 focus:border-neutral-900"
+            className="h-9 w-full rounded-lg border border-neutral-200 bg-white pr-8 pl-9 text-sm outline-none placeholder:text-neutral-400 focus:border-neutral-900"
           />
           {filtros.q ? (
             <button
               type="button"
               aria-label="Limpar busca"
               onClick={() => mudar({ q: null })}
-              className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:text-neutral-900"
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:text-neutral-900"
             >
-              <X className="size-3.5" />
+              <X className="size-4" />
             </button>
           ) : (
-            <kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded border border-neutral-200 px-1 text-[10.5px] text-neutral-400">
+            <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-neutral-200 px-1.5 text-xs text-neutral-500">
               /
             </kbd>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {verTodas && campos.find((c) => c.chave === 'dono') && (
             <Chip campo={campos.find((c) => c.chave === 'dono')!} filtros={filtros} />
           )}
@@ -252,13 +251,11 @@ export function ListaConversas({
             <button
               type="button"
               onClick={() => mudar({ quem: 'fora' })}
-              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 bg-white px-2 text-[12.5px] text-neutral-500 hover:text-neutral-900"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 bg-white px-2.5 text-sm text-neutral-700 hover:text-neutral-900"
             >
-              <UserRoundX className="size-3.5" />
+              <UserRoundX className="size-4" />
               Fora do CRM
-              <span className="text-[11.5px] text-neutral-400 tabular-nums">
-                {fmtNum(foraDoCrm)}
-              </span>
+              <span className="text-xs text-neutral-500 tabular-nums">{fmtNum(foraDoCrm)}</span>
             </button>
           )}
           <MenuFiltro
@@ -274,18 +271,18 @@ export function ListaConversas({
             <button
               type="button"
               onClick={limpar}
-              className="h-7 px-1 text-[12.5px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline"
+              className="h-8 px-1 text-sm text-neutral-700 underline-offset-2 hover:text-neutral-900 hover:underline"
             >
               Limpar
             </button>
           )}
           <DropdownMenu>
             <DropdownMenuTrigger
-              className="ml-auto flex size-7 items-center justify-center rounded-md text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+              className="ml-auto flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900"
               aria-label={`Ordem: ${ordemAtual.rotulo}`}
-              title={`Ordem: ${ordemAtual.rotulo}`}
             >
               <ArrowDownWideNarrow className="size-4" />
+              Ordem
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuRadioGroup
@@ -341,7 +338,7 @@ export function ListaConversas({
 // Item da lista
 // ---------------------------------------------------------------------------
 
-const SELO = 'inline-flex h-5 items-center rounded px-1.5 text-[11px] font-medium';
+const SELO = 'inline-flex h-6 items-center rounded-md px-2 text-xs font-medium';
 
 function Item({
   c,
@@ -375,7 +372,7 @@ function Item({
         scroll={false}
         aria-current={ativa ? 'true' : undefined}
         className={cn(
-          'relative flex gap-3 border-b border-neutral-100 px-4 py-3 transition-colors',
+          'relative flex gap-3 border-b border-neutral-100 px-4 py-3.5 transition-colors',
           ativa ? 'bg-neutral-50' : 'hover:bg-neutral-50',
         )}
       >
@@ -384,7 +381,7 @@ function Item({
         )}
         <span
           className={cn(
-            'grid size-8 shrink-0 place-items-center rounded-full text-[11px] font-semibold',
+            'grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold',
             ativa ? 'bg-neutral-900 text-white' : 'bg-neutral-200 text-neutral-700',
           )}
           aria-hidden
@@ -395,16 +392,16 @@ function Item({
           <div className="flex items-baseline gap-2">
             <span
               className={cn(
-                'truncate text-[13px]',
-                destaque ? 'font-semibold text-neutral-900' : 'text-neutral-700',
+                'truncate text-base',
+                destaque ? 'font-semibold text-neutral-900' : 'font-medium text-neutral-800',
               )}
             >
               {nome ?? fmtTelefone(c.telefone)}
             </span>
             <span
               className={cn(
-                'ml-auto shrink-0 text-[11px] tabular-nums',
-                destaque ? 'font-medium text-neutral-900' : 'text-neutral-400',
+                'ml-auto shrink-0 text-xs tabular-nums',
+                destaque ? 'font-medium text-neutral-900' : 'text-neutral-500',
               )}
             >
               {tempoDesde(c.ultima_em, agoraMs)}
@@ -412,15 +409,15 @@ function Item({
           </div>
           <p
             className={cn(
-              'truncate text-[12.5px]',
-              destaque ? 'text-neutral-800' : 'text-neutral-500',
+              'mt-0.5 truncate text-sm',
+              destaque ? 'font-medium text-neutral-900' : 'text-neutral-700',
             )}
           >
             {c.ultima?.autor === 'bot' && 'Robô: '}
             {c.ultima?.autor === 'humano' && 'RGT: '}
             {c.ultima?.conteudo ?? (c.ultima ? `[${c.ultima.tipo}]` : 'Sem mensagens')}
           </p>
-          <div className="mt-1.5 flex flex-wrap gap-1">
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {espera !== null && (
               <span
                 className={cn(
@@ -439,16 +436,16 @@ function Item({
               </span>
             )}
             {robo && (
-              <span className={cn(SELO, 'bg-neutral-100 text-neutral-600')}>Robô atendendo</span>
+              <span className={cn(SELO, 'bg-neutral-100 text-neutral-700')}>Robô atendendo</span>
             )}
             {encerrada && (
-              <span className={cn(SELO, 'bg-neutral-100 text-neutral-500')}>Encerrada</span>
+              <span className={cn(SELO, 'bg-neutral-100 text-neutral-600')}>Encerrada</span>
             )}
             {c.optout && (
-              <span className={cn(SELO, 'bg-neutral-100 text-neutral-500')}>Pediu para sair</span>
+              <span className={cn(SELO, 'bg-neutral-100 text-neutral-700')}>Pediu para sair</span>
             )}
             {verTodas && !c.lead && (
-              <span className={cn(SELO, 'bg-white text-neutral-600 ring-1 ring-neutral-300')}>
+              <span className={cn(SELO, 'bg-white text-neutral-700 ring-1 ring-neutral-300')}>
                 Fora do CRM
               </span>
             )}
@@ -458,7 +455,7 @@ function Item({
               </span>
             )}
             {verTodas && c.lead?.dono?.nome && (
-              <span className="inline-flex h-5 items-center text-[11px] text-neutral-500">
+              <span className="inline-flex h-6 items-center text-xs text-neutral-500">
                 {c.lead.dono_id === meuId ? 'Você' : c.lead.dono.nome}
               </span>
             )}
@@ -482,41 +479,34 @@ function Vazio({
 }) {
   if (nenhumaAinda) {
     return (
-      <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+      <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
         <span className="grid size-10 place-items-center rounded-full bg-neutral-100">
           <MessageCircle className="size-5 text-neutral-400" />
         </span>
-        <p className="text-[13px] font-medium text-neutral-900">Nenhuma conversa ainda</p>
-        <p className="text-[12.5px] leading-relaxed text-neutral-500">
+        <p className="text-base font-medium text-neutral-900">Nenhuma conversa ainda</p>
+        {/* No computador a explicação fica no painel do lado; no celular, aqui. */}
+        <ComoFunciona titulo="Como as conversas chegam" className="text-left md:hidden">
           Quando um credor escrever para o número da RGT, ou responder a um modelo mandado pelo CRM,
           a conversa aparece aqui.
-        </p>
-        <Link
-          href="/crm"
-          className="mt-1 text-[12.5px] font-medium text-neutral-900 underline-offset-2 hover:underline"
-        >
+        </ComoFunciona>
+        <Link href="/crm" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
           Abrir o CRM
         </Link>
       </div>
     );
   }
+  // Na visão "Esperando a gente" vazia basta o rótulo: está tudo em dia.
+  const titulo = comFiltro
+    ? 'Nenhuma conversa com esses filtros'
+    : visao === 'Esperando a gente'
+      ? 'Ninguém esperando resposta'
+      : `Nada em “${visao}”`;
   return (
-    <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-      <p className="text-[13px] font-medium text-neutral-900">
-        {comFiltro ? 'Nenhuma conversa com esses filtros' : `Nada em “${visao}”`}
-      </p>
-      {!comFiltro && visao === 'Esperando a gente' && (
-        <p className="text-[12.5px] text-neutral-500">
-          Ninguém está esperando resposta. Tudo em dia.
-        </p>
-      )}
-      <button
-        type="button"
-        onClick={limpar}
-        className="text-[12.5px] font-medium text-neutral-900 underline-offset-2 hover:underline"
-      >
+    <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+      <p className="text-base font-medium text-neutral-900">{titulo}</p>
+      <Button type="button" variant="outline" size="sm" onClick={limpar}>
         Ver todas as conversas
-      </button>
+      </Button>
     </div>
   );
 }
@@ -613,24 +603,24 @@ function Chip({ campo, filtros }: { campo: Campo; filtros: FiltrosConversas }) {
     <Popover.Root open={aberto} onOpenChange={setAberto}>
       <div
         className={cn(
-          'inline-flex h-7 shrink-0 items-center overflow-hidden rounded-lg border bg-white text-[12.5px] whitespace-nowrap',
+          'inline-flex h-8 shrink-0 items-center overflow-hidden rounded-lg border bg-white text-sm whitespace-nowrap',
           emUso ? 'border-neutral-200' : 'border-dashed border-neutral-300',
         )}
       >
         <Popover.Trigger
           className={cn(
-            'flex h-full items-center gap-1.5 px-2',
-            emUso ? 'hover:bg-neutral-50' : 'text-neutral-500 hover:text-neutral-900',
+            'flex h-full items-center gap-1.5 px-2.5',
+            emUso ? 'hover:bg-neutral-50' : 'text-neutral-700 hover:text-neutral-900',
           )}
         >
           {emUso ? (
             <>
               <span className="text-neutral-500">{campo.rotulo}:</span>
-              <span className="max-w-36 truncate font-medium text-neutral-900">{texto}</span>
+              <span className="max-w-40 truncate font-medium text-neutral-900">{texto}</span>
             </>
           ) : (
             <>
-              <campo.icone className="size-3.5" />
+              <campo.icone className="size-4" />
               {campo.rotulo}
             </>
           )}
@@ -640,15 +630,15 @@ function Chip({ campo, filtros }: { campo: Campo; filtros: FiltrosConversas }) {
             type="button"
             aria-label={`Tirar o filtro ${campo.rotulo}`}
             onClick={() => mudar({ [campo.chave]: null })}
-            className="h-full border-l border-neutral-100 px-1.5 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-900"
+            className="h-full border-l border-neutral-100 px-2 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-900"
           >
-            <X className="size-3.5" />
+            <X className="size-4" />
           </button>
         )}
       </div>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup className="max-h-[70vh] w-64 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-2 shadow-xl outline-none">
+          <Popover.Popup className="max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-3 shadow-xl outline-none">
             <BlocoCampo campo={campo} filtros={filtros} termo="" />
           </Popover.Popup>
         </Popover.Positioner>
@@ -697,10 +687,12 @@ function MenuFiltro({
         if (!v) setTermo('');
       }}
     >
-      <Popover.Trigger className="flex h-7 items-center gap-1.5 rounded-lg bg-neutral-900 px-2 text-[12.5px] font-medium text-white hover:bg-neutral-800">
-        <ListFilter className="size-3.5" />
+      <Popover.Trigger className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+        <ListFilter className="size-4" />
         Filtro
-        <kbd className="rounded border border-white/25 px-1 text-[10px] text-white/70">F</kbd>
+        <kbd className="rounded border border-neutral-200 px-1.5 text-xs font-normal text-neutral-500">
+          F
+        </kbd>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -711,24 +703,23 @@ function MenuFiltro({
           className="z-50"
         >
           <Popover.Popup className="w-[min(680px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl outline-none">
-            <div className="flex h-11 items-center gap-2 border-b border-neutral-100 px-3.5">
+            <div className="flex h-12 items-center gap-2 border-b border-neutral-100 px-4">
               <Search className="size-4 text-neutral-400" />
               <input
                 autoFocus
                 value={termo}
                 onChange={(e) => setTermo(e.target.value)}
                 placeholder="Filtrar por…"
-                className="h-full flex-1 text-[13px] outline-none placeholder:text-neutral-400"
+                className="h-full flex-1 text-sm outline-none placeholder:text-neutral-400"
               />
-              <span className="text-[11.5px] whitespace-nowrap text-neutral-400">
-                contagens dentro de{' '}
-                <span className="font-medium text-neutral-600">{nomeVisao}</span>
+              <span className="text-sm whitespace-nowrap text-neutral-500">
+                contagens em <span className="font-medium text-neutral-800">{nomeVisao}</span>
               </span>
             </div>
-            <div className="grid max-h-[65vh] grid-cols-1 gap-x-4 overflow-y-auto p-3 sm:grid-cols-3">
+            <div className="grid max-h-[65vh] grid-cols-1 gap-x-6 gap-y-4 overflow-y-auto p-4 sm:grid-cols-3">
               {visiveis.map((g) => (
-                <div key={g.titulo} className="space-y-3">
-                  <div className="flex h-6 items-center px-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-neutral-400 uppercase">
+                <div key={g.titulo} className="space-y-4">
+                  <div className="flex h-6 items-center px-1.5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
                     {g.titulo}
                   </div>
                   {g.campos.map((c) => (
@@ -737,14 +728,14 @@ function MenuFiltro({
                 </div>
               ))}
               {visiveis.length === 0 && (
-                <div className="col-span-full px-2 py-6 text-[13px] text-neutral-500">
+                <div className="col-span-full px-2 py-6 text-sm text-neutral-700">
                   Nenhum campo com “{termo}”.
                 </div>
               )}
             </div>
-            <div className="flex h-11 items-center gap-2 border-t border-neutral-100 bg-neutral-50/60 px-3.5 text-[12px] whitespace-nowrap">
+            <div className="flex min-h-12 flex-wrap items-center gap-2 border-t border-neutral-100 bg-neutral-50/60 px-4 py-2 text-sm whitespace-nowrap">
               <span className="flex items-center gap-1.5 text-neutral-500">
-                <ArrowDownWideNarrow className="size-3.5" />
+                <ArrowDownWideNarrow className="size-4" />
                 Ordem:
               </span>
               {ORDENS_CONVERSAS.map((o) => (
@@ -752,11 +743,12 @@ function MenuFiltro({
                   key={o.key}
                   type="button"
                   onClick={() => mudar({ ordem: o.key === 'espera' ? null : o.key })}
+                  aria-pressed={filtros.ordem === o.key}
                   className={cn(
-                    'h-7 rounded-md px-2',
+                    'h-8 rounded-md px-2.5',
                     filtros.ordem === o.key
-                      ? 'font-medium text-neutral-900'
-                      : 'text-neutral-500 hover:text-neutral-900',
+                      ? 'bg-white font-medium text-neutral-900 ring-1 ring-neutral-300'
+                      : 'text-neutral-700 hover:text-neutral-900',
                   )}
                 >
                   {o.rotulo}
@@ -769,7 +761,7 @@ function MenuFiltro({
                     limpar();
                     setAberto(false);
                   }}
-                  className="ml-auto h-7 rounded-md px-2 text-neutral-500 hover:text-neutral-900"
+                  className="ml-auto h-8 rounded-md px-2.5 text-neutral-700 hover:text-neutral-900"
                 >
                   Limpar todos
                 </button>
@@ -804,11 +796,11 @@ function BlocoCampo({
 
   return (
     <div>
-      <div className="flex h-6 items-center gap-1.5 px-1.5 text-[12.5px] font-semibold text-neutral-900">
-        <campo.icone className="size-3.5 text-neutral-400" />
+      <div className="flex h-7 items-center gap-1.5 px-1.5 text-sm font-semibold text-neutral-900">
+        <campo.icone className="size-4 text-neutral-400" />
         <span className="truncate">{campo.rotulo}</span>
       </div>
-      <div className="space-y-px">
+      <div className="space-y-0.5">
         {opcoes.map((o) => {
           const marcado = atuais.includes(o.valor);
           return (
@@ -819,7 +811,7 @@ function BlocoCampo({
               aria-checked={marcado}
               onClick={() => alternar(o.valor)}
               className={cn(
-                'flex h-[26px] w-full cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-[12.5px] hover:bg-neutral-50',
+                'flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm hover:bg-neutral-50',
                 marcado ? 'font-medium text-neutral-900' : 'text-neutral-700',
               )}
             >
@@ -831,10 +823,9 @@ function BlocoCampo({
               >
                 {marcado && <span className="size-1.5 rounded-full bg-white" />}
               </span>
-              <span className="min-w-0 flex-1 truncate" title={o.rotulo}>
-                {o.rotulo}
-              </span>
-              <span className="text-[11.5px] font-normal text-neutral-400 tabular-nums">
+              {/* Sem cortar: nome comprido quebra a linha em vez de sumir. */}
+              <span className="min-w-0 flex-1 leading-snug break-words">{o.rotulo}</span>
+              <span className="text-xs font-normal text-neutral-500 tabular-nums">
                 {fmtNum(o.qtd)}
               </span>
             </button>
@@ -842,7 +833,7 @@ function BlocoCampo({
         })}
       </div>
       {campo.dica && (
-        <p className="mt-1 px-1.5 text-[11px] leading-snug text-neutral-400">{campo.dica}</p>
+        <p className="mt-1.5 px-1.5 text-sm leading-snug text-neutral-700">{campo.dica}</p>
       )}
     </div>
   );

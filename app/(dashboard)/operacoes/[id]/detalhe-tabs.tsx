@@ -9,7 +9,7 @@ import type { ContextoCedente } from '@/lib/documentos-checklist';
 import type { RedFlag } from '@/lib/judit/types';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
-import { Info } from 'lucide-react';
+import { Check, Clock, Info } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -232,12 +232,7 @@ function TabDetalhes({
             value={fmtBRL(op.valor_selic ?? 0)}
             sub={pctBase(op.valor_selic ?? 0)}
           />
-          <Tile
-            label="Valor total do crédito"
-            value={fmtBRL(totalBase)}
-            sub="100% do crédito"
-            cor="azul"
-          />
+          <Tile label="Valor total do crédito" value={fmtBRL(totalBase)} cor="azul" />
         </div>
         <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
           <Tile
@@ -261,13 +256,13 @@ function TabDetalhes({
           </h3>
           <Link
             href={`/operacoes/${operacaoId}/precificacao`}
-            className="text-sm font-medium text-emerald-700 underline-offset-2 hover:underline"
+            className="text-sm font-medium text-sky-700 underline-offset-2 hover:underline"
           >
             Ver conta linha a linha
           </Link>
         </div>
         {!temConta ? (
-          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+          <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
             {a.erro ?? 'Não foi possível atualizar o valor.'}
           </p>
         ) : (
@@ -291,12 +286,7 @@ function TabDetalhes({
                 sub={pctHoje(hoje(op.valor_selic ?? 0))}
                 cor="verde"
               />
-              <Tile
-                label="Valor total do crédito"
-                value={fmtBRL(a.total)}
-                sub="100% do crédito"
-                cor="verde"
-              />
+              <Tile label="Valor total do crédito" value={fmtBRL(a.total)} cor="verde" />
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
               <Tile
@@ -327,8 +317,8 @@ function TabDetalhes({
           </>
         )}
         {a.aviso && (
-          <p className="mt-3 flex items-start gap-1.5 text-xs text-amber-700">
-            <Info className="mt-0.5 size-3.5 shrink-0" />
+          <p className="mt-4 flex items-start gap-2 text-sm text-amber-800">
+            <Info className="mt-0.5 size-4 shrink-0" />
             <span>{a.aviso.charAt(0).toUpperCase() + a.aviso.slice(1)}.</span>
           </p>
         )}
@@ -336,7 +326,7 @@ function TabDetalhes({
 
       <section>
         <h3 className="mb-3 text-base font-semibold text-neutral-900">Datas</h3>
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <Item label="Data-base do cálculo" value={fmtData(op.data_base)} />
           <Item label="Expedição do ofício" value={fmtData(op.data_expedicao_oficio)} />
           <Item label="Autuação do processo" value={fmtData(op.data_autuacao)} />
@@ -346,8 +336,8 @@ function TabDetalhes({
 
       {op.observacoes && (
         <section>
-          <h3 className="mb-2 text-sm font-semibold text-neutral-900">Observações</h3>
-          <p className="rounded-md bg-neutral-50 p-3 text-sm whitespace-pre-wrap text-neutral-700">
+          <h3 className="mb-3 text-base font-semibold text-neutral-900">Observações</h3>
+          <p className="rounded-lg bg-neutral-50 p-4 text-sm whitespace-pre-wrap text-neutral-800">
             {op.observacoes}
           </p>
         </section>
@@ -381,7 +371,7 @@ function Tile({
   const c = COR_TILE[cor];
   return (
     <div className={`rounded-xl px-4 py-4 ${c.box}`}>
-      <div className="flex items-start justify-between gap-2 text-sm text-neutral-600">
+      <div className="flex items-start justify-between gap-2 text-sm text-neutral-700">
         <span>{label}</span>
         {canto && <span className="text-xs font-medium text-neutral-700">{canto}</span>}
       </div>
@@ -395,7 +385,7 @@ function TabHistorico({ historico }: { historico: EtapaHistorico[] }) {
   if (historico.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-8 text-center text-sm text-neutral-500">
-        Nenhum evento registrado ainda.
+        Nenhum evento ainda
       </div>
     );
   }
@@ -413,10 +403,10 @@ function TabHistorico({ historico }: { historico: EtapaHistorico[] }) {
             <span
               className={cn(
                 'flex size-8 shrink-0 items-center justify-center rounded-full',
-                atual ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700',
+                atual ? 'bg-sky-50 text-sky-700' : 'bg-green-50 text-green-700',
               )}
             >
-              <Info className="size-4" />
+              {atual ? <Clock className="size-4" /> : <Check className="size-4" />}
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-neutral-500">
@@ -428,23 +418,20 @@ function TabHistorico({ historico }: { historico: EtapaHistorico[] }) {
                 <span>·</span>
                 <span>{fmtDataHora(h.entrou_em)}</span>
                 {atual && (
-                  <span className="ml-1 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700">
+                  <span className="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
                     em andamento
                   </span>
                 )}
               </div>
-              <div className="mt-1 text-sm text-neutral-900">
-                Status alterado para{' '}
-                <strong className="font-semibold">{labelEtapa(h.etapa)}</strong>
+              <div className="mt-1 text-base font-semibold text-neutral-900">
+                {labelEtapa(h.etapa)}
               </div>
-              <div className="mt-0.5 text-xs text-neutral-600">
-                {anterior
-                  ? `Status alterado de "${labelEtapa(anterior.etapa)}" para "${labelEtapa(h.etapa)}"`
-                  : 'Operação criada com status ' + labelEtapa(h.etapa)}
-                {!atual && ` · permaneceu ${diffDuracao(h.entrou_em, h.saiu_em)}`}
+              <div className="mt-0.5 text-sm text-neutral-700">
+                {anterior ? `Veio de ${labelEtapa(anterior.etapa)}` : 'Operação criada'}
+                {!atual && ` · ficou ${diffDuracao(h.entrou_em, h.saiu_em)}`}
               </div>
               {h.observacao && (
-                <p className="mt-2 rounded-md bg-neutral-50 p-2 text-xs whitespace-pre-wrap text-neutral-700">
+                <p className="mt-2 rounded-md bg-neutral-50 p-3 text-sm whitespace-pre-wrap text-neutral-800">
                   {h.observacao}
                 </p>
               )}

@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
+import { SectionHero } from '@/components/ui/section-hero';
 import { UsuariosLista, type UsuarioRow } from './usuarios-lista';
 
 export default async function AdminUsuariosPage() {
@@ -43,15 +45,36 @@ export default async function AdminUsuariosPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight text-neutral-900">Usuários</h1>
-        <p className="mt-2 text-sm text-neutral-600">
-          {rows.length} usuário{rows.length === 1 ? '' : 's'} cadastrado
-          {rows.length === 1 ? '' : 's'}. Só você (admin) vê essa tela.
-        </p>
-      </div>
+      {/* Faixa do topo como nas outras telas de administração (22/12/2026).
+          O "como funciona" saiu do rodapé cinza e abre com um clique. */}
+      <SectionHero
+        title="Usuários"
+        subtitle={`${rows.length} usuário${rows.length === 1 ? '' : 's'} cadastrado${rows.length === 1 ? '' : 's'}`}
+        tom="ardosia"
+      >
+        <ComoFunciona sobreCor topicos={TOPICOS_USUARIOS} />
+      </SectionHero>
 
       <UsuariosLista usuarios={rows} meuId={user.id} />
     </div>
   );
 }
+
+const TOPICOS_USUARIOS: TopicoAjuda[] = [
+  {
+    titulo: 'Quem vê esta tela',
+    texto: 'Só o admin. As mudanças valem na hora.',
+  },
+  {
+    titulo: 'Entrada por convite',
+    texto: 'Não existe cadastro aberto: todo usuário entra por convite daqui.',
+  },
+  {
+    titulo: 'Único admin ativo',
+    texto: 'Não pode se rebaixar nem se desativar, para ninguém ficar sem acesso.',
+  },
+  {
+    titulo: 'Conta desativada',
+    texto: 'Não entra mais. Ela pode ser excluída se nunca chegou a trabalhar.',
+  },
+];

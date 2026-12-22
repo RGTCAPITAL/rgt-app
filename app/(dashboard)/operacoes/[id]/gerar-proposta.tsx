@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { linkWhatsApp } from '@/lib/precificacao/proposta';
-import { cn } from '@/lib/utils';
 
 /**
  * "Gerar proposta": abre o texto pronto (resumo do processo, valores e preço),
@@ -47,58 +46,55 @@ export function GerarProposta({
 
   return (
     <>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={!texto}
-        title={
-          motivoBloqueio ?? 'Resumo com os dados do processo, valores e preço, pronto pro WhatsApp'
-        }
-        onClick={() => {
-          setRascunho(texto ?? '');
-          setAberto(true);
-        }}
-      >
-        <FileText className="size-3.5" />
-        Gerar proposta
-      </Button>
+      {/* O motivo do botão travado fica escrito, não escondido no "passar o mouse". */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {!texto && motivoBloqueio && (
+          <span className="text-sm text-neutral-700">{motivoBloqueio}</span>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!texto}
+          onClick={() => {
+            setRascunho(texto ?? '');
+            setAberto(true);
+          }}
+        >
+          <FileText className="size-4" />
+          Gerar proposta
+        </Button>
+      </div>
 
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Proposta ao credor</DialogTitle>
-            <DialogDescription>
-              Confira antes de mandar. Dá pra ajustar o texto aqui; os valores vêm da conta da
-              operação.
-            </DialogDescription>
+            <DialogDescription>Confira e ajuste o texto antes de mandar.</DialogDescription>
           </DialogHeader>
           <Textarea
             value={rascunho}
             onChange={(e) => setRascunho(e.target.value)}
             rows={18}
-            className="font-mono text-xs"
+            className="font-mono text-sm"
           />
           <DialogFooter className="gap-2 sm:justify-between">
-            <span className="self-center text-[11px] text-neutral-500">
+            <span className="self-center text-sm text-neutral-700">
               {telefone
                 ? `Vai abrir a conversa com ${telefone}.`
-                : 'Sem telefone no cadastro do credor: você escolhe o contato.'}
+                : 'Sem telefone cadastrado: você escolhe o contato.'}
             </span>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" onClick={copiar}>
-                <Copy className="size-3.5" />
+                <Copy className="size-4" />
                 Copiar
               </Button>
               <a
                 href={linkWhatsApp(rascunho, telefone)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={cn(
-                  buttonVariants({ size: 'sm' }),
-                  'bg-emerald-600 text-white hover:bg-emerald-700',
-                )}
+                className={buttonVariants({ size: 'sm' })}
               >
-                <MessageCircle className="size-3.5" />
+                <MessageCircle className="size-4" />
                 Abrir no WhatsApp
               </a>
             </div>

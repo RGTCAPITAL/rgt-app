@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Pencil, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { salvarObservacao } from './actions';
 
@@ -46,7 +47,7 @@ export function ObservacaoCelula({
 
   if (editando) {
     return (
-      <div className="flex min-w-48 flex-col gap-1.5">
+      <div className="flex min-w-48 flex-col gap-2">
         <textarea
           autoFocus
           value={valor}
@@ -61,29 +62,25 @@ export function ObservacaoCelula({
           rows={3}
           disabled={pending}
           placeholder="Ex.: credor já foi contatado por outro escritório"
-          className="w-full rounded-md border border-neutral-300 bg-white p-2 text-xs outline-none focus:border-sky-600"
+          className="w-full rounded-lg border border-neutral-300 bg-white p-3 text-sm outline-none placeholder:text-neutral-400 focus:border-sky-600"
         />
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={salvar}
-            disabled={pending}
-            className="flex items-center gap-1 rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white hover:bg-sky-700"
-          >
+          <Button type="button" size="sm" onClick={salvar} disabled={pending}>
             {pending && <Spinner size={3} />}
             Salvar
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant="ghost"
             onClick={() => {
               setValor(atual ?? '');
               setEditando(false);
             }}
             disabled={pending}
-            className="px-1 text-xs text-neutral-500 hover:underline"
           >
             Cancelar
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -94,27 +91,28 @@ export function ObservacaoCelula({
       <button
         type="button"
         onClick={() => setEditando(true)}
-        className="flex items-center gap-1 text-xs text-neutral-400 hover:text-sky-700"
+        className="flex items-center gap-1.5 text-sm font-medium text-sky-700 hover:underline"
       >
-        <Plus className="size-3" />
+        <Plus className="size-4" />
         Anotar
       </button>
     ) : (
-      <span className="text-xs text-neutral-300">—</span>
+      <span className="text-sm text-neutral-500">—</span>
     );
   }
 
   return (
-    <div className="group flex max-w-56 items-start gap-1.5">
-      <p className="text-xs whitespace-pre-wrap text-neutral-700">{atual}</p>
+    <div className="group flex items-start gap-3">
+      <p className="flex-1 text-sm whitespace-pre-wrap text-neutral-800">{atual}</p>
       {podeEditar && (
         <button
           type="button"
           onClick={() => setEditando(true)}
           aria-label="Editar observação"
-          className="shrink-0 text-neutral-300 hover:text-sky-700"
+          className="flex shrink-0 items-center gap-1 text-sm font-medium text-sky-700 hover:underline"
         >
-          <Pencil className="size-3" />
+          <Pencil className="size-3.5" />
+          Editar
         </button>
       )}
     </div>

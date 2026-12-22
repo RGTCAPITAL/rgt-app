@@ -76,7 +76,7 @@ export function EscolhaVarios({
               )}
               <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
                 {visiveis.length === 0 && (
-                  <p className="px-2 py-3 text-sm text-neutral-500">Nada com esse nome.</p>
+                  <p className="px-2 py-3 text-sm text-neutral-700">Nada com esse nome.</p>
                 )}
                 {grupos.map((g) => {
                   const doGrupo = visiveis.filter((o) => (o.grupo ?? '') === g);
@@ -85,11 +85,11 @@ export function EscolhaVarios({
                     <div key={g} role="group" aria-label={g || undefined} className="mb-1">
                       {g && (
                         <div className="flex items-center justify-between px-2 pt-2 pb-1">
-                          <span className="text-xs font-medium text-neutral-500">{g}</span>
+                          <span className="text-xs font-semibold text-neutral-500">{g}</span>
                           {doGrupo.length > 1 && (
                             <button
                               type="button"
-                              className="text-xs text-blue-700 hover:underline"
+                              className="text-sm text-sky-700 hover:underline"
                               onClick={() =>
                                 virar(
                                   doGrupo.map((o) => o.key),
@@ -111,7 +111,7 @@ export function EscolhaVarios({
                             role="checkbox"
                             aria-checked={marcado}
                             onClick={() => virar([o.key], !marcado)}
-                            className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm text-neutral-800 hover:bg-neutral-50"
+                            className="flex w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm text-neutral-800 hover:bg-neutral-50"
                           >
                             <span
                               className={cn(
@@ -131,13 +131,13 @@ export function EscolhaVarios({
                   );
                 })}
               </div>
-              <div className="flex shrink-0 items-center justify-between border-t border-neutral-100 px-3 py-2 text-xs text-neutral-500">
+              <div className="flex shrink-0 items-center justify-between border-t border-neutral-100 px-3 py-2.5 text-sm text-neutral-600">
                 <span>{marcados.length === 0 ? textoTodos : `${marcados.length} marcados`}</span>
                 <span className="flex gap-3">
                   {marcados.length > 0 && (
                     <button
                       type="button"
-                      className="text-blue-700 hover:underline"
+                      className="text-sky-700 hover:underline"
                       onClick={() => aoMudar([])}
                     >
                       Limpar
@@ -153,11 +153,11 @@ export function EscolhaVarios({
         </Popover.Portal>
       </Popover.Root>
       {marcados.length > 1 && (
-        <ul className="mt-1.5 flex flex-wrap gap-1">
+        <ul className="mt-2 flex flex-wrap gap-1.5">
           {marcados.map((o) => (
             <li
               key={o.key}
-              className="flex items-center gap-1 rounded bg-neutral-100 py-0.5 pr-1 pl-1.5 text-xs text-neutral-800"
+              className="flex items-center gap-1 rounded-md bg-neutral-100 py-0.5 pr-1 pl-2 text-sm text-neutral-800"
             >
               {o.rotulo}
               <button

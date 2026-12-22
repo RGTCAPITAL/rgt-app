@@ -20,14 +20,14 @@ export function ParaLigarSecao({
   return (
     // min-w-0 + quebra em qualquer ponto: no celular, endereço ou e-mail sem
     // espaço alargava a janela inteira (teste de 21/12, tela de 360 px).
-    <section className="min-w-0 space-y-3 rounded-lg border border-neutral-200 p-3 text-xs [overflow-wrap:anywhere]">
-      <h3 className="flex items-center gap-1.5 font-medium text-neutral-900">
-        <Phone className="size-3.5 text-neutral-500" />
+    <section className="min-w-0 space-y-3 rounded-lg border border-neutral-200 p-4 text-sm [overflow-wrap:anywhere]">
+      <h3 className="flex items-center gap-1.5 font-semibold text-neutral-900">
+        <Phone className="size-4 text-neutral-500" />
         Antes de ligar
       </h3>
       {dados.motivo && <p className="text-neutral-900">{dados.motivo}</p>}
       {dados.gancho && (
-        <p className="rounded-md bg-green-50 px-2 py-1.5 text-green-900">
+        <p className="rounded-md bg-sky-50 px-3 py-2 text-sky-900">
           <b className="font-semibold">Para a ligação:</b> {dados.gancho}
         </p>
       )}
@@ -43,11 +43,11 @@ export function ParaLigarSecao({
       )}
       {dados.falta && <p className="text-amber-700">{dados.falta}.</p>}
       {dados.telefones.length > 0 && (
-        <ul className="divide-y divide-neutral-200 rounded border border-neutral-200">
+        <ul className="divide-y divide-neutral-200 rounded-md border border-neutral-200">
           {dados.telefones.map((t, i) => (
-            <li key={t.numero} className="flex items-center justify-between gap-2 px-2 py-1">
+            <li key={t.numero} className="flex items-center justify-between gap-2 px-3 py-2">
               <span className="min-w-0">
-                <span className="text-neutral-400">{i + 1}.</span>{' '}
+                <span className="text-neutral-500">{i + 1}.</span>{' '}
                 {/* No celular, tocar no número liga. */}
                 <a
                   href={`tel:+55${t.numero}`}
@@ -55,14 +55,14 @@ export function ParaLigarSecao({
                 >
                   {fmtNumero(t.numero)}
                 </a>
-                <span className="ml-2 text-neutral-500">
+                <span className="ml-2 text-neutral-600">
                   {t.tipo}
                   {t.whatsapp ? ' · WhatsApp' : ''}
                 </span>
               </span>
               <button
                 type="button"
-                className="shrink-0 rounded px-2 py-1.5 text-sky-700 hover:bg-sky-50 hover:underline"
+                className="shrink-0 rounded-md px-2.5 py-1.5 font-medium text-sky-700 hover:bg-sky-50 hover:underline"
                 onClick={() => onUsarTelefone(t.numero)}
               >
                 Usar

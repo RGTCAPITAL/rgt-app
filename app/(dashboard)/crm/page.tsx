@@ -144,22 +144,28 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
       ? 'Todas as pastas'
       : separarCargo(pastas.find((p) => p.chave === pastaSelecionada)?.nome ?? 'Pasta').nome;
 
-  // Linha do topo: "16 credores · 3 em conversa · R$ 412.380,44 em propostas abertas".
+  // Linha do topo, só números (limpeza visual, 22/12/2026: até 8 palavras):
+  // "16 credores · 3 em conversa · R$ 412.380,44 em propostas". Sem proposta
+  // aberta, a última parte some em vez de virar frase.
   const ativos = leads.filter((l) => l.status !== 'perdido');
   const emConversa = leads.filter((l) => EM_CONVERSA.has(l.status));
   const propostas = emConversa.reduce((s, l) => s + (l.valor_proposta_indicativa ?? 0), 0);
   const resumo = [
     credores(ativos.length),
     `${emConversa.length.toLocaleString('pt-BR')} em conversa`,
-    propostas > 0 ? `${BRL.format(propostas)} em propostas abertas` : 'nenhuma proposta aberta',
-  ].join(' · ');
+    propostas > 0 ? `${BRL.format(propostas)} em propostas` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <CrmShell
       leads={leads}
       agora={agora}
-      resumo={vePastas ? resumo : `Sua pasta · ${resumo}`}
-      kicker={vePastas ? nomePasta : undefined}
+      resumo={resumo}
+      // Quem só vê a própria pasta lê "Sua pasta" acima do título, e não
+      // grudado nos números.
+      kicker={vePastas ? nomePasta : 'Sua pasta'}
       pastas={pastas}
       resumoHoje={resumoHoje}
       // O comercial continua vendo "Hoje você tem N" logo abaixo do topo.

@@ -72,44 +72,51 @@ export function NotifSino({ notifs }: { notifs: Notif[] }) {
 
   return (
     <div className="relative" ref={ref}>
+      {/* Sino com a palavra ao lado (a partir de sm): quem não tem intimidade
+          com computador nem sempre reconhece o ícone sozinho (22/12/2026). */}
       <button
         type="button"
         onClick={() => setAberto((v) => !v)}
         aria-label="Notificações"
-        className={`relative rounded-md p-2 hover:bg-neutral-100 ${
-          naoLidas > 0 ? 'text-neutral-900' : 'text-neutral-400'
+        aria-expanded={aberto}
+        className={`inline-flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-neutral-100 ${
+          naoLidas > 0 ? 'text-neutral-900' : 'text-neutral-600'
         }`}
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-        </svg>
-        {naoLidas > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
-            {naoLidas > 9 ? '9+' : naoLidas}
-          </span>
-        )}
+        <span className="relative">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          {naoLidas > 0 && (
+            <span className="absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-xs leading-none font-bold text-white">
+              {naoLidas > 9 ? '9+' : naoLidas}
+            </span>
+          )}
+        </span>
+        <span className="hidden sm:inline">Notificações</span>
       </button>
 
       {aberto && (
-        <div className="absolute top-12 right-0 z-50 w-80 rounded-md border border-neutral-200 bg-white shadow-lg">
-          <div className="flex items-center justify-between border-b border-neutral-200 px-3 py-2">
-            <span className="text-sm font-semibold text-neutral-900">Notificações</span>
+        <div className="absolute top-12 right-0 z-50 w-80 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-lg sm:w-96">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-200 px-4 py-3">
+            <span className="text-base font-semibold text-neutral-900">Notificações</span>
             {naoLidas > 0 && (
               <button
                 type="button"
                 onClick={handleMarcarTodas}
                 disabled={pending}
-                className="text-xs text-neutral-600 hover:text-neutral-900 disabled:opacity-40"
+                className="text-sm font-medium text-sky-700 hover:text-sky-800 hover:underline disabled:opacity-40"
               >
                 Marcar todas como lidas
               </button>
@@ -117,17 +124,15 @@ export function NotifSino({ notifs }: { notifs: Notif[] }) {
           </div>
 
           {notifs.length === 0 ? (
-            <p className="p-6 text-center text-sm text-neutral-500">
-              Nenhuma notificação por enquanto.
-            </p>
+            <p className="p-8 text-center text-sm text-neutral-500">Nenhuma notificação</p>
           ) : (
             <ul className="max-h-96 divide-y divide-neutral-100 overflow-y-auto">
               {notifs.map((n) => {
                 const naoLida = !n.lida_em;
                 const conteudo = (
-                  <div className="flex gap-2 px-3 py-2.5 hover:bg-neutral-50">
+                  <div className="flex gap-3 px-4 py-3 hover:bg-neutral-50">
                     <div
-                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${naoLida ? 'bg-blue-600' : 'bg-transparent'}`}
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${naoLida ? 'bg-sky-600' : 'bg-transparent'}`}
                     />
                     <div className="min-w-0 flex-1">
                       <p
@@ -136,13 +141,11 @@ export function NotifSino({ notifs }: { notifs: Notif[] }) {
                         {n.titulo}
                       </p>
                       {n.descricao && (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-neutral-600">
+                        <p className="mt-0.5 line-clamp-2 text-sm text-neutral-700">
                           {n.descricao}
                         </p>
                       )}
-                      <p className="mt-1 text-[10px] tracking-wide text-neutral-400 uppercase">
-                        {fmtRel(n.created_at)}
-                      </p>
+                      <p className="mt-1 text-xs text-neutral-500">{fmtRel(n.created_at)}</p>
                     </div>
                   </div>
                 );

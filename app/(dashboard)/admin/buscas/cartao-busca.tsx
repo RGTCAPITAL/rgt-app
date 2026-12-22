@@ -34,8 +34,7 @@ const inteiro = (v: number) => v.toLocaleString('pt-BR');
 
 const FIM: Record<Fim, string> = {
   quantidade: 'Chegou na quantidade pedida.',
-  acabou:
-    'Olhou todo o Banco: não há mais processos que combinem. Já pagos e sem conta aprovada ficam de fora.',
+  acabou: 'Olhou todo o Banco: não há mais processos que combinem.',
   so_busca: 'Só separou, sem a Rita ler.',
   pausada: 'Foi pausada no meio.',
   nova_vez: 'Chegou a vez seguinte: o que faltou ler passou para ela.',
@@ -66,7 +65,7 @@ export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
 
   return (
     <Card>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 basis-60">
             <div className="flex flex-wrap items-center gap-2">
@@ -77,14 +76,14 @@ export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
                 className={cn(
                   'rounded px-1.5 py-0.5 text-xs font-medium',
                   selo === 'Ligada'
-                    ? 'bg-emerald-50 text-emerald-800'
-                    : 'bg-neutral-100 text-neutral-600',
+                    ? 'bg-green-50 text-green-700'
+                    : 'bg-neutral-100 text-neutral-700',
                 )}
               >
                 {selo}
               </span>
             </div>
-            <p className="mt-1 text-sm text-neutral-600">
+            <p className="mt-1 text-sm text-neutral-700">
               {quandoEmTexto(b.campos)} · até {inteiro(b.campos.quantos)} processos
             </p>
           </div>
@@ -102,14 +101,19 @@ export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
                 {b.ativa ? 'Pausar' : 'Ligar'}
               </Button>
             )}
-            <Button variant="outline" size="sm" disabled={pending} onClick={() => setExcluir(true)}>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={pending}
+              onClick={() => setExcluir(true)}
+            >
               <Trash2 className="size-3.5" />
               Excluir
             </Button>
           </div>
         </div>
 
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           {filtrosEmTexto(b.campos).map((f) => (
             <div key={f.rotulo} className="contents">
               <dt className="text-neutral-500">{f.rotulo}</dt>
@@ -119,23 +123,22 @@ export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
         </dl>
 
         {atrasada && (
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Era para ter rodado em {quando(b.proximaEm!)} e não rodou: a rotina das buscas está
-            desligada.
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Não rodou em {quando(b.proximaEm!)}: a rotina das buscas está desligada.
           </p>
         )}
         {b.ativa && b.proximaEm && !atrasada && (
-          <p className="text-sm text-neutral-600">Próxima vez: {quando(b.proximaEm)}</p>
+          <p className="text-sm text-neutral-700">Próxima vez: {quando(b.proximaEm)}</p>
         )}
 
         {u ? (
-          <div className="space-y-3 border-t border-neutral-100 pt-4">
-            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="space-y-4 border-t border-neutral-100 pt-5">
+            <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <Numero rotulo="Encontrados" valor={inteiro(u.encontrados)} />
               <Numero rotulo="Lidos pela Rita" valor={inteiro(u.lidos)} />
               <Numero rotulo="Vale ligar" valor={inteiro(u.vale_ligar)} />
             </dl>
-            <p className="text-xs text-neutral-500">
+            <p className="text-sm text-neutral-700">
               {rodando ? 'Em andamento desde' : 'Última vez:'} {quando(u.iniciada_em)}.{' '}
               {u.parou === 'amanha'
                 ? 'A Rita continua amanhã com os que faltam.'
@@ -143,14 +146,14 @@ export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
               {u.erro && <span className="text-amber-800">{u.erro}</span>}
             </p>
             {b.semAssunto !== null && b.semAssunto > 0 && (
-              <p className="text-xs text-neutral-500">
-                {inteiro(b.semAssunto)} processos já olhados ficaram de fora porque o Diário não diz
-                o assunto. Para trazer também, marque &quot;Assunto não identificado&quot;.
+              <p className="text-sm text-neutral-700">
+                {inteiro(b.semAssunto)} ficaram de fora: o Diário não diz o assunto. Para incluir,
+                marque &quot;Assunto não identificado&quot;.
               </p>
             )}
           </div>
         ) : (
-          <p className="border-t border-neutral-100 pt-4 text-sm text-neutral-500">
+          <p className="border-t border-neutral-100 pt-5 text-sm text-neutral-700">
             Ainda não rodou nenhuma vez.
           </p>
         )}
@@ -166,9 +169,9 @@ export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
             {b.semTelefone > 0 && (
               <Link
                 href={ver('sem-telefone')}
-                className="text-sm text-neutral-700 underline underline-offset-2"
+                className="text-sm font-medium text-sky-700 underline underline-offset-2"
               >
-                {b.semTelefone} sem telefone
+                {b.semTelefone} {b.semTelefone === 1 ? 'bom' : 'bons'}, sem telefone
               </Link>
             )}
           </div>
@@ -206,8 +209,8 @@ export function CartaoBusca({ busca: b }: { busca: BuscaDaTela }) {
 function Numero({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div>
-      <dt className="text-xs text-neutral-500">{rotulo}</dt>
-      <dd className="text-lg font-semibold text-neutral-900 tabular-nums">{valor}</dd>
+      <dt className="text-sm text-neutral-600">{rotulo}</dt>
+      <dd className="text-2xl font-semibold text-neutral-900 tabular-nums">{valor}</dd>
     </div>
   );
 }

@@ -41,15 +41,15 @@ export function ContatoSecao({ prospeccaoId }: { prospeccaoId: string }) {
   const tels = c.contato?.telefones ?? [];
   return (
     <section className="border-t border-neutral-200 px-6 py-5 text-sm">
-      <h3 className="mb-2 flex items-center gap-1.5 font-semibold text-neutral-900">
+      <h3 className="mb-3 flex items-center gap-1.5 font-semibold text-neutral-900">
         <Phone className="size-4 text-neutral-500" />
         Contato do credor
       </h3>
       {!c.encontrado ? (
         <p className="text-amber-700">Não achou{c.motivo ? `: ${c.motivo}` : ''}.</p>
       ) : (
-        <div className="space-y-2">
-          <p className="text-xs text-neutral-600">
+        <div className="space-y-3">
+          <p className="text-neutral-700">
             Achado{' '}
             {c.buscaPor === 'cpf'
               ? (ORIGEM[c.cpfOrigem ?? ''] ?? 'pelo CPF')
@@ -60,17 +60,20 @@ export function ContatoSecao({ prospeccaoId }: { prospeccaoId: string }) {
             {new Date(c.quando).toLocaleDateString('pt-BR')} · {NOME_FONTE[c.fonte]}
           </p>
           {c.contato?.obito === 'sim' && (
-            <p className="rounded bg-red-50 px-2 py-1 text-xs text-red-700">
+            <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-amber-900">
               Credor falecido: o precatório é do espólio. Falar com os herdeiros.
             </p>
           )}
           {tels.length === 0 ? (
-            <p className="text-xs text-neutral-500">Achou a pessoa, mas sem telefone.</p>
+            <p className="text-neutral-700">Achou a pessoa, mas sem telefone.</p>
           ) : (
-            <ul className="divide-y divide-neutral-200 rounded border border-neutral-200">
+            <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200">
               {tels.slice(0, 5).map((t, i) => (
-                <li key={t.numero} className="px-2 py-1.5">
-                  <span className="text-neutral-400">{i + 1}.</span> {fmtNumero(t.numero)}
+                <li key={t.numero} className="px-3 py-2.5">
+                  <span className="text-neutral-500">{i + 1}.</span>{' '}
+                  <span className="font-medium text-neutral-900 tabular-nums">
+                    {fmtNumero(t.numero)}
+                  </span>
                   <span className="ml-2 text-xs text-neutral-500">
                     {t.tipo}
                     {t.whatsapp ? ' · WhatsApp' : ''}
@@ -81,8 +84,8 @@ export function ContatoSecao({ prospeccaoId }: { prospeccaoId: string }) {
             </ul>
           )}
           {(c.contato?.emails ?? []).length > 0 && (
-            <p className="text-xs text-neutral-600">
-              <span className="font-medium text-neutral-800">E-mail:</span>{' '}
+            <p className="text-neutral-700">
+              <span className="font-medium text-neutral-900">E-mail:</span>{' '}
               {c
                 .contato!.emails.slice(0, 3)
                 .map((e) => e.email)
@@ -90,8 +93,8 @@ export function ContatoSecao({ prospeccaoId }: { prospeccaoId: string }) {
             </p>
           )}
           {(c.contato?.enderecos ?? []).length > 0 && (
-            <div className="text-xs text-neutral-600">
-              <p className="font-medium text-neutral-800">Endereço</p>
+            <div className="text-neutral-700">
+              <p className="font-medium text-neutral-900">Endereço</p>
               <ul>
                 {c.contato!.enderecos!.slice(0, 3).map((e) => (
                   <li key={e}>{e}</li>

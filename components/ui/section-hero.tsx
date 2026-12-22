@@ -53,9 +53,12 @@ export function SectionHero({
           </Link>
         )}
         <div className={cn('min-w-0', children && 'flex-1')}>
-          {kicker && <div className="mb-1 text-xs font-medium text-white/80">{kicker}</div>}
+          {kicker && <div className="mb-1 text-sm font-medium text-white">{kicker}</div>}
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-white/85 sm:text-base">{subtitle}</p>}
+          {/* Branco cheio: o branco transparente (75–85%) ficava abaixo do mínimo de
+              leitura sobre o petróleo do CRM e o verde de Conversas (22/12/2026).
+              Frase curta, de até 8 palavras: o que fazer aqui. */}
+          {subtitle && <p className="mt-1 text-base text-white">{subtitle}</p>}
           {children && <div className="mt-4">{children}</div>}
         </div>
       </div>
@@ -74,8 +77,8 @@ export function classeBotaoTopo(tom: Tom): string {
 }
 
 /**
- * Número de resumo: rótulo, valor e uma linha embaixo, com o ícone num
- * quadradinho colorido à direita (padrão da Lajedo). O valor sai como veio:
+ * Número de resumo: ícone na bolinha colorida, valor grande, rótulo e uma
+ * linha embaixo (padrão do Início desde 22/12/2026). O valor sai como veio:
  * nada de arredondar ("R$ 4.175.615,85", não "R$ 4,2 mi").
  */
 export function KpiTile({
@@ -96,41 +99,42 @@ export function KpiTile({
   tom?: Tom;
   href?: string;
 }) {
+  // Mesmo cartão dos números do Início (limpeza visual, 22/12/2026): ícone na
+  // bolinha colorida em cima, número grande, rótulo escuro embaixo.
   const inner = (
     <div
       className={cn(
-        'flex h-full items-start justify-between gap-3 rounded-xl border border-neutral-200 bg-white p-5 shadow-sm',
+        'flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-5 shadow-sm',
         href && CARTAO_VIVO,
       )}
     >
-      <div className="min-w-0">
-        <div className="text-sm text-neutral-600">{label}</div>
-        {/* Em reais com centavos ("R$ 4.175.615,85") o valor é longo: a fonte
-            desce um tamanho em vez de quebrar a linha. */}
+      <span
+        className={cn('flex size-9 shrink-0 items-center justify-center rounded-full', ICONE[tom])}
+      >
+        <Icon className="size-4" />
+      </span>
+      {/* Em reais com centavos ("R$ 4.175.615,85") o valor é longo: a fonte
+          desce um tamanho em vez de quebrar a linha. */}
+      <div
+        className={cn(
+          'mt-4 font-semibold whitespace-nowrap text-neutral-950 tabular-nums',
+          value.length > 14 ? 'text-2xl' : 'text-3xl',
+        )}
+      >
+        {value}
+      </div>
+      <div className="mt-1 text-sm font-medium text-neutral-700">{label}</div>
+      {sub && (
         <div
           className={cn(
-            'mt-1 font-bold whitespace-nowrap text-neutral-900 tabular-nums',
-            value.length > 14 ? 'text-xl sm:text-2xl' : 'text-3xl',
+            'mt-2 flex items-center gap-1.5 text-sm tabular-nums',
+            subAlerta ? 'font-medium text-amber-700' : 'text-neutral-500',
           )}
         >
-          {value}
+          {subAlerta && <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />}
+          {sub}
         </div>
-        {sub && (
-          <div
-            className={cn(
-              'mt-1 text-xs tabular-nums',
-              subAlerta ? 'font-medium text-amber-700' : 'text-neutral-500',
-            )}
-          >
-            {sub}
-          </div>
-        )}
-      </div>
-      <div
-        className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', ICONE[tom])}
-      >
-        <Icon className="size-5" />
-      </div>
+      )}
     </div>
   );
 

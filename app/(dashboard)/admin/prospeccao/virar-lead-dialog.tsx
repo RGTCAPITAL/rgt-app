@@ -63,7 +63,7 @@ export function VirarLeadDialog({ row, onClose, onSuccess }: Props) {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <UserPlus className="size-5 text-emerald-600" />
+            <UserPlus className="size-5 text-neutral-700" />
             Mandar pro CRM
           </DialogTitle>
           <DialogDescription>
@@ -86,7 +86,7 @@ export function VirarLeadDialog({ row, onClose, onSuccess }: Props) {
               placeholder="Ex: João Silva"
             />
             {row.cedente_nome_provavel && (
-              <p className="text-[11px] text-neutral-500">Pré-preenchido pela Judit.</p>
+              <p className="text-sm text-neutral-600">Já preenchido. Confira.</p>
             )}
           </div>
 
@@ -124,9 +124,7 @@ export function VirarLeadDialog({ row, onClose, onSuccess }: Props) {
               rows={3}
               placeholder="Ex: contato via advogado, ligou 03/09, tem interesse em vender."
             />
-            <p className="text-[11px] text-neutral-500">
-              Origem do processo + valor face são anexados automaticamente.
-            </p>
+            <p className="text-sm text-neutral-700">Origem e valor do processo vão junto.</p>
           </div>
         </div>
 

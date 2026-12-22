@@ -1,5 +1,6 @@
 import { AlertTriangle, FileText, Calculator, Pencil, Hash } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import type { LinhaCascata, OrigemValor, ResultadoCascata } from '@/lib/precificacao/tipos';
 import type { PrecoSugerido, SituacaoProposta } from '@/lib/precificacao/desagio';
 import { CampoPreco } from './campo-preco';
@@ -70,17 +71,82 @@ const ROTULO_INDICE: Record<string, string> = {
   tr: 'TR',
 };
 
+/** "Como esta conta foi feita": um bloco por assunto (correção, data, imposto, honorários). */
+function topicosDaConta({
+  metodoFator,
+  indice,
+  competenciaFinal,
+  truncado,
+}: {
+  metodoFator: string | null;
+  indice: string | null;
+  competenciaFinal: string | null;
+  truncado: boolean;
+}): TopicoAjuda[] {
+  return [
+    metodoFator === 'regimes'
+      ? {
+          titulo: 'Correção',
+          texto:
+            'Mês a mês, pela regra de cada período: IPCA-E e juros da poupança até nov/2021, Selic de dez/2021 até o corte da EC 136 (ago/2025 para estados e municípios, set/2025 para a União) e IPCA + 2% a.a. depois, sem os juros no período de graça (Res. CNJ 303/2019 e Prov. CNJ 207/2025). Cada período tem sua linha acima.',
+        }
+      : {
+          titulo: 'Correção',
+          texto: (
+            <>
+              Pelo índice que o ofício determina
+              {indice && (
+                <strong className="text-neutral-900"> ({ROTULO_INDICE[indice] ?? indice})</strong>
+              )}
+              {metodoFator === 'numero_indice'
+                ? ', pela razão entre números-índice'
+                : metodoFator === 'encadeamento'
+                  ? ', encadeando as variações mensais'
+                  : ''}
+              .
+            </>
+          ),
+        },
+    ...(competenciaFinal
+      ? [
+          {
+            titulo: 'Data da conta',
+            texto: (
+              <>
+                Conta atualizada até{' '}
+                <strong className="text-neutral-900">{fmtCompetencia(competenciaFinal)}</strong>
+                {truncado
+                  ? ', que é a última competência publicada. O índice de um mês só sai no mês seguinte, então essa é a posição mais recente possível hoje.'
+                  : '.'}
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      titulo: 'Imposto',
+      texto:
+        'Incide sobre o principal atualizado — juros de mora em verba alimentar não são renda tributável (STF, Tema 808).',
+    },
+    {
+      titulo: 'Honorários sucumbenciais',
+      texto:
+        'Não aparecem como dedução: no ofício eles são beneficiário próprio e recebem direto do ente devedor.',
+    },
+  ];
+}
+
 /** Selo de procedência. É o que diferencia número lido de número calculado. */
 function SeloOrigem({ origem }: { origem: OrigemValor }) {
   const def: Record<OrigemValor, { texto: string; cls: string; Icone: typeof FileText }> = {
     oficio: {
       texto: 'ofício',
-      cls: 'border-blue-200 bg-blue-50 text-blue-700',
+      cls: 'border-sky-200 bg-sky-50 text-sky-700',
       Icone: FileText,
     },
     calculado: {
       texto: 'calculado',
-      cls: 'border-neutral-200 bg-neutral-50 text-neutral-600',
+      cls: 'border-neutral-200 bg-neutral-50 text-neutral-700',
       Icone: Calculator,
     },
     digitado: {
@@ -97,9 +163,9 @@ function SeloOrigem({ origem }: { origem: OrigemValor }) {
   const { texto, cls, Icone } = def[origem];
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium ${cls}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-medium ${cls}`}
     >
-      <Icone className="size-2.5" />
+      <Icone className="size-3" />
       {texto}
     </span>
   );
@@ -111,26 +177,26 @@ function Linha({ l }: { l: LinhaCascata }) {
 
   return (
     <div
-      className={`grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-4 py-2.5 sm:grid-cols-[1fr_90px_150px] ${
+      className={`grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 px-5 py-3 sm:grid-cols-[1fr_90px_170px] ${
         ehSubtotal ? 'bg-neutral-50' : ''
       } ${ehFalta ? 'bg-red-50/40' : ''}`}
     >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <span
-            className={`text-sm ${ehSubtotal ? 'font-semibold text-neutral-900' : 'text-neutral-700'}`}
+            className={`text-sm ${ehSubtotal ? 'font-semibold text-neutral-900' : 'text-neutral-800'}`}
           >
-            {l.sinal !== '=' && <span className="mr-1 text-neutral-400">{l.sinal}</span>}
+            {l.sinal !== '=' && <span className="mr-1 text-neutral-500">{l.sinal}</span>}
             {l.rotulo}
           </span>
           <SeloOrigem origem={l.origem} />
         </div>
         {(l.detalhe || l.norma) && (
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-neutral-500">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-neutral-600">
             {l.detalhe && <span>{l.detalhe}</span>}
             {l.norma && (
-              <span className="inline-flex items-center gap-1 text-neutral-400">
-                <Hash className="size-2.5" />
+              <span className="inline-flex items-center gap-1 text-xs text-neutral-500">
+                <Hash className="size-3" />
                 {l.norma}
               </span>
             )}
@@ -138,7 +204,7 @@ function Linha({ l }: { l: LinhaCascata }) {
         )}
       </div>
 
-      <div className="hidden text-right text-xs text-neutral-400 tabular-nums sm:block">
+      <div className="hidden text-right text-sm text-neutral-500 tabular-nums sm:block">
         {/* Linhas da data-base não ganham percentual: a base delas é outra,
             e misturar as duas na mesma coluna confunde quem confere. */}
         {l.grupo !== 'data_base' && l.percentualDoTotal !== undefined
@@ -152,7 +218,7 @@ function Linha({ l }: { l: LinhaCascata }) {
         }`}
       >
         {l.valor === null ? (
-          <span className="text-sm font-medium text-red-600">—</span>
+          <span className="text-sm font-medium text-red-700">—</span>
         ) : (
           fmtBRL(l.valor)
         )}
@@ -196,8 +262,8 @@ export function FolhaCalculo({
         <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">
           {operacao.cedente}
         </h1>
-        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-500">
-          <span className="font-mono text-xs">{operacao.numeroProcesso}</span>
+        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-600">
+          <span className="font-mono text-sm">{operacao.numeroProcesso}</span>
           <span>{operacao.tribunal}</span>
           {operacao.enteDevedor && <span>{operacao.enteDevedor}</span>}
           {operacao.loa && <span>LOA {operacao.loa}</span>}
@@ -217,9 +283,7 @@ export function FolhaCalculo({
                 <li key={f}>{f}</li>
               ))}
             </ul>
-            <p className="mt-2 text-red-800">
-              Esses campos vêm do ofício requisitório. Complete o cadastro da operação e volte.
-            </p>
+            <p className="mt-2 text-red-900">Complete o cadastro com os dados do ofício.</p>
           </div>
         </div>
       )}
@@ -238,11 +302,11 @@ export function FolhaCalculo({
         <>
           {/* A conta */}
           <Card className="overflow-hidden p-0">
-            <CardHeader className="border-b border-neutral-200 bg-white px-4 py-3">
-              <CardTitle className="text-sm font-semibold">
+            <CardHeader className="border-b border-neutral-200 bg-white px-5 py-4">
+              <CardTitle className="text-base font-semibold">
                 Memória de cálculo
                 {operacao.dataBase && (
-                  <span className="ml-2 font-normal text-neutral-500">
+                  <span className="ml-2 text-sm font-normal text-neutral-500">
                     {`de ${fmtData(operacao.dataBase)} até ${
                       competenciaFinal ? fmtCompetencia(competenciaFinal) : fmtData(dataFinal)
                     }`}
@@ -251,7 +315,7 @@ export function FolhaCalculo({
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <div className="hidden grid-cols-[1fr_90px_150px] gap-x-4 border-b border-neutral-100 px-4 py-2 text-[10px] font-medium tracking-wide text-neutral-400 uppercase sm:grid">
+              <div className="hidden grid-cols-[1fr_90px_170px] gap-x-4 border-b border-neutral-100 px-5 py-2.5 text-xs font-medium tracking-wide text-neutral-500 uppercase sm:grid">
                 <div>Linha</div>
                 <div className="text-right">% do crédito</div>
                 <div className="text-right">Valor</div>
@@ -261,7 +325,7 @@ export function FolhaCalculo({
                 if (doGrupo.length === 0) return null;
                 return (
                   <div key={id}>
-                    <div className="border-b border-neutral-100 bg-neutral-50/60 px-4 py-1.5 text-[10px] font-semibold tracking-wide text-neutral-500 uppercase">
+                    <div className="border-b border-neutral-100 bg-neutral-50/60 px-5 py-2 text-xs font-semibold tracking-wide text-neutral-600 uppercase">
                       {titulo}
                     </div>
                     <div className="divide-y divide-neutral-100">
@@ -281,7 +345,7 @@ export function FolhaCalculo({
               {cascata.bloqueios.map((b) => (
                 <div
                   key={b.campo}
-                  className={`flex gap-2.5 rounded-md border p-3 text-sm ${
+                  className={`flex gap-2.5 rounded-lg border p-4 text-sm ${
                     b.impedeTotal
                       ? 'border-red-200 bg-red-50 text-red-900'
                       : 'border-amber-200 bg-amber-50 text-amber-900'
@@ -297,21 +361,14 @@ export function FolhaCalculo({
           {/* Resultado */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Base para a proposta</CardTitle>
+              <CardTitle className="text-base font-semibold">Base para a proposta</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4">
-                <div>
-                  <div className="text-[11px] font-medium tracking-wide text-neutral-500 uppercase">
-                    Líquido disponível
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-neutral-500">
-                    é sobre este valor que incide o deságio
-                  </div>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-neutral-200 bg-neutral-50 p-5">
+                <div className="text-sm font-medium text-neutral-700">Líquido disponível</div>
                 <div className="text-2xl font-semibold text-neutral-900 tabular-nums">
                   {liquido === null ? (
-                    <span className="text-base text-red-600">não calculável</span>
+                    <span className="text-base text-red-700">não calculável</span>
                   ) : (
                     fmtBRL(liquido)
                   )}
@@ -335,61 +392,22 @@ export function FolhaCalculo({
             </CardContent>
           </Card>
 
-          {/* Procedência do cálculo */}
-          <div className="rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-500">
-            <div className="mb-1.5 font-medium text-neutral-700">Como esta conta foi feita</div>
-            <ul className="space-y-1">
-              {metodoFator === 'regimes' ? (
-                <li>
-                  Correção mês a mês pela regra de cada período: IPCA-E e juros da poupança até
-                  nov/2021, Selic de dez/2021 até o corte da EC 136 (ago/2025 para estados e
-                  municípios, set/2025 para a União) e IPCA + 2% a.a. depois, sem os juros no
-                  período de graça (Res. CNJ 303/2019 e Prov. CNJ 207/2025). Cada período tem sua
-                  linha acima.
-                </li>
-              ) : (
-                <li>
-                  Correção pelo índice que o ofício determina
-                  {operacao.indice && (
-                    <strong className="text-neutral-700">
-                      {' '}
-                      ({ROTULO_INDICE[operacao.indice] ?? operacao.indice})
-                    </strong>
-                  )}
-                  {metodoFator === 'numero_indice'
-                    ? ', pela razão entre números-índice'
-                    : metodoFator === 'encadeamento'
-                      ? ', encadeando as variações mensais'
-                      : ''}
-                  .
-                </li>
-              )}
-              {competenciaFinal && (
-                <li>
-                  Conta atualizada até{' '}
-                  <strong className="text-neutral-700">{fmtCompetencia(competenciaFinal)}</strong>
-                  {truncado
-                    ? ', que é a última competência publicada. O índice de um mês só sai no mês seguinte, então essa é a posição mais recente possível hoje.'
-                    : '.'}
-                </li>
-              )}
-              <li>
-                O imposto incide sobre o principal atualizado — juros de mora em verba alimentar não
-                são renda tributável (STF, Tema 808).
-              </li>
-              <li>
-                Honorários sucumbenciais não aparecem como dedução: no ofício eles são beneficiário
-                próprio e recebem direto do ente devedor.
-              </li>
-            </ul>
-          </div>
+          {/* Procedência do cálculo: abre no clique (limpeza visual, 22/12). */}
+          <ComoFunciona
+            titulo="Como esta conta foi feita"
+            topicos={topicosDaConta({
+              metodoFator,
+              indice: operacao.indice,
+              competenciaFinal,
+              truncado,
+            })}
+          />
         </>
       )}
 
       {!podeEditar && (
-        <p className="text-xs text-neutral-400">
-          Você está vendo em modo leitura. Definir preço exige perfil admin, gestão, comercial ou
-          broker.
+        <p className="text-sm text-neutral-700">
+          Modo leitura: só admin, gestão, comercial ou broker definem o preço.
         </p>
       )}
     </div>

@@ -126,11 +126,11 @@ export function DialogDisparo({
             <Spinner /> Carregando…
           </div>
         )}
-        {erroCarga && <p className="text-sm text-rose-700">{erroCarga}</p>}
+        {erroCarga && <p className="text-sm text-red-700">{erroCarga}</p>}
 
         {dados && (
-          <div className="space-y-4">
-            <div className="flex flex-col gap-1.5">
+          <div className="space-y-5">
+            <div className="flex flex-col gap-2">
               <Label>Pra quem vai</Label>
               <div className="grid grid-cols-2 gap-2">
                 {(['advogado', 'credor'] as const).map((d) => (
@@ -140,7 +140,7 @@ export function DialogDisparo({
                     onClick={() => trocarDestino(d)}
                     disabled={pending}
                     className={cn(
-                      'rounded-md border px-3 py-2 text-left text-sm transition-colors',
+                      'rounded-lg border px-4 py-3 text-left text-sm transition-colors',
                       destino === d
                         ? 'border-neutral-900 bg-neutral-900 text-white'
                         : 'border-neutral-200 hover:border-neutral-400',
@@ -149,8 +149,8 @@ export function DialogDisparo({
                     <span className="font-medium">{d === 'advogado' ? 'Advogado' : 'Credor'}</span>
                     <span
                       className={cn(
-                        'block text-xs',
-                        destino === d ? 'text-white/80' : 'text-neutral-500',
+                        'mt-0.5 block text-sm',
+                        destino === d ? 'text-white' : 'text-neutral-700',
                       )}
                     >
                       {d === 'advogado'
@@ -165,14 +165,14 @@ export function DialogDisparo({
                 // automática já errou: num lead real de 28/10, a advogada
                 // gravada era procuradora do devedor. Proposta de cessão pro
                 // advogado da parte contrária é o pior erro possível aqui.
-                <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   Confira no processo se {dados.advogadoNome}
                   {dados.advogadoOab ? ` (OAB ${dados.advogadoOab})` : ''} é advogado(a) do{' '}
                   <strong>credor</strong>, e não do devedor, antes de enviar.
                 </p>
               )}
               {destino === 'credor' && dados.advogadoNome && (
-                <p className="text-xs text-amber-800">
+                <p className="text-sm text-amber-800">
                   Esse processo tem advogado ({dados.advogadoNome}
                   {dados.advogadoOab ? `, OAB ${dados.advogadoOab}` : ''}). A regra é falar com ele
                   primeiro.
@@ -180,7 +180,7 @@ export function DialogDisparo({
               )}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="disparo-nome">
                   {destino === 'advogado' ? 'Nome do advogado' : 'Nome do credor'}
@@ -208,17 +208,17 @@ export function DialogDisparo({
             {previa && (
               <div className="flex flex-col gap-1.5">
                 <Label>O que a pessoa vai receber</Label>
-                <div className="rounded-lg bg-emerald-50 px-3 py-2 text-sm whitespace-pre-wrap text-neutral-800">
+                <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm whitespace-pre-wrap text-neutral-800">
                   {previa}
-                  <span className="mt-2 block text-xs text-neutral-500">
+                  <span className="mt-2 block text-sm text-neutral-600">
                     {MODELOS[destino].rodape}
                   </span>
-                  <span className="mt-2 block rounded-md border border-emerald-200 bg-white px-2 py-1 text-center text-xs text-emerald-800">
+                  <span className="mt-3 block rounded-md border border-neutral-200 bg-white px-2 py-1.5 text-center text-sm font-medium text-sky-700">
                     Não quero receber
                   </span>
                 </div>
-                <p className="text-xs text-neutral-500">
-                  Texto aprovado pela Meta: não dá pra editar. Assinado com o seu nome.
+                <p className="text-sm text-neutral-700">
+                  Texto aprovado pela Meta: não dá pra editar. Vai assinado com o seu nome.
                 </p>
               </div>
             )}

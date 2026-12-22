@@ -73,12 +73,12 @@ export const DECISAO_TEXTO: Record<Decisao, { rotulo: string; explica: string; c
     cls: 'bg-green-100 text-green-800',
   },
   ACOMPANHAR: {
-    rotulo: 'Acompanhar',
+    rotulo: 'Ainda cedo',
     explica: 'Ainda está cedo. Reler quando sair publicação nova.',
-    cls: 'bg-blue-100 text-blue-800',
+    cls: 'bg-sky-100 text-sky-800',
   },
   CONFERIR: {
-    rotulo: 'Conferir',
+    rotulo: 'Com dúvida',
     explica: 'Ficou uma dúvida que precisa de mais informação.',
     cls: 'bg-amber-100 text-amber-900',
   },

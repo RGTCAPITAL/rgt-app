@@ -20,7 +20,7 @@ export default async function MensagensPage() {
   if (!['admin', 'gestao'].includes(role)) {
     return (
       <div className="mx-auto max-w-2xl">
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm font-medium text-amber-800">
           Apenas admin ou gestão pode editar os textos de contato.
         </div>
       </div>
@@ -37,7 +37,7 @@ export default async function MensagensPage() {
     <div className="mx-auto max-w-3xl">
       <SectionHero
         title="Mensagens de contato"
-        subtitle="O texto que abre pronto quando alguém clica no WhatsApp de um credor."
+        subtitle="O texto que abre no WhatsApp do credor"
         tom="ardosia"
       />
       <ListaModelos modelos={modelos ?? []} />

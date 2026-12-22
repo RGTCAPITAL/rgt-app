@@ -3,18 +3,10 @@
 import { useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import {
-  AlertCircle,
-  CheckCircle2,
-  Circle,
-  Download,
-  FileText,
-  Info,
-  ListChecks,
-  Trash2,
-  Upload,
-} from 'lucide-react';
+import { CheckCircle2, Circle, Download, FileText, ListChecks, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
+import { TEXTO } from '@/components/ui/tons';
 import { Spinner } from '@/components/ui/spinner';
 import type { BlocoDocumentos, ItemDocumento, SituacaoBloco } from '@/lib/documentos/blocos';
 import { deletarDocumento, getSignedUrl } from '../documentos-actions';
@@ -39,22 +31,36 @@ export type BlocoView = {
   situacao: SituacaoBloco;
 };
 
-const DICAS: Record<BlocoDocumentos, string[]> = {
+const DICAS: Record<BlocoDocumentos, TopicoAjuda[]> = {
   processo: [
-    'O ofício requisitório é o documento mais importante',
-    'Confira se todas as páginas estão no arquivo',
-    'Com o ofício, a IA preenche o cadastro sozinha',
+    {
+      titulo: 'Ofício requisitório',
+      texto: 'É o documento mais importante. Com ele, a IA preenche o cadastro sozinha.',
+    },
+    { titulo: 'Todas as páginas', texto: 'Confira se todas as páginas estão no arquivo.' },
   ],
   cedente: [
-    'Documentos legíveis e dentro da validade',
-    'Comprovante bancário oficial: print do app ou do banco, nunca dados digitados',
-    'Casado: certidão de casamento e documento do cônjuge',
+    { titulo: 'Legíveis e válidos', texto: 'Documentos legíveis e dentro da validade.' },
+    {
+      titulo: 'Comprovante bancário',
+      texto: 'Tem que ser o oficial: print do app ou do banco, nunca dados digitados.',
+    },
+    { titulo: 'Casado', texto: 'Certidão de casamento e documento do cônjuge.' },
   ],
   certidoes: [
-    'Federais (1º e 2º grau) e trabalhista dá pra puxar on-line',
-    'As dos TJs precisam dos dados pessoais preenchidos à mão',
-    'Serasa com restrição: a compra vai pro Renato decidir',
+    {
+      titulo: 'Federais e trabalhista',
+      texto: 'As federais (1º e 2º grau) e a trabalhista dá pra puxar on-line.',
+    },
+    { titulo: 'Certidões dos TJs', texto: 'Precisam dos dados pessoais preenchidos à mão.' },
+    { titulo: 'Serasa com restrição', texto: 'A compra vai pro Renato decidir.' },
   ],
+};
+
+/** Vale para as três etapas. */
+const DICA_DEVOLUCAO: TopicoAjuda = {
+  titulo: 'Devolução',
+  texto: 'Documento ilegível ou incompleto é devolvido.',
 };
 
 const fmtData = (iso: string) =>
@@ -108,7 +114,7 @@ export function PainelDocumentos({
       {/* Fluxo de documentação */}
       <div className="rounded-xl border border-neutral-200 bg-white p-5">
         <h2 className="mb-4 text-base font-semibold text-neutral-900">Fluxo de documentação</h2>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-3">
           {blocos.map((b) => {
             const selecionado = b.key === atual;
             const completo = b.situacao.completo;
@@ -138,10 +144,10 @@ export function PainelDocumentos({
                   >
                     Etapa {b.numero}
                   </div>
-                  <div className="truncate text-xs text-neutral-600">{b.titulo}</div>
+                  <div className="truncate text-sm text-neutral-700">{b.titulo}</div>
                 </div>
                 <span
-                  className={`text-xs font-medium ${completo ? 'text-green-700' : 'text-neutral-500'}`}
+                  className={`text-sm font-medium ${completo ? 'text-green-700' : 'text-neutral-500'}`}
                 >
                   {completo ? 'Concluída' : `${b.situacao.enviados}/${b.situacao.total}`}
                 </span>
@@ -159,9 +165,9 @@ export function PainelDocumentos({
                 <span className="rounded-md bg-sky-50 px-2 py-0.5 text-sm font-medium text-sky-700">
                   Etapa {bloco.numero}
                 </span>
-                <h2 className="text-xl font-semibold text-neutral-900">{bloco.titulo}</h2>
+                <h2 className="text-lg font-semibold text-neutral-900">{bloco.titulo}</h2>
               </div>
-              <p className="mt-1 text-sm text-neutral-600">{bloco.descricao}</p>
+              <p className="mt-1 text-sm text-neutral-700">{bloco.descricao}</p>
             </div>
             <Button variant="outline" size="sm" onClick={baixarTudo}>
               <Download className="size-4" />
@@ -171,7 +177,7 @@ export function PainelDocumentos({
 
           {atual === 'cedente' && formularioCedente}
 
-          <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4">
+          <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
             {bloco.itens.map((item) => (
               <LinhaDocumento
                 key={item.tipo}
@@ -182,6 +188,8 @@ export function PainelDocumentos({
                 onBaixar={baixar}
               />
             ))}
+            {/* Antes num cartão "Avisos importantes" ao lado (limpeza visual, 22/12). */}
+            <p className="pt-1 text-sm text-neutral-600">PDF, JPG ou PNG, até 20 MB</p>
           </div>
 
           {atual === 'certidoes' && rodapeCertidoes}
@@ -189,11 +197,11 @@ export function PainelDocumentos({
 
         <aside className="space-y-4">
           <div className="rounded-xl border border-neutral-200 bg-white p-5">
-            <div className="flex items-center gap-2 font-semibold text-neutral-900">
-              <ListChecks className="size-5 text-sky-700" />
+            <div className="flex items-center gap-2 text-base font-semibold text-neutral-900">
+              <ListChecks className={`size-5 ${TEXTO.operacoes}`} />
               Checklist desta etapa
             </div>
-            <div className="mt-2 flex justify-between text-xs text-neutral-500">
+            <div className="mt-2 flex justify-between text-sm text-neutral-500">
               <span>
                 {bloco.situacao.enviados}/{bloco.situacao.total} enviados
               </span>
@@ -202,7 +210,7 @@ export function PainelDocumentos({
                 {bloco.situacao.obrigatoriosTotal}
               </span>
             </div>
-            <ul className="mt-3 space-y-2 text-sm">
+            <ul className="mt-4 space-y-2.5 text-sm">
               {bloco.itens.map((i) => {
                 const ok = porTipo(i.tipo).length > 0;
                 return (
@@ -210,12 +218,12 @@ export function PainelDocumentos({
                     {ok ? (
                       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
                     ) : (
-                      <Circle className="mt-0.5 size-4 shrink-0 text-neutral-300" />
+                      <Circle className="mt-0.5 size-4 shrink-0 text-neutral-500" />
                     )}
-                    <span className="text-neutral-700">
+                    <span className="text-neutral-800">
                       {i.label}
                       {i.obrigatorio && !ok && (
-                        <span className="ml-1 text-xs font-medium text-red-600">Obrigatório</span>
+                        <span className="ml-1.5 text-xs font-medium text-red-700">Obrigatório</span>
                       )}
                     </span>
                   </li>
@@ -224,32 +232,13 @@ export function PainelDocumentos({
             </ul>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
-            <div className="flex items-center gap-2 font-semibold text-neutral-900">
-              <AlertCircle className="size-5 text-amber-600" />
-              Avisos importantes
-            </div>
-            <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-              <div className="mb-1 font-semibold">Qualidade dos documentos</div>
-              Documentos legíveis e completos. Arquivo ilegível é devolvido.
-            </div>
-            <div className="rounded-lg bg-sky-50 p-3 text-xs text-sky-800">
-              <div className="mb-1 font-semibold">Formatos aceitos</div>
-              PDF, JPG, PNG · até 20 MB por arquivo
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-neutral-200 bg-white p-5">
-            <div className="flex items-center gap-2 font-semibold text-neutral-900">
-              <Info className="size-5 text-sky-700" />
-              Dicas — etapa {bloco.numero}
-            </div>
-            <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-neutral-600">
-              {DICAS[atual].map((d) => (
-                <li key={d}>{d}</li>
-              ))}
-            </ul>
-          </div>
+          {/* "Avisos importantes" e "Dicas" viraram uma explicação que abre no
+              clique (limpeza visual, 22/12): o formato aceito ficou embaixo da lista. */}
+          <ComoFunciona
+            titulo={`Dicas da etapa ${bloco.numero}`}
+            className="px-1"
+            topicos={[...DICAS[atual], DICA_DEVOLUCAO]}
+          />
         </aside>
       </div>
     </div>
@@ -313,26 +302,25 @@ function LinhaDocumento({
           {enviado ? (
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-green-600" />
           ) : (
-            <Circle className="mt-0.5 size-5 shrink-0 text-neutral-300" />
+            <Circle className="mt-0.5 size-5 shrink-0 text-neutral-500" />
           )}
           <div className="min-w-0">
-            <div className="font-medium text-neutral-900">{item.label}</div>
-            <div className="text-xs text-neutral-500">{item.descricao}</div>
+            <div className="text-base font-medium text-neutral-900">{item.label}</div>
+            <div className="mt-0.5 text-sm text-neutral-700">{item.descricao}</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {item.obrigatorio && !enviado && (
             <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
               Obrigatório
             </span>
           )}
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-              enviado ? 'bg-green-100 text-green-700' : 'bg-neutral-100 text-neutral-600'
-            }`}
-          >
-            {enviado ? 'Enviado' : 'Pendente'}
-          </span>
+          {/* Sem selo "Pendente": o círculo vazio e o botão Enviar já dizem isso. */}
+          {enviado && (
+            <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
+              Enviado
+            </span>
+          )}
           <input
             ref={input}
             type="file"
@@ -357,11 +345,11 @@ function LinhaDocumento({
       </div>
 
       {arquivos.length > 0 && (
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-4 space-y-2">
           {arquivos.map((d) => (
             <li
               key={d.id}
-              className="flex items-center justify-between gap-3 rounded-md border border-neutral-200 bg-white px-3 py-2"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-neutral-200 bg-white px-4 py-3"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <FileText className="size-4 shrink-0 text-neutral-400" />
@@ -374,19 +362,26 @@ function LinhaDocumento({
                   </div>
                 </div>
               </div>
+              {/* Ícone + palavra: quem não conhece o ícone não precisa passar o mouse. */}
               <div className="flex items-center gap-1">
-                <Button size="icon-sm" variant="ghost" onClick={() => onBaixar(d)} title="Baixar">
-                  <Download className="size-4 text-sky-700" />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => onBaixar(d)}
+                  className="text-sky-700"
+                >
+                  <Download className="size-4" />
+                  Baixar
                 </Button>
                 {podeApagar(d) && (
                   <Button
-                    size="icon-sm"
-                    variant="ghost"
+                    size="sm"
+                    variant="destructive"
                     disabled={pending}
                     onClick={() => apagar(d)}
-                    title="Apagar"
                   >
-                    <Trash2 className="size-4 text-red-600" />
+                    <Trash2 className="size-4" />
+                    Apagar
                   </Button>
                 )}
               </div>

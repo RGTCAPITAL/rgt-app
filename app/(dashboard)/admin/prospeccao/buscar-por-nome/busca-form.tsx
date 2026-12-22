@@ -31,9 +31,11 @@ const TRIBUNAIS = [
   { sigla: 'TRF5', rotulo: 'TRF5 — justiça federal' },
 ];
 
+// Verde = devedor que a RGT compra; âmbar = bloqueado hoje; cinza = não vira
+// precatório (cor com significado, 22/12/2026).
 const SELO: Record<ClasseDevedor, { texto: string; classe: string }> = {
-  federal: { texto: 'Federal', classe: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
-  estadual: { texto: 'Estadual', classe: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
+  federal: { texto: 'Federal', classe: 'border-green-200 bg-green-50 text-green-700' },
+  estadual: { texto: 'Estadual', classe: 'border-green-200 bg-green-50 text-green-700' },
   municipal: {
     texto: 'Municipal — bloqueada hoje',
     classe: 'border-amber-300 bg-amber-50 text-amber-900',
@@ -61,8 +63,8 @@ function LinhaProcesso({
   return (
     <div
       className={cn(
-        'rounded-lg border p-4',
-        p.comprado ? 'border-emerald-200 bg-emerald-50/30' : 'border-neutral-200',
+        'rounded-xl border bg-white p-5',
+        p.comprado ? 'border-green-200' : 'border-neutral-200',
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -79,7 +81,7 @@ function LinhaProcesso({
         {p.classe === 'privado' || p.classe === 'estatal' ? (
           <Building2 className="mt-0.5 size-4 shrink-0 text-neutral-400" />
         ) : (
-          <Landmark className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+          <Landmark className="mt-0.5 size-4 shrink-0 text-green-600" />
         )}
         <span>
           {p.devedores.length > 0 ? (
@@ -87,9 +89,7 @@ function LinhaProcesso({
               contra <strong>{p.devedores.map((d) => d.nome).join(', ')}</strong>
             </>
           ) : (
-            <span className="text-neutral-500">
-              parte contrária não identificada nas publicações
-            </span>
+            <span className="text-neutral-600">parte contrária não identificada</span>
           )}
         </span>
       </div>
@@ -101,7 +101,7 @@ function LinhaProcesso({
         </div>
       )}
 
-      <div className="mt-2 text-xs text-neutral-500">
+      <div className="mt-2 text-sm text-neutral-600">
         {p.orgao} · {p.publicacoes} publicaç{p.publicacoes === 1 ? 'ão' : 'ões'} ·{' '}
         {p.primeiraPublicacao} a {p.ultimaPublicacao}
       </div>
@@ -120,7 +120,7 @@ function LinhaProcesso({
           tudo no CRM. Só em processo contra governo — os outros não viram
           precatório, e um botão ali só convidaria ao erro. */}
       {p.comprado && onCriarLead && (
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap gap-2">
           <Button size="sm" onClick={() => onCriarLead({ ...p, cnjExibido: mascararCnj(p.cnj) })}>
             <UserPlus className="size-3.5" />
             Criar credor
@@ -183,7 +183,7 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
     <div className="mx-auto max-w-4xl">
       <SectionHero
         title="Buscar processo por nome"
-        subtitle="Busca no Diário do CNJ, com os devedores públicos primeiro."
+        subtitle="Veja se o nome vira precatório."
         tom="banco"
       />
 
@@ -206,18 +206,17 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
                 defaultValue={nomeInicial}
                 required
                 minLength={3}
-                placeholder="Waldiria Maria Siqueira Ayres"
+                placeholder="Ex.: Maria ou Silva"
                 className="mt-1"
               />
-              <p className="mt-1 text-xs text-neutral-500">
-                O diário casa o nome <strong>literalmente</strong>. Se não achar, tente só o
-                primeiro nome ou um sobrenome — abreviação quebra a busca.
+              <p className="mt-1.5 text-sm text-neutral-700">
+                Se não achar, tente só um nome ou um sobrenome, sem abreviar.
               </p>
             </div>
 
             <fieldset>
               <legend className="text-sm font-medium text-neutral-700">Tribunais</legend>
-              <div className="mt-2 space-y-1">
+              <div className="mt-2 space-y-2">
                 {TRIBUNAIS.map((t) => (
                   <label key={t.sigla} className="flex items-center gap-2 text-sm">
                     <input
@@ -237,12 +236,7 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
               {pendente ? <Spinner className="mr-2 size-4" /> : <Search className="mr-2 size-4" />}
               {pendente ? 'Varrendo o diário...' : 'Buscar'}
             </Button>
-            {pendente && (
-              <p className="text-xs text-neutral-500">
-                Pode levar até um minuto: o diário limita 20 consultas por minuto e varremos um
-                tribunal por vez.
-              </p>
-            )}
+            {pendente && <p className="text-sm text-neutral-700">Pode levar até um minuto.</p>}
           </form>
         </CardContent>
       </Card>
@@ -267,7 +261,7 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
           ))}
 
           {resultado.processos.length > 0 && (
-            <p className="text-sm text-neutral-600">
+            <p className="text-sm text-neutral-700">
               <strong>&ldquo;{resultado.nome}&rdquo;</strong>: {resultado.processos.length} processo
               {resultado.processos.length === 1 ? '' : 's'} em {resultado.totalPublicacoes}{' '}
               publicações · <strong>{comprados.length}</strong> com devedor público
@@ -275,7 +269,7 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
           )}
 
           {comprados.length > 0 && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {comprados.map((p) => (
                 <LinhaProcesso
                   key={`${p.siglaTribunal}-${p.cnj}`}
@@ -300,7 +294,7 @@ export function BuscaForm({ nomeInicial }: { nomeInicial?: string }) {
           )}
 
           {mostrarResto && (
-            <div className="space-y-3 opacity-80">
+            <div className="space-y-4 opacity-80">
               {resto.map((p) => (
                 <LinhaProcesso key={`${p.siglaTribunal}-${p.cnj}`} p={p} />
               ))}

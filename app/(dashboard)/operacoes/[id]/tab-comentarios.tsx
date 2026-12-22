@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { criarComentario, deletarComentario } from './comentarios-actions';
 import { labelEtapa } from '@/lib/workflow';
@@ -89,39 +90,31 @@ export function TabComentarios({ operacaoId, usuarioAtualId, isAdmin, comentario
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div>
         <textarea
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           rows={3}
           disabled={pending}
-          placeholder="Escreva um comentário… (fica vinculado à etapa atual da operação)"
-          className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-neutral-900"
+          placeholder="Escreva um comentário"
+          className="w-full rounded-md border border-neutral-300 bg-white p-3 text-sm text-neutral-900 outline-none focus:border-neutral-900"
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') enviar();
           }}
         />
-        <div className="mt-2 flex items-center justify-between">
-          <span className="text-xs text-neutral-500">
-            {texto.length}/5000 ·{' '}
-            <kbd className="rounded border border-neutral-200 bg-neutral-50 px-1 text-[10px]">
-              Ctrl+Enter
-            </kbd>{' '}
-            pra enviar
+        <div className="mt-3 flex items-center justify-between gap-3">
+          {/* Contador só quando há texto: com a caixa vazia não há nada a dizer. */}
+          <span className="text-xs text-neutral-500 tabular-nums">
+            {texto.length > 0 && `${texto.length}/5000`}
           </span>
-          <button
-            type="button"
-            onClick={enviar}
-            disabled={pending || !texto.trim()}
-            className="bg-primary text-primary-foreground hover:bg-primary/85 flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium disabled:opacity-40"
-          >
+          <Button onClick={enviar} disabled={pending || !texto.trim()}>
             {pending && <Spinner size={3} />}
             {pending ? 'Enviando…' : 'Comentar'}
-          </button>
+          </Button>
         </div>
         {erro && (
-          <div className="mt-2 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-800">
+          <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
             {erro}
           </div>
         )}
@@ -130,16 +123,14 @@ export function TabComentarios({ operacaoId, usuarioAtualId, isAdmin, comentario
       <hr className="border-neutral-200" />
 
       {comentarios.length === 0 ? (
-        <p className="py-6 text-center text-sm text-neutral-500">
-          Nenhum comentário ainda. Seja o primeiro.
-        </p>
+        <p className="py-6 text-center text-sm text-neutral-500">Nenhum comentário ainda</p>
       ) : (
-        <ul className="space-y-4">
+        <ul className="space-y-5">
           {comentarios.map((c) => {
             const podeApagar = isAdmin || c.autor?.id === usuarioAtualId;
             return (
               <li key={c.id} className="flex gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-xs font-medium text-white">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-xs font-medium text-white">
                   {iniciais(c.autor?.nome ?? null)}
                 </div>
                 <div className="flex-1">
@@ -149,7 +140,7 @@ export function TabComentarios({ operacaoId, usuarioAtualId, isAdmin, comentario
                     </span>
                     <span className="text-xs text-neutral-500">{fmtDataHora(c.created_at)}</span>
                     {c.etapa && (
-                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600">
+                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-medium text-neutral-700">
                         em {labelEtapa(c.etapa)}
                       </span>
                     )}
@@ -162,7 +153,7 @@ export function TabComentarios({ operacaoId, usuarioAtualId, isAdmin, comentario
                         render={
                           <button
                             type="button"
-                            className="mt-1 text-xs text-neutral-500 hover:text-red-600 disabled:opacity-40"
+                            className="mt-1.5 text-sm font-medium text-red-700 hover:underline disabled:opacity-40"
                           />
                         }
                       >
@@ -172,7 +163,7 @@ export function TabComentarios({ operacaoId, usuarioAtualId, isAdmin, comentario
                         <AlertDialogHeader>
                           <AlertDialogTitle>Apagar este comentário?</AlertDialogTitle>
                           <AlertDialogDescription>
-                            <span className="mb-2 block rounded-md bg-neutral-50 p-2 text-xs text-neutral-700 italic">
+                            <span className="mb-2 block rounded-md bg-neutral-50 p-3 text-sm text-neutral-700 italic">
                               &ldquo;
                               {c.texto.length > 160 ? `${c.texto.slice(0, 160)}…` : c.texto}
                               &rdquo;
@@ -182,10 +173,7 @@ export function TabComentarios({ operacaoId, usuarioAtualId, isAdmin, comentario
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                          <AlertDialogAction
-                            onClick={() => apagar(c.id)}
-                            className="bg-red-600 text-white hover:bg-red-700"
-                          >
+                          <AlertDialogAction variant="destructive" onClick={() => apagar(c.id)}>
                             Apagar
                           </AlertDialogAction>
                         </AlertDialogFooter>

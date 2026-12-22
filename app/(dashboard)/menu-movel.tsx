@@ -20,10 +20,15 @@ import { UserMenu } from './user-menu';
 export function MenuMovel({
   perfil,
   email,
+  nome,
+  perfilNome,
   contadores,
 }: {
   perfil: string | null;
   email: string;
+  /** Nome e perfil no rodapé da gaveta, igual à barra lateral. */
+  nome?: string | null;
+  perfilNome?: string | null;
   contadores?: Record<string, number>;
 }) {
   const [aberto, setAberto] = useState(false);
@@ -45,14 +50,17 @@ export function MenuMovel({
 
   return (
     <>
+      {/* Ícone com a palavra "Menu": nem todo mundo reconhece as três
+          linhas sozinhas (22/12/2026). */}
       <button
         type="button"
         onClick={() => setAberto(true)}
-        className="-ml-2 rounded-md p-2 text-neutral-700 hover:bg-neutral-100 lg:hidden"
+        className="mr-2 inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm font-medium text-neutral-800 hover:bg-neutral-100 lg:hidden"
         aria-label="Abrir menu"
         aria-expanded={aberto}
       >
         <Menu className="size-5" />
+        Menu
       </button>
 
       {aberto && (
@@ -72,7 +80,7 @@ export function MenuMovel({
             }}
           >
             <div>
-              <div className="mb-6 flex items-center justify-between">
+              <div className="mb-6 flex items-center justify-between gap-2">
                 <Link href="/" className="px-2" aria-label="Ir para o início">
                   <Image
                     src="/logo-header.png"
@@ -85,16 +93,17 @@ export function MenuMovel({
                 <button
                   type="button"
                   onClick={() => setAberto(false)}
-                  className="rounded-md p-2 text-neutral-600 hover:bg-neutral-100"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-100"
                   aria-label="Fechar menu"
                 >
                   <X className="size-5" />
+                  Fechar
                 </button>
               </div>
               <SidebarNav perfil={perfil} contadores={contadores} />
             </div>
             <div className="mt-6 border-t border-neutral-200 pt-3">
-              <UserMenu email={email} />
+              <UserMenu email={email} nome={nome} perfilNome={perfilNome} />
             </div>
           </div>
         </div>

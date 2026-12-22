@@ -84,13 +84,13 @@ export function DescartarDialog({ row, onClose, onSuccess }: Props) {
               rows={3}
               placeholder="Ex: Credor já vendeu pra fundo X em 2025."
             />
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {MOTIVOS_COMUNS.map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setMotivo(m)}
-                  className="rounded-full border border-neutral-200 bg-white px-2 py-0.5 text-[10px] text-neutral-600 hover:bg-neutral-100"
+                  className="rounded-full border border-neutral-200 bg-white px-3 py-1 text-sm text-neutral-800 hover:border-neutral-300 hover:bg-neutral-50"
                 >
                   {m}
                 </button>

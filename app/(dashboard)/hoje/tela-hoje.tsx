@@ -17,7 +17,6 @@ import {
   FileText,
   Hand,
   Inbox,
-  Lightbulb,
   MessageCircle,
   Pencil,
   PhoneMissed,
@@ -40,6 +39,8 @@ import {
 import { proximoDepois, type Grupo } from '@/lib/crm/fila-hoje';
 import type { ItemHistorico } from '@/lib/crm/historico';
 import { Spinner } from '@/components/ui/spinner';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { IconeWhatsApp } from '@/components/ui/icone-whatsapp';
 import { DialogRetorno } from '../crm/dialog-retorno';
 import { LeadForm, type DonoOption, type LeadEdit } from '../crm/lead-form';
@@ -91,7 +92,9 @@ const horaSP = new Intl.DateTimeFormat('pt-BR', {
 
 /**
  * As quatro respostas. Os textos dizem o que acontece depois, pra o
- * estagiário não precisar adivinhar o que o clique faz.
+ * estagiário não precisar adivinhar o que o clique faz. Desde a limpeza
+ * visual (22/12/2026) o "depois" mora no "Como funciona" do passo 2, e não
+ * embaixo de cada botão: o aviso depois do clique já repete o essencial.
  */
 const RESPOSTAS: {
   valor: Resultado;
@@ -128,6 +131,41 @@ const RESPOSTAS: {
     titulo: 'Não quer vender',
     icone: Hand,
     depois: () => 'Vai pra Perdido · pergunto o motivo em 1 clique',
+  },
+];
+
+/**
+ * "Como funciona" do passo 2: o botão do WhatsApp, o que cada resposta faz
+ * depois do clique (depende de o credor já estar em conversa) e os atalhos.
+ */
+function topicosPasso2(emConversa: boolean): TopicoAjuda[] {
+  return [
+    {
+      titulo: 'Abrir no WhatsApp',
+      texto: 'Abre a conversa com o texto pronto. Dá pra editar no WhatsApp antes de enviar.',
+    },
+    {
+      titulo: 'O que aconteceu?',
+      texto:
+        'Depois, um clique numa das 4 respostas abaixo registra, agenda o próximo passo e pula pro próximo credor.',
+    },
+    ...RESPOSTAS.map((r) => ({ titulo: r.titulo, texto: `${r.depois(emConversa)}.` })),
+    {
+      titulo: 'Atalhos do teclado',
+      texto: 'Setas ↑ ↓ andam na lista, teclas 1 a 4 respondem e Enter abre o WhatsApp.',
+    },
+  ];
+}
+
+/** Respostas prontas pras perguntas que o credor mais faz. */
+const SE_ELE_PERGUNTAR: TopicoAjuda[] = [
+  {
+    titulo: '“É golpe?”',
+    texto: 'Mande o link do site e o nº do processo. A RGT nunca pede dinheiro adiantado.',
+  },
+  {
+    titulo: '“Quanto vocês pagam?”',
+    texto: 'O valor final sai depois da análise do processo; a proposta inicial é uma estimativa.',
   },
 ];
 
@@ -311,10 +349,7 @@ export function TelaHoje({
           <Inbox className="size-6 text-neutral-500" />
         </span>
         <p className="text-base font-semibold text-neutral-900">Pasta vazia hoje</p>
-        <p className="max-w-sm text-sm text-neutral-500">
-          A gestão ainda não mandou credores. Quando mandar, eles aparecem aqui em ordem, com a
-          mensagem pronta.
-        </p>
+        <p className="max-w-sm text-sm text-neutral-700">A gestão ainda não mandou credores.</p>
       </div>
     );
   }
@@ -326,9 +361,9 @@ export function TelaHoje({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* ── Sua lista ── */}
       <section className="min-w-0 self-start rounded-2xl border border-neutral-200 bg-white lg:sticky lg:top-20 lg:col-span-5 xl:col-span-4">
-        <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
-          <h2 className="text-sm font-semibold text-neutral-900">Sua lista</h2>
-          <span className="hidden items-center gap-1 text-[11px] text-neutral-400 sm:flex">
+        <div className="flex items-center justify-between border-b border-neutral-100 px-5 py-4">
+          <h2 className="text-base font-semibold text-neutral-900">Sua lista</h2>
+          <span className="hidden items-center gap-1 text-xs text-neutral-500 sm:flex">
             <Tecla>
               <ArrowUp className="size-3" />
             </Tecla>
@@ -349,15 +384,15 @@ export function TelaHoje({
       {/* ── Foco ── */}
       {foco && (
         <section className="min-w-0 rounded-2xl border border-neutral-200 bg-white lg:col-span-7 xl:col-span-8">
-          <div className="px-5 pt-5 pb-4 sm:px-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-neutral-500">
-                <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium text-neutral-800">
+          <div className="px-5 pt-5 pb-5 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-neutral-600">
+                <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-800">
                   {labelStatus(foco.status)}
                 </span>
                 <span>{foco.recebido}</span>
               </div>
-              <div className="flex items-center gap-1.5 text-xs text-neutral-400">
+              <div className="flex items-center gap-2 text-sm text-neutral-500">
                 {posicao >= 0 && (
                   <span>
                     {posicao + 1} de {pendentesIds.length}{' '}
@@ -384,13 +419,15 @@ export function TelaHoje({
                 </BotaoSeta>
               </div>
             </div>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-neutral-950">
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight text-neutral-950">
               {caixaTitulo(foco.nome)}
             </h2>
-            <p className="mt-1 flex items-start gap-1.5 text-sm text-neutral-500">
-              <Sparkles className="mt-0.5 size-3.5 shrink-0 text-neutral-400" />
-              {foco.motivo}
-            </p>
+            {foco.motivo && (
+              <p className="mt-1.5 flex items-start gap-1.5 text-sm text-neutral-700">
+                <Sparkles className="mt-0.5 size-3.5 shrink-0 text-neutral-400" />
+                {foco.motivo}
+              </p>
+            )}
           </div>
 
           {/* Quatro números */}
@@ -421,25 +458,25 @@ export function TelaHoje({
             />
           </div>
           {foco.numeroProcesso && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-200 px-5 py-2.5 text-xs text-neutral-500 sm:px-6">
-              <FileText className="size-3.5 text-neutral-400" />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-neutral-200 px-5 py-3 text-sm text-neutral-600 sm:px-6">
+              <FileText className="size-4 text-neutral-400" />
               <span className="tabular-nums">Processo {foco.numeroProcesso}</span>
               {foco.tribunal && <span>· {foco.tribunal}</span>}
             </div>
           )}
 
           <div className="grid grid-cols-1 xl:grid-cols-[1fr_15rem]">
-            <div className="min-w-0 px-5 py-5 sm:px-6">
+            <div className="min-w-0 px-5 py-6 sm:px-6">
               {/* 1. Mande a mensagem */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-neutral-900">1. Mande a mensagem</h3>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-base font-semibold text-neutral-900">1. Mande a mensagem</h3>
                 {servem.length > 1 && modelo && (
-                  <label className="flex items-center gap-1.5 text-xs text-neutral-500">
-                    Modelo:
+                  <label className="flex items-center gap-2 text-sm text-neutral-500">
+                    Modelo
                     <select
                       value={modelo.id}
                       onChange={(e) => setEscolha({ lead: foco.id, modelo: e.target.value })}
-                      className="h-7 max-w-52 rounded-md border border-neutral-200 bg-white px-1.5 text-xs text-neutral-800 outline-none focus:border-neutral-900"
+                      className="h-9 max-w-64 rounded-md border border-neutral-200 bg-white px-2 text-sm text-neutral-800 outline-none focus:border-neutral-900"
                     >
                       {servem.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -450,42 +487,48 @@ export function TelaHoje({
                   </label>
                 )}
                 {servem.length <= 1 && modelo && (
-                  <span className="text-xs text-neutral-500">Modelo: {modelo.nome}</span>
+                  <span className="text-sm text-neutral-600">Modelo: {modelo.nome}</span>
                 )}
               </div>
 
-              <div className="mt-3 rounded-xl bg-[#efeae2] p-3 sm:p-4">
+              <div className="mt-4 rounded-xl bg-[#efeae2] p-3 sm:p-4">
                 {mensagem ? (
-                  <div className="ml-auto max-w-[92%] rounded-lg rounded-tr-sm bg-[#d9fdd3] px-3.5 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap text-neutral-900 shadow-sm">
+                  <div className="ml-auto max-w-[92%] rounded-lg rounded-tr-sm bg-[#d9fdd3] px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap text-neutral-900 shadow-sm">
                     {mensagem}
-                    <div className="mt-1 text-right text-[11px] text-neutral-500">
+                    <div className="mt-1 text-right text-xs text-neutral-500">
                       pronto pra enviar
                     </div>
                   </div>
                 ) : (
-                  <p className="py-4 text-center text-sm text-neutral-600">
-                    Nenhum modelo de mensagem serve pra este credor. Peça pra gestão cadastrar um em
-                    Administração → Mensagens.
+                  <p className="py-4 text-center text-sm text-neutral-700">
+                    Nenhum modelo de mensagem serve pra este credor. Peça um à gestão.
                   </p>
                 )}
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="mt-4 flex flex-wrap items-center gap-3">
                 {linkZap ? (
                   <a
                     href={linkZap}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg bg-[#0b0b0c] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-neutral-800 active:scale-[0.97]"
+                    className={cn(buttonVariants({ size: 'lg' }), 'gap-2 font-semibold')}
                   >
                     <IconeWhatsApp className="size-4" />
                     Abrir no WhatsApp
-                    <span className="rounded border border-white/30 px-1 text-[11px] text-white/80">
+                    <span className="rounded border border-white/30 px-1 text-xs text-white">
                       ↵
                     </span>
                   </a>
                 ) : (
-                  <span className="inline-flex items-center gap-2 rounded-lg bg-neutral-100 px-4 py-2.5 text-sm text-neutral-500">
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm',
+                      foco.telefone
+                        ? 'bg-neutral-100 text-neutral-700'
+                        : 'bg-amber-50 font-medium text-amber-800',
+                    )}
+                  >
                     <PhoneOff className="size-4" />
                     {foco.telefone
                       ? 'Sem mensagem pra abrir'
@@ -493,61 +536,57 @@ export function TelaHoje({
                   </span>
                 )}
                 {mensagem && (
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="lg"
+                    className="gap-2"
                     onClick={() =>
                       navigator.clipboard
                         .writeText(mensagem)
                         .then(() => toast.success('Texto copiado'))
                         .catch(() => toast.error('Não consegui copiar. Selecione o texto e copie.'))
                     }
-                    className="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 py-2.5 text-sm font-medium text-neutral-800 transition hover:border-neutral-400"
                   >
                     <Copy className="size-4" />
                     Copiar texto
-                  </button>
+                  </Button>
                 )}
-                <span className="ml-auto text-right text-[11px] leading-tight text-neutral-400">
-                  Dá pra editar no WhatsApp
-                  <br />
-                  antes de enviar
-                </span>
               </div>
 
               {/* 2. O que aconteceu? */}
-              <h3 className="mt-7 text-sm font-semibold text-neutral-900">2. O que aconteceu?</h3>
-              <p className="mt-0.5 text-xs text-neutral-500">
-                Um clique registra, agenda o próximo passo e pula pro próximo credor.
-              </p>
+              <h3 className="mt-8 text-base font-semibold text-neutral-900">2. O que aconteceu?</h3>
               {perguntando === foco.id ? (
-                <div className="mt-3 rounded-xl border border-neutral-900 p-4">
-                  <p className="text-sm font-medium text-neutral-900">
+                <div className="mt-4 rounded-xl border border-neutral-900 p-5">
+                  <p className="text-base font-medium text-neutral-900">
                     Por que ele não quer vender?
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-4 flex flex-wrap gap-2">
                     {MOTIVOS_PERDA.map((m, i) => (
                       <button
                         key={m}
                         type="button"
                         disabled={pendente}
                         onClick={() => registrar('nao_quer', m)}
-                        className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-3 py-1.5 text-xs text-neutral-800 transition hover:border-neutral-900 disabled:opacity-50"
+                        className="inline-flex items-center gap-2 rounded-full border border-neutral-200 px-3.5 py-2 text-sm text-neutral-800 transition hover:border-neutral-900 disabled:opacity-50"
                       >
-                        <span className="text-[10px] text-neutral-400">{i + 1}</span>
+                        <span className="text-xs text-neutral-500">{i + 1}</span>
                         {m}
                       </button>
                     ))}
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-4"
                     onClick={() => setPerguntando(null)}
-                    className="mt-3 text-xs text-neutral-500 underline underline-offset-2"
                   >
                     Voltar (Esc)
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {RESPOSTAS.map((r, i) => {
                     const Icone = r.icone;
                     return (
@@ -557,64 +596,56 @@ export function TelaHoje({
                         disabled={pendente}
                         onClick={() => registrar(r.valor)}
                         className={cn(
-                          'flex flex-col gap-1 rounded-xl border px-4 py-3 text-left transition hover:border-neutral-900 disabled:opacity-50',
+                          'flex items-center justify-between gap-3 rounded-xl border p-4 text-left transition hover:border-neutral-900 disabled:opacity-50',
                           i === 0
                             ? 'border-neutral-900 ring-1 ring-neutral-900'
                             : 'border-neutral-200',
                         )}
                       >
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="flex items-center gap-2 text-sm font-medium text-neutral-900">
-                            {pendente ? <Spinner /> : <Icone className="size-4" />}
-                            {r.titulo}
-                          </span>
-                          <Tecla>{r.tecla}</Tecla>
+                        <span className="flex items-center gap-2.5 text-base font-medium text-neutral-900">
+                          {pendente ? <Spinner /> : <Icone className="size-4" />}
+                          {r.titulo}
                         </span>
-                        <span className="text-xs text-neutral-500">{r.depois(emConversa)}</span>
+                        <Tecla>{r.tecla}</Tecla>
                       </button>
                     );
                   })}
                 </div>
               )}
+
+              {/* O que cada botão faz (antes, uma linha cinza embaixo de cada
+                  um) e as teclas: abre com clique, não com o mouse em cima. */}
+              <ComoFunciona className="mt-4" topicos={topicosPasso2(emConversa)} />
             </div>
 
             {/* Lateral */}
-            <aside className="border-t border-neutral-200 px-5 py-5 sm:px-6 xl:border-t-0 xl:border-l">
-              <h3 className="text-xs font-semibold text-neutral-900">Histórico</h3>
+            <aside className="border-t border-neutral-200 px-5 py-6 sm:px-6 xl:border-t-0 xl:border-l">
+              <h3 className="text-base font-semibold text-neutral-900">Histórico</h3>
               <Historico itens={historico?.lead === foco.id ? historico.itens : null} />
 
-              <div className="mt-5 rounded-lg bg-neutral-50 p-3">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
-                  <Lightbulb className="size-3.5" />
-                  Se ele perguntar
-                </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-                  “É golpe?” → mande o link do site e o nº do processo. A RGT nunca pede dinheiro
-                  adiantado.
-                </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-neutral-600">
-                  “Quanto vocês pagam?” → o valor final sai depois da análise do processo; a
-                  proposta inicial é uma estimativa.
-                </p>
-              </div>
+              {/* Respostas prontas: fechadas, abrem com um clique (limpeza
+                  visual, 22/12/2026). Antes era uma caixa sempre aberta. */}
+              <ComoFunciona titulo="Se ele perguntar" className="mt-6" topicos={SE_ELE_PERGUNTAR} />
 
-              <div className="mt-5 flex flex-col gap-2.5 text-sm">
-                <button
+              <div className="mt-6 flex flex-col gap-2">
+                <Button
                   type="button"
+                  variant="outline"
+                  className="h-auto justify-start gap-2 py-2 text-left whitespace-normal"
                   onClick={() => setRetornoDe({ id: foco.id, nome: foco.nome })}
-                  className="flex items-center gap-2 text-left text-neutral-700 hover:text-neutral-950"
                 >
-                  <CalendarClock className="size-4 text-neutral-400" />
+                  <CalendarClock className="size-4 text-neutral-500" />
                   Marcar retorno pra outro dia
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  className="h-auto justify-start gap-2 py-2 text-left whitespace-normal"
                   onClick={() => setEditando(true)}
-                  className="flex items-center gap-2 text-left text-neutral-700 hover:text-neutral-950"
                 >
-                  <Pencil className="size-4 text-neutral-400" />
+                  <Pencil className="size-4 text-neutral-500" />
                   Editar dados do credor
-                </button>
+                </Button>
               </div>
             </aside>
           </div>
@@ -645,12 +676,13 @@ export function TelaHoje({
 
 function Tecla({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-neutral-200 px-1 text-[11px] text-neutral-500">
+    <span className="inline-flex h-6 min-w-6 items-center justify-center rounded border border-neutral-200 px-1 text-xs text-neutral-600">
       {children}
     </span>
   );
 }
 
+/** Ícone + palavra: só a seta não diz o que faz (limpeza visual, 22/12/2026). */
 function BotaoSeta({
   rotulo,
   onClick,
@@ -661,14 +693,10 @@ function BotaoSeta({
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={rotulo}
-      onClick={onClick}
-      className="flex size-8 items-center justify-center rounded-md border border-neutral-200 text-neutral-500 transition hover:border-neutral-400 hover:text-neutral-900"
-    >
+    <Button type="button" variant="outline" size="sm" onClick={onClick}>
       {children}
-    </button>
+      {rotulo}
+    </Button>
   );
 }
 
@@ -688,23 +716,25 @@ function Numero({
   pequeno?: boolean;
 }) {
   return (
-    <div className="min-w-0 border-neutral-200 px-5 py-3.5 not-last:border-r sm:px-6 [&:nth-child(2)]:max-md:border-r-0">
-      <div className="text-xs text-neutral-500">{rotulo}</div>
+    <div className="min-w-0 border-neutral-200 px-5 py-4 not-last:border-r sm:px-6 [&:nth-child(2)]:max-md:border-r-0">
+      <div className="text-sm text-neutral-500">{rotulo}</div>
       {valor ? (
         <div
           className={cn(
             'mt-1 font-semibold text-neutral-950 tabular-nums',
-            pequeno ? 'text-sm' : 'text-lg',
+            pequeno ? 'text-base' : 'text-lg',
           )}
         >
           {valor}
         </div>
       ) : (
-        <div className={cn('mt-1 text-sm', alerta ? 'text-amber-700' : 'text-neutral-400')}>
+        <div
+          className={cn('mt-1 text-sm', alerta ? 'font-medium text-amber-700' : 'text-neutral-500')}
+        >
           {vazio}
         </div>
       )}
-      {sub && <div className="mt-0.5 text-xs text-emerald-700">{sub}</div>}
+      {sub && <div className="mt-0.5 text-sm text-green-700">{sub}</div>}
     </div>
   );
 }
@@ -723,11 +753,11 @@ function GrupoLista({
   const router = useRouter();
   if (!itens.length) return null;
   return (
-    <div className="mt-3">
-      <div className="px-2 pb-1 text-xs text-neutral-500">
-        {titulo} <span className="ml-1 text-neutral-400">{itens.length}</span>
+    <div className="mt-4">
+      <div className="px-3 pb-1.5 text-sm font-medium text-neutral-700">
+        {titulo} <span className="ml-1 font-normal text-neutral-500">{itens.length}</span>
       </div>
-      <ul className="flex flex-col gap-0.5">
+      <ul className="flex flex-col gap-1">
         {itens.map((it) => {
           const ativo = it.id === focoId;
           const feito = it.grupo === 'feitos';
@@ -745,7 +775,7 @@ function GrupoLista({
                 onClick={() => router.replace(href(it.id), { scroll: false })}
                 aria-current={ativo ? 'true' : undefined}
                 className={cn(
-                  'flex w-full items-start gap-2.5 rounded-xl border px-2.5 py-2.5 text-left transition',
+                  'flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition',
                   ativo ? 'border-neutral-900 bg-white' : 'border-transparent hover:bg-neutral-50',
                 )}
               >
@@ -754,7 +784,7 @@ function GrupoLista({
                   <span
                     className={cn(
                       'block truncate text-sm font-medium',
-                      feito ? 'text-neutral-400 line-through' : 'text-neutral-900',
+                      feito ? 'text-neutral-500 line-through' : 'text-neutral-900',
                     )}
                   >
                     {caixaTitulo(it.nome)}
@@ -765,11 +795,9 @@ function GrupoLista({
                   <span
                     className={cn(
                       'block text-sm tabular-nums',
-                      feito
-                        ? 'text-neutral-400'
-                        : it.valor === null
-                          ? 'text-neutral-400'
-                          : 'font-medium text-neutral-900',
+                      feito || it.valor === null
+                        ? 'text-neutral-500'
+                        : 'font-medium text-neutral-900',
                     )}
                   >
                     {it.valor === null ? 'sem valor' : BRL.format(it.valor)}
@@ -779,7 +807,7 @@ function GrupoLista({
                       className={cn(
                         'block text-xs',
                         !feito && it.seloAlerta ? 'text-amber-700' : 'text-neutral-500',
-                        !feito && it.grupo === 'retomar' && it.seloAlerta && 'text-red-600',
+                        !feito && it.grupo === 'retomar' && it.seloAlerta && 'text-red-700',
                       )}
                     >
                       {feito ? it.feitoEm : it.selo}
@@ -797,7 +825,7 @@ function GrupoLista({
 
 function IconeItem({ item, ativo }: { item: ItemTela; ativo: boolean }) {
   const cls = 'mt-0.5 size-4 shrink-0';
-  if (item.grupo === 'feitos') return <CircleCheck className={cn(cls, 'text-emerald-600')} />;
+  if (item.grupo === 'feitos') return <CircleCheck className={cn(cls, 'text-green-600')} />;
   if (item.grupo === 'agora') return <AlarmClock className={cn(cls, 'text-amber-600')} />;
   if (item.grupo === 'retomar')
     return <RotateCcw className={cn(cls, item.seloAlerta ? 'text-red-600' : 'text-neutral-400')} />;
@@ -805,15 +833,15 @@ function IconeItem({ item, ativo }: { item: ItemTela; ativo: boolean }) {
   return ativo ? (
     <CircleDot className={cn(cls, 'text-neutral-900')} />
   ) : (
-    <Circle className={cn(cls, 'text-neutral-300')} />
+    <Circle className={cn(cls, 'text-neutral-400')} />
   );
 }
 
 function Historico({ itens }: { itens: ItemHistorico[] | null }) {
-  if (itens === null) return <p className="mt-2 text-xs text-neutral-400">Carregando…</p>;
-  if (!itens.length) return <p className="mt-2 text-xs text-neutral-400">Nada registrado ainda.</p>;
+  if (itens === null) return <p className="mt-3 text-sm text-neutral-500">Carregando…</p>;
+  if (!itens.length) return <p className="mt-3 text-sm text-neutral-500">Nada registrado ainda.</p>;
   return (
-    <ol className="mt-2 flex flex-col gap-3">
+    <ol className="mt-3 flex flex-col gap-3">
       {itens.slice(0, 6).map((h, i) => (
         <li key={`${h.quando}-${i}`} className="flex gap-2">
           <span
@@ -823,8 +851,8 @@ function Historico({ itens }: { itens: ItemHistorico[] | null }) {
             )}
           />
           <span className="min-w-0">
-            <span className="block text-xs text-neutral-800">{h.texto}</span>
-            <span className="block text-[11px] text-neutral-400">
+            <span className="block text-sm text-neutral-800">{h.texto}</span>
+            <span className="block text-sm text-neutral-600">
               {horaSP.format(new Date(h.quando))}
               {h.detalhe ? ` · ${h.detalhe}` : ''}
             </span>

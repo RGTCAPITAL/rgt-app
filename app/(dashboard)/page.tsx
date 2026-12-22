@@ -51,7 +51,6 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { KpiTile, SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
-import { cn } from '@/lib/utils';
 
 type UsuarioComPerfil = {
   nome: string | null;
@@ -100,10 +99,9 @@ function fmtRel(iso: string): string {
 }
 function classesEtapa(etapa: string): string {
   if (etapa === 'finalizada')
-    return 'border-transparent bg-emerald-100 text-emerald-800 hover:bg-emerald-100';
-  if (etapa === 'cancelada') return 'border-transparent bg-red-100 text-red-800 hover:bg-red-100';
-  if (etapa === 'pagamento')
-    return 'border-transparent bg-blue-100 text-blue-800 hover:bg-blue-100';
+    return 'border-transparent bg-green-50 text-green-700 hover:bg-green-50';
+  if (etapa === 'cancelada') return 'border-transparent bg-red-50 text-red-700 hover:bg-red-50';
+  if (etapa === 'pagamento') return 'border-transparent bg-sky-50 text-sky-700 hover:bg-sky-50';
   return 'border-transparent bg-neutral-100 text-neutral-700 hover:bg-neutral-100';
 }
 
@@ -244,7 +242,7 @@ export default async function DashboardPage({
           titulo="Suas operações recentes"
           icon={Sparkles}
           ops={(minhas ?? []).slice(0, 5)}
-          vazio="Você ainda não cadastrou nenhuma operação. Comece pelo botão acima."
+          vazio="Nenhuma operação ainda. Use o botão Nova operação, no alto."
         />
       </div>
     );
@@ -408,12 +406,16 @@ export default async function DashboardPage({
   const atencao = montarAtencao(ops, semDono, agora);
   const ultimoRobo = ultimaColeta.data?.terminado_em ?? null;
   const roboAtrasado = !ultimoRobo || diasDesde(ultimoRobo, agora) >= 2;
-  const rodape = {
-    texto: ultimoRobo
-      ? `Robô do Diário rodou por último ${quandoCurto(ultimoRobo, hoje)}${roboAtrasado ? ' · está parado há mais de um dia' : ''}`
-      : 'O robô do Diário ainda não rodou nenhuma vez',
-    alerta: roboAtrasado,
-  };
+  // Limpeza visual (22/12/2026): o rodapé do robô só aparece quando ele atrasa.
+  // Rodando em dia, não aparece texto.
+  const rodape = roboAtrasado
+    ? {
+        texto: ultimoRobo
+          ? `Robô do Diário parado desde ${quandoCurto(ultimoRobo, hoje)}`
+          : 'O robô do Diário ainda não rodou',
+        alerta: true,
+      }
+    : null;
 
   // ── Operações (agora): as mais paradas primeiro ──
   const linhasTabela: LinhaOpTabela[] = opsAbertas
@@ -498,6 +500,7 @@ export default async function DashboardPage({
             subTom: bancoSemana.count ? 'bom' : undefined,
             href: '/admin/prospeccao',
             icon: ICONES_REGUA.banco,
+            tom: 'banco',
           },
           {
             titulo: 'Nas pastas',
@@ -506,6 +509,7 @@ export default async function DashboardPage({
             subTom: semDono.qtd > 0 ? 'alerta' : undefined,
             href: semDono.qtd > 0 ? '/crm?dono=sem-dono' : '/crm',
             icon: ICONES_REGUA.pastas,
+            tom: 'crm',
           },
           {
             titulo: 'Em conversa',
@@ -513,6 +517,7 @@ export default async function DashboardPage({
             sub: `${num(comDono.novos)} ${comDono.novos === 1 ? 'novo esperando' : 'novos esperando'}`,
             href: '/crm',
             icon: ICONES_REGUA.conversa,
+            tom: 'crm',
           },
           {
             titulo: 'Proposta enviada',
@@ -520,6 +525,7 @@ export default async function DashboardPage({
             sub: reais(valorPropostas),
             href: '/crm',
             icon: ICONES_REGUA.proposta,
+            tom: 'crm',
           },
           {
             titulo: 'Operações abertas',
@@ -527,6 +533,7 @@ export default async function DashboardPage({
             sub: reais(aberto.valor),
             href: '/operacoes',
             icon: ICONES_REGUA.operacoes,
+            tom: 'operacoes',
           },
           {
             titulo: 'Prontas pra pagar',
@@ -534,16 +541,17 @@ export default async function DashboardPage({
             sub: reais(pagar.valor),
             href: '/operacoes?etapa=pagamento',
             icon: ICONES_REGUA.pagar,
+            tom: 'operacoes',
           },
         ]}
       />
 
-      <div className="mt-6 grid grid-cols-1 gap-7 lg:grid-cols-12 lg:gap-6">
+      <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="min-w-0 lg:col-span-7">
           <PedeAtencao itens={atencao} rodape={rodape} />
           <OperacoesAndamento linhas={linhasTabela} total={aberto} />
         </div>
-        <aside className="min-w-0 space-y-7 lg:col-span-5">
+        <aside className="min-w-0 space-y-8 lg:col-span-5">
           <EquipeHoje pessoas={equipe} periodo={periodo} />
           <OQueMudou periodo={periodo} placar={placar} eventos={mudancas} hoje={hoje} />
         </aside>
@@ -592,62 +600,35 @@ function SectionOps({
   ops,
   vazio,
   icon: Icon,
-  color = 'neutral',
 }: {
   titulo: string;
   descricao?: string;
   ops: OpResumo[];
   vazio: string;
   icon: LucideIcon;
-  color?: 'emerald' | 'amber' | 'blue' | 'violet' | 'neutral';
 }) {
-  const headerBg: Record<string, string> = {
-    emerald: 'bg-emerald-50 text-emerald-700',
-    amber: 'bg-amber-50 text-amber-800',
-    blue: 'bg-blue-50 text-blue-700',
-    violet: 'bg-violet-50 text-violet-700',
-    neutral: 'bg-neutral-50 text-neutral-700',
-  };
-  const borderColor: Record<string, string> = {
-    emerald: 'border-l-emerald-500',
-    amber: 'border-l-amber-500',
-    blue: 'border-l-blue-500',
-    violet: 'border-l-violet-500',
-    neutral: 'border-l-neutral-400',
-  };
-  const iconBg: Record<string, string> = {
-    emerald: 'bg-emerald-100 text-emerald-700',
-    amber: 'bg-amber-100 text-amber-700',
-    blue: 'bg-blue-100 text-blue-700',
-    violet: 'bg-violet-100 text-violet-700',
-    neutral: 'bg-neutral-200 text-neutral-700',
-  };
-
+  // Limpeza visual (22/12/2026): título simples, sem faixa colorida (as cores
+  // emerald/blue/violet de antes nem eram usadas e o globals.css as pintava de
+  // cinza). Cor só no selo da etapa, com significado.
   return (
     <section className="mt-8">
-      <div
-        className={cn(
-          'mb-3 flex items-center gap-3 rounded-lg border-l-4 px-4 py-3',
-          headerBg[color],
-          borderColor[color],
-        )}
-      >
-        <span className={cn('flex size-8 items-center justify-center rounded-full', iconBg[color])}>
+      <div className="mb-3 flex items-center gap-3">
+        <span className="flex size-9 items-center justify-center rounded-full bg-neutral-100 text-neutral-700">
           <Icon className="size-4" />
         </span>
         <div>
-          <h2 className="text-sm font-semibold">{titulo}</h2>
-          {descricao && <p className="text-xs opacity-80">{descricao}</p>}
+          <h2 className="text-lg font-semibold text-neutral-950">{titulo}</h2>
+          {descricao && <p className="text-sm text-neutral-700">{descricao}</p>}
         </div>
       </div>
       {ops.length === 0 ? (
         vazio ? (
           <Card className="items-center py-10 text-center">
-            <CardContent className="flex flex-col items-center gap-2">
+            <CardContent className="flex flex-col items-center gap-3">
               <div className="flex size-10 items-center justify-center rounded-full bg-neutral-100">
                 <Inbox className="size-5 text-neutral-500" />
               </div>
-              <p className="text-sm text-neutral-600">{vazio}</p>
+              <p className="text-sm text-neutral-700">{vazio}</p>
             </CardContent>
           </Card>
         ) : null
@@ -658,28 +639,26 @@ function SectionOps({
               <Link
                 key={op.id}
                 href={`/operacoes/${op.id}`}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-emerald-50/60 sm:flex-nowrap"
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3.5 transition-colors hover:bg-neutral-50 sm:flex-nowrap"
               >
                 <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
-                  <div className="font-medium break-all text-neutral-900">{op.numero_processo}</div>
-                  <div className="truncate text-xs text-neutral-500">
+                  <div className="font-medium break-all text-neutral-950">{op.numero_processo}</div>
+                  <div className="truncate text-sm text-neutral-600">
                     {op.cedente_nome} ·{' '}
                     {TIPOS_ATIVO.find((t) => t.value === op.tipo)?.label ?? op.tipo}
                   </div>
                 </div>
                 <div className="shrink-0 sm:text-right">
-                  <div className="font-medium text-neutral-900">
+                  <div className="font-semibold whitespace-nowrap text-neutral-950 tabular-nums">
                     {fmtBRL(Number(op.valor_total))}
                   </div>
-                  <div className="text-xs text-neutral-500">{op.dono?.nome ?? '—'}</div>
+                  <div className="text-sm text-neutral-600">{op.dono?.nome ?? '—'}</div>
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-0.5">
+                <div className="flex shrink-0 flex-col items-end gap-1">
                   <Badge className={classesEtapa(op.etapa_atual)}>
                     {labelEtapa(op.etapa_atual)}
                   </Badge>
-                  <span className="text-[10px] tracking-wide text-neutral-400 uppercase">
-                    {fmtRel(op.updated_at)}
-                  </span>
+                  <span className="text-xs text-neutral-500">{fmtRel(op.updated_at)}</span>
                 </div>
               </Link>
             ))}

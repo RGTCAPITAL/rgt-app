@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { SectionHero } from '@/components/ui/section-hero';
 import { DEF_SERIES, SERIES } from '@/lib/indices/series';
 import { IndicesPainel, type ResumoSerie } from './indices-painel';
@@ -22,7 +23,7 @@ export default async function IndicesPage() {
   if (role !== 'admin' && role !== 'gestao') {
     return (
       <div className="mx-auto max-w-2xl">
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-6 text-sm text-amber-900">
           Apenas admin ou gestão pode ver os índices econômicos.
         </div>
       </div>
@@ -64,11 +65,15 @@ export default async function IndicesPage() {
 
   return (
     <div>
+      {/* Os dois parágrafos cinza do rodapé foram para o "Como funciona"
+          (22/12/2026). */}
       <SectionHero
         title="Índices econômicos"
-        subtitle="Séries do BCB e do IBGE usadas na correção dos valores."
+        subtitle="Séries do BCB e IBGE para corrigir valores."
         tom="ardosia"
-      />
+      >
+        <ComoFunciona sobreCor topicos={TOPICOS_INDICES} />
+      </SectionHero>
 
       {/* hojeIso vem do servidor de propósito: `new Date()` num componente
           cliente roda no fuso do navegador e pode discordar do servidor na
@@ -77,3 +82,26 @@ export default async function IndicesPage() {
     </div>
   );
 }
+
+const TOPICOS_INDICES: TopicoAjuda[] = [
+  {
+    titulo: 'Sincronização',
+    texto:
+      'Automática, todo dia às 12h (horário de Brasília), com carga completa nos dois primeiros dias do mês para pegar revisão de valor antigo. O botão "Sincronizar" serve para forçar na hora.',
+  },
+  {
+    titulo: 'Mês em curso',
+    texto:
+      'É sempre descartado: a série da Selic devolve o mês corrente ainda acumulando, e gravá-lo faria a correção sair a menor.',
+  },
+  {
+    titulo: 'Número-índice (IPCA)',
+    texto:
+      'Onde há número-índice, o fator vira uma divisão só, porque encadear variações arredondadas acumula erro em créditos antigos.',
+  },
+  {
+    titulo: 'Série atrasada',
+    texto:
+      'Se uma série fica atrasada demais, a precificação recusa o cálculo. O aviso aparece nesta tela antes disso.',
+  },
+];

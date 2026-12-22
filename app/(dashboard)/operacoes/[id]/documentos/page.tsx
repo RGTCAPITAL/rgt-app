@@ -149,8 +149,8 @@ export default async function DocumentosPage({
         Voltar à operação
       </Link>
       <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Documentos</h1>
-      <p className="mt-1 mb-6 text-sm text-neutral-500">
-        {op.cedente_nome} · {op.numero_processo}
+      <p className="mt-1 mb-8 text-base text-neutral-600">
+        {op.cedente_nome} · <span className="font-mono text-sm">{op.numero_processo}</span>
       </p>
 
       <PainelDocumentos

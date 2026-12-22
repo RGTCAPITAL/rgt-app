@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Check, Eye, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -75,30 +76,15 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-600">
-        <div className="mb-2 font-medium text-neutral-900">Como o sistema escolhe o texto</div>
+    <div className="space-y-5">
+      {/* A regra de escolha abre no clique (limpeza visual, 22/12). As variáveis
+          aparecem dentro do modelo que está sendo editado, onde são usadas. */}
+      <ComoFunciona titulo="Como o sistema escolhe o texto" topicos={TOPICOS_ESCOLHA}>
         <p>
           Ao clicar no WhatsApp de um credor, o sistema usa o primeiro modelo ativo cujos dados
-          aquele credor tem. Um credor sem valor cadastrado recebe a versão que não cita valor —
-          assim a mensagem nunca sai com buraco.
+          aquele credor tem.
         </p>
-        <p className="mt-2">
-          Credor que já saiu de Novo recebe o texto marcado “para credor já contatado”: é a retomada
-          que o follow-up automático manda usar. Sem nenhum desses ativo, ele recebe o de primeiro
-          contato.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
-          {VARIAVEIS_DISPONIVEIS.map((v) => (
-            <span key={v.chave}>
-              <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[11px]">
-                {v.chave}
-              </code>
-              <span className="ml-1.5 text-neutral-500">{v.descricao}</span>
-            </span>
-          ))}
-        </div>
-      </div>
+      </ComoFunciona>
 
       {modelos.map((m) => {
         const aberto = editando === m.id;
@@ -107,7 +93,7 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
 
         return (
           <Card key={m.id} className={m.ativo ? '' : 'opacity-60'}>
-            <CardContent className="space-y-3 pt-5">
+            <CardContent className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   {aberto ? (
@@ -123,25 +109,25 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
                     </div>
                   ) : (
                     <>
-                      <div className="text-sm font-semibold text-neutral-900">{m.nome}</div>
-                      <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px] text-neutral-500">
+                      <div className="text-base font-semibold text-neutral-900">{m.nome}</div>
+                      <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-medium text-neutral-700">
                         {m.requer_valor && (
-                          <span className="rounded bg-neutral-100 px-1.5 py-0.5">
+                          <span className="rounded-md bg-neutral-100 px-2 py-1">
                             só para credor com valor
                           </span>
                         )}
                         {m.requer_ente && (
-                          <span className="rounded bg-neutral-100 px-1.5 py-0.5">
+                          <span className="rounded-md bg-neutral-100 px-2 py-1">
                             só para credor com devedor
                           </span>
                         )}
                         {m.uso === 'retomada' && (
-                          <span className="rounded bg-neutral-100 px-1.5 py-0.5">
+                          <span className="rounded-md bg-neutral-100 px-2 py-1">
                             para credor já contatado
                           </span>
                         )}
                         {!m.ativo && (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
+                          <span className="rounded-md bg-amber-100 px-2 py-1 text-amber-800">
                             desativado
                           </span>
                         )}
@@ -169,7 +155,7 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
               </div>
 
               {aberto ? (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="flex flex-col gap-1.5">
                     <Label htmlFor={`texto-${m.id}`}>Texto</Label>
                     <Textarea
@@ -178,22 +164,39 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
                       onChange={(e) => setTexto(e.target.value)}
                       rows={9}
                       disabled={pending}
-                      className="font-mono text-xs"
+                      className="font-mono text-sm"
                     />
                     <span
-                      className={`text-[11px] ${excedeu ? 'font-medium text-red-600' : 'text-neutral-400'}`}
+                      className={`text-sm ${excedeu ? 'font-medium text-red-700' : 'text-neutral-500'}`}
                     >
                       {texto.length} de {LIMITE} caracteres
                       {excedeu && ' — o WhatsApp corta mensagem longa no link'}
                     </span>
                   </div>
 
-                  <div className="rounded-md border border-blue-200 bg-blue-50 p-3">
-                    <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-blue-900">
-                      <Eye className="size-3" />
+                  {/* As variáveis ficam aqui, onde se escreve o texto. */}
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium text-neutral-900">
+                      Variáveis que você pode usar
+                    </p>
+                    <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                      {VARIAVEIS_DISPONIVEIS.map((v) => (
+                        <li key={v.chave}>
+                          <code className="rounded bg-neutral-100 px-1.5 py-0.5 font-mono text-sm text-neutral-900">
+                            {v.chave}
+                          </code>
+                          <span className="ml-1.5 text-neutral-700">{v.descricao}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="rounded-lg border border-neutral-200 bg-neutral-50 p-4">
+                    <div className="mb-2 flex items-center gap-1.5 text-sm font-medium text-neutral-700">
+                      <Eye className="size-4" />
                       Como fica para {EXEMPLO.nome}
                     </div>
-                    <p className="text-xs whitespace-pre-wrap text-blue-900">{previa}</p>
+                    <p className="text-sm whitespace-pre-wrap text-neutral-900">{previa}</p>
                   </div>
 
                   <div className="flex justify-end gap-2">
@@ -213,7 +216,9 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
                   </div>
                 </div>
               ) : (
-                <p className="text-xs whitespace-pre-wrap text-neutral-600">{m.texto}</p>
+                <p className="text-sm leading-relaxed whitespace-pre-wrap text-neutral-700">
+                  {m.texto}
+                </p>
               )}
             </CardContent>
           </Card>
@@ -222,3 +227,15 @@ export function ListaModelos({ modelos }: { modelos: ModeloRow[] }) {
     </div>
   );
 }
+
+const TOPICOS_ESCOLHA: TopicoAjuda[] = [
+  {
+    titulo: 'Credor sem valor cadastrado',
+    texto: 'Recebe a versão que não cita valor, assim a mensagem nunca sai com buraco.',
+  },
+  {
+    titulo: 'Credor já contatado',
+    texto:
+      'Se já saiu de Novo, recebe o texto marcado “para credor já contatado”: é a retomada que o follow-up automático manda usar. Sem nenhum desses ativo, ele recebe o de primeiro contato.',
+  },
+];

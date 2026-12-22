@@ -13,12 +13,17 @@ import {
   MessageCircle,
   Plus,
   Scale,
+  UserCheck,
   Wallet,
 } from 'lucide-react';
-import { TOPO, TEXTO } from '@/components/ui/tons';
+import { buttonVariants } from '@/components/ui/button';
+import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
+import { classeBotaoTopo } from '@/components/ui/section-hero';
+import { CARTAO_VIVO, ICONE, TOPO, TEXTO, type Tom } from '@/components/ui/tons';
 import { separarCargo } from '@/lib/crm/pastas';
 import {
   PERIODOS,
+  PRAZO_ETAPA,
   TRILHO,
   labelPeriodo,
   passouDoPrazo,
@@ -31,12 +36,15 @@ import {
   type Placar,
   type SituacaoPessoa,
 } from '@/lib/painel/painel-dono';
+import { META_DIARIA } from '@/lib/prospeccao/distribuir';
 import { cn } from '@/lib/utils';
 
 /**
- * Peças do painel do dono (maquete dashboard-1, aprovada em 16/12/2026).
- * Fora do hero tudo é neutro: preto = ação, âmbar = atenção, vermelho =
- * atraso, verde = feito/pago.
+ * Peças do painel do dono (maquete dashboard-1, aprovada em 16/12/2026;
+ * limpeza visual de 22/12/2026: menos texto, letra maior, cartões soltos).
+ * Cor só com significado: preto = ação, âmbar = atenção, vermelho = atraso,
+ * verde = feito/pago, azul = link. O ícone dos números leva a cor da área
+ * para onde o número leva (tons.ts).
  */
 
 function num(n: number): string {
@@ -84,86 +92,106 @@ export function HeroInicio({
   return (
     <section
       className={cn(
-        'mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 rounded-2xl px-6 py-5 text-white sm:px-7',
+        'mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-5 rounded-2xl px-6 py-6 text-white sm:px-8 sm:py-7',
         TOPO.inicio,
       )}
     >
       <div className="min-w-0">
-        <div className="text-xs font-medium tracking-[0.08em] text-white/75 uppercase">
+        <div className="text-sm font-medium text-white first-letter:uppercase">
           {dataLonga.format(agora)}
         </div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[26px]">
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
           {saudacao(agora)}
           {primeiroNome ? `, ${primeiroNome}` : ''}.
         </h1>
-        <p className="mt-1 text-sm text-white/75">
-          <span className="font-semibold text-white">
+        {/* Limpeza visual (22/12/2026): uma linha curta em branco cheio. A frase
+            "A equipe já trabalhou X de Y credores hoje" virou o rótulo do fim. */}
+        <p className="mt-1 text-base text-white">
+          <span className="font-semibold">
             {pendencias === 0
-              ? 'Nada pede sua decisão agora.'
+              ? 'Nada pede sua decisão'
               : pendencias === 1
-                ? '1 coisa pede sua decisão.'
-                : `${pendencias} coisas pedem sua decisão.`}
+                ? '1 coisa pede sua decisão'
+                : `${pendencias} coisas pedem sua decisão`}
           </span>
           {nasPastas > 0 && (
             <>
-              {' '}
-              A equipe já trabalhou{' '}
-              <span className="font-semibold text-white tabular-nums">
+              {' · '}Equipe hoje:{' '}
+              <span className="font-semibold tabular-nums">
                 {num(trabalhados)} de {num(nasPastas)}
               </span>{' '}
-              credores hoje.
+              credores
             </>
           )}
         </p>
+        <ComoFunciona sobreCor className="mt-3" topicos={TOPICOS_PAINEL} />
       </div>
-      <div className="flex flex-col items-start gap-2 lg:items-end">
-        <div className="flex flex-wrap items-center gap-2">
-          <nav
-            aria-label="Período"
-            className="flex rounded-lg border border-white/15 bg-white/10 p-0.5 text-[12.5px]"
-          >
-            {PERIODOS.map((p) => {
-              const ativo = p.value === periodo;
-              return (
-                <Link
-                  key={p.value}
-                  href={p.value === 'hoje' ? '/' : `/?periodo=${p.value}`}
-                  aria-current={ativo ? 'page' : undefined}
-                  className={cn(
-                    'rounded-md px-3 py-1.5 transition-colors',
-                    ativo
-                      ? cn('bg-white font-semibold', TEXTO.inicio)
-                      : 'text-white/75 hover:text-white',
-                  )}
-                >
-                  {p.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <Link
-            href="/operacoes/nova"
-            className={cn(
-              'flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-[13px] font-semibold shadow-sm transition hover:bg-white/90',
-              TEXTO.inicio,
-            )}
-          >
-            <Plus className="size-3.5" />
-            Nova operação
-          </Link>
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-white/75">
-          <CalendarRange className="size-3 shrink-0" />
-          <span>
-            O período muda <b className="font-semibold text-white">Equipe</b> e{' '}
-            <b className="font-semibold text-white">O que mudou</b>. O que está aberto agora não
-            muda.
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <nav
+          aria-label="Período"
+          className="flex rounded-lg border border-white/15 bg-white/10 p-0.5 text-sm"
+        >
+          {PERIODOS.map((p) => {
+            const ativo = p.value === periodo;
+            return (
+              <Link
+                key={p.value}
+                href={p.value === 'hoje' ? '/' : `/?periodo=${p.value}`}
+                aria-current={ativo ? 'page' : undefined}
+                className={cn(
+                  'rounded-md px-3 py-2 transition-colors',
+                  ativo
+                    ? cn('bg-white font-semibold', TEXTO.inicio)
+                    : 'text-white hover:bg-white/15',
+                )}
+              >
+                {p.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <Link href="/operacoes/nova" className={classeBotaoTopo('inicio')}>
+          <Plus className="size-4" />
+          Nova operação
+        </Link>
       </div>
     </section>
   );
 }
+
+/**
+ * O "como funciona" da tela inteira, que antes ficava espalhado em frases
+ * cinzas (período, critério do "Pede sua atenção", ordem da tabela, meta e
+ * legenda do trilho). Abre só com clique.
+ */
+const TOPICOS_PAINEL: TopicoAjuda[] = [
+  {
+    titulo: 'Os seis números',
+    texto:
+      'Mostram o que está aberto agora, do Banco ao pagamento. Clique num número para abrir a lista.',
+  },
+  {
+    titulo: 'Hoje, 7 dias, 30 dias, Este mês',
+    texto: 'O período muda só Equipe e O que mudou. O resto é sempre o que está aberto agora.',
+  },
+  {
+    titulo: 'Pede sua atenção',
+    texto: `DD parada há mais de ${PRAZO_ETAPA.due_diligence_juridica} dias, aceite sem resposta há mais de ${PRAZO_ETAPA.aceite} dias e credor sem dono. Some quando alguém resolve. Se o robô do Diário ficar mais de um dia sem rodar, o aviso aparece aqui também.`,
+  },
+  {
+    titulo: 'Operações em andamento',
+    texto: `As mais paradas aparecem primeiro. Dias em vermelho passaram do prazo. A barrinha mostra a etapa: ${TRILHO.map((e) => e.label).join(' · ')}.`,
+  },
+  {
+    titulo: 'Equipe',
+    texto: `Credores trabalhados no período, contra a meta de ${META_DIARIA} por dia útil.`,
+  },
+  {
+    titulo: 'O que mudou',
+    texto:
+      'Credor que mudou de etapa, operação que andou e processo novo trazido pelo robô do Diário.',
+  },
+];
 
 // ───────── Régua do Banco ao pagamento ─────────
 
@@ -177,6 +205,8 @@ export type PassoRegua = {
   subTom?: 'alerta' | 'bom';
   href: string;
   icon: LucideIcon;
+  /** Cor do ícone: a da área para onde o número leva (Banco, CRM, Operações). */
+  tom: Tom;
 };
 
 export const ICONES_REGUA = {
@@ -188,52 +218,55 @@ export const ICONES_REGUA = {
   pagar: Wallet,
 };
 
+/**
+ * Seis cartões soltos, do Banco ao pagamento (estilo Direct Data): ícone na
+ * bolinha colorida, número grande, rótulo curto e uma linha embaixo. A linha
+ * de baixo nunca corta: valor em reais aparece sempre com centavos.
+ * Só ficam em 6 colunas a partir de 1400px; abaixo disso, 3 por linha, para o
+ * valor ter espaço.
+ */
 export function ReguaDoFluxo({ passos }: { passos: PassoRegua[] }) {
   return (
-    <>
-      <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
-        <PilulaAgora />o que está aberto neste momento · não depende do período · cada número abre a
-        lista
-      </div>
-      <nav
-        aria-label="Do Banco de processos ao pagamento"
-        className="grid grid-cols-2 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm sm:grid-cols-3 lg:grid-cols-6"
-      >
-        {passos.map((p, i) => {
-          const Icon = p.icon;
-          return (
-            <Link
-              key={p.titulo}
-              href={p.href}
+    <nav
+      aria-label="Do Banco de processos ao pagamento"
+      className="grid grid-cols-2 gap-4 min-[1400px]:grid-cols-6 sm:grid-cols-3"
+    >
+      {passos.map((p) => {
+        const Icon = p.icon;
+        return (
+          <Link
+            key={p.titulo}
+            href={p.href}
+            className={cn(
+              'flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-5 shadow-sm',
+              CARTAO_VIVO,
+            )}
+          >
+            <span
               className={cn(
-                'border-neutral-200 px-5 py-4 transition-colors hover:bg-neutral-50',
-                // Divisórias que funcionam em 2, 3 e 6 colunas.
-                'border-b lg:border-b-0',
-                i % 2 === 0 && 'border-r sm:border-r-0',
-                i % 3 !== 2 && 'sm:border-r',
-                i < passos.length - 1 && 'lg:border-r',
-                i === passos.length - 1 && 'bg-neutral-50/60',
+                'flex size-9 shrink-0 items-center justify-center rounded-full',
+                ICONE[p.tom],
               )}
             >
-              <div className="flex items-center gap-1.5 text-xs text-neutral-500">
-                <Icon className="size-3 shrink-0" />
-                <span className="truncate">{p.titulo}</span>
-              </div>
+              <Icon className="size-4" />
+            </span>
+            <div
+              className={cn(
+                'mt-4 text-3xl font-semibold tabular-nums',
+                p.valor ? 'text-neutral-950' : 'text-neutral-500',
+              )}
+            >
+              {num(p.valor)}
+            </div>
+            <div className="mt-1 text-sm font-medium text-neutral-700">{p.titulo}</div>
+            {p.sub && (
               <div
                 className={cn(
-                  'mt-1.5 text-[22px] font-semibold tabular-nums',
-                  p.valor ? 'text-neutral-950' : 'text-neutral-400',
-                )}
-              >
-                {num(p.valor)}
-              </div>
-              <div
-                className={cn(
-                  'mt-0.5 flex items-center gap-1 truncate text-xs tabular-nums',
+                  'mt-2 flex items-center gap-1.5 text-sm tabular-nums',
                   p.subTom === 'alerta'
                     ? 'font-medium text-amber-700'
                     : p.subTom === 'bom'
-                      ? 'text-green-700'
+                      ? 'font-medium text-green-700'
                       : 'text-neutral-500',
                 )}
               >
@@ -242,34 +275,25 @@ export function ReguaDoFluxo({ passos }: { passos: PassoRegua[] }) {
                 )}
                 {p.sub}
               </div>
-            </Link>
-          );
-        })}
-      </nav>
-    </>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
 // ───────── Títulos das seções ─────────
 
-function PilulaAgora() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 ring-1 ring-neutral-200">
-      <span className="size-1.5 rounded-full bg-green-500" />
-      agora
-    </span>
-  );
-}
-
 function PilulaPeriodo({ periodo }: { periodo: Periodo }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full bg-[#4f46d8]/10 px-2 py-0.5 text-[11px] font-medium',
+        'inline-flex items-center gap-1 rounded-full bg-[#4f46d8]/10 px-2.5 py-0.5 text-xs font-medium',
         TEXTO.inicio,
       )}
     >
-      <CalendarRange className="size-3" />
+      <CalendarRange className="size-3.5" />
       {labelPeriodo(periodo)}
     </span>
   );
@@ -281,12 +305,12 @@ function Titulo({
   direita,
 }: {
   children: React.ReactNode;
-  pilula: React.ReactNode;
+  pilula?: React.ReactNode;
   direita?: React.ReactNode;
 }) {
   return (
-    <div className="mb-2.5 flex items-baseline justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-[15px] font-semibold text-neutral-950">
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-neutral-950">
         {children}
         {pilula}
       </h2>
@@ -299,10 +323,10 @@ function LinkDiscreto({ href, children }: { href: string; children: React.ReactN
   return (
     <Link
       href={href}
-      className="flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-neutral-500 hover:text-neutral-950"
+      className="flex shrink-0 items-center gap-1 text-sm font-medium text-sky-700 hover:text-sky-800 hover:underline"
     >
       {children}
-      <ArrowRight className="size-3" />
+      <ArrowRight className="size-4" />
     </Link>
   );
 }
@@ -327,91 +351,74 @@ export function PedeAtencao({
     <section>
       <Titulo
         pilula={
-          <>
-            {itens.length > 0 && (
-              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
-                {itens.length}
-              </span>
-            )}
-            <PilulaAgora />
-          </>
+          itens.length > 0 && (
+            <span className="rounded-md bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-800 tabular-nums">
+              {itens.length}
+            </span>
+          )
         }
-        direita={<span className="text-xs text-neutral-400">Some daqui quando alguém resolve</span>}
       >
         Pede sua atenção
       </Titulo>
       <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white shadow-sm">
         {itens.length === 0 && (
-          <div className="flex items-center gap-3 px-4 py-4">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-green-50 text-green-700 ring-1 ring-green-100">
-              <CircleCheck className="size-3.5" />
+          <div className="flex items-center gap-3 px-5 py-4">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-green-50 text-green-700">
+              <CircleCheck className="size-4" />
             </span>
-            <div>
-              <div className="text-[13.5px] font-medium text-neutral-950">
-                Nada pendente — tudo em dia
-              </div>
-              <div className="text-[12.5px] text-neutral-500">
-                Aparece aqui DD parada há mais de 14 dias, aceite sem resposta há mais de 7 e credor
-                sem dono.
-              </div>
-            </div>
+            <div className="text-base font-medium text-neutral-950">Nada pendente</div>
           </div>
         )}
         {itens.map((i) => {
           const Icon = ICONE_ATENCAO[i.tipo];
           return (
-            <div key={i.chave} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
+            <div key={i.chave} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
               <span
                 className={cn(
-                  'flex size-8 shrink-0 items-center justify-center rounded-lg ring-1',
-                  i.grave
-                    ? 'bg-red-50 text-red-600 ring-red-100'
-                    : 'bg-amber-50 text-amber-700 ring-amber-200',
+                  'flex size-9 shrink-0 items-center justify-center rounded-full',
+                  i.grave ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700',
                 )}
               >
-                <Icon className="size-3.5" />
+                <Icon className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <div className="text-[13.5px] font-medium text-neutral-950">
+                <div className="text-base font-medium text-neutral-950">
                   {i.titulo}
                   {i.destaque && (
                     <>
                       {' '}
-                      <span className={i.grave ? 'text-red-600' : 'text-amber-700'}>
+                      <span className={i.grave ? 'text-red-700' : 'text-amber-700'}>
                         {i.destaque}
                       </span>
                     </>
                   )}
                 </div>
-                <div className="mt-0.5 truncate text-[12.5px] text-neutral-500 tabular-nums">
-                  {i.detalhe}
-                </div>
+                {/* Sem truncate: a linha de "credores sem dono" traz a soma em reais. */}
+                <div className="mt-0.5 text-sm text-neutral-700 tabular-nums">{i.detalhe}</div>
               </div>
               {i.valor !== null && (
-                <div className="text-right text-[13px] font-medium whitespace-nowrap text-neutral-950 tabular-nums">
+                <div className="text-right text-sm font-semibold whitespace-nowrap text-neutral-950 tabular-nums">
                   {reais(i.valor)}
                 </div>
               )}
-              <Link
-                href={i.acao.href}
-                className="flex h-8 items-center rounded-md border border-neutral-200 bg-white px-3 text-[12.5px] font-medium whitespace-nowrap text-neutral-950 hover:bg-neutral-50"
-              >
+              <Link href={i.acao.href} className={buttonVariants({ variant: 'outline' })}>
                 {i.acao.texto}
               </Link>
             </div>
           );
         })}
+        {/* O robô só aparece aqui quando atrasa (a página só manda o rodapé nesse caso). */}
         {rodape && (
           <div
             className={cn(
-              'flex items-center gap-2 px-4 py-2.5 text-xs',
-              rodape.alerta ? 'text-amber-800' : 'text-neutral-500',
+              'flex items-center gap-2 rounded-b-xl px-5 py-3 text-sm',
+              rodape.alerta ? 'bg-amber-50 font-medium text-amber-800' : 'text-neutral-700',
             )}
           >
             {rodape.alerta ? (
-              <CircleAlert className="size-3.5 shrink-0 text-amber-600" />
+              <CircleAlert className="size-4 shrink-0 text-amber-600" />
             ) : (
-              <CircleCheck className="size-3.5 shrink-0 text-green-600" />
+              <CircleCheck className="size-4 shrink-0 text-green-600" />
             )}
             {rodape.texto}
           </div>
@@ -468,46 +475,37 @@ export function OperacoesAndamento({
   linhas: LinhaOpTabela[];
   total: { qtd: number; valor: number };
 }) {
+  // Coluna de valor com 144px: a 14px, "R$ 12.345.678,90" não cabia em 128px.
   const colunas =
-    'grid grid-cols-[minmax(0,1fr)_150px_64px_128px] gap-4 sm:grid-cols-[minmax(0,1fr)_170px_76px_128px]';
+    'grid grid-cols-[minmax(0,1fr)_150px_64px_144px] gap-4 sm:grid-cols-[minmax(0,1fr)_170px_76px_144px]';
   return (
-    <section className="mt-7">
-      <Titulo
-        pilula={<PilulaAgora />}
-        direita={<LinkDiscreto href="/operacoes">Ver todas</LinkDiscreto>}
-      >
+    <section className="mt-8">
+      <Titulo direita={<LinkDiscreto href="/operacoes">Ver todas</LinkDiscreto>}>
         Operações em andamento
       </Titulo>
       {linhas.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-neutral-300 bg-white px-5 py-6">
-          <div className="text-[13.5px] font-medium text-neutral-950">Nenhuma operação aberta</div>
-          <p className="mt-1 max-w-prose text-[12.5px] text-neutral-500">
-            Uma operação nasce quando o credor aceita a proposta: no CRM, abra o credor e use{' '}
-            <b className="font-medium text-neutral-700">Virar operação</b>. Ela passa por{' '}
-            {TRILHO.map((e) => e.label).join(' · ')} e aparece aqui com os dias em cada etapa.
+        <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-6">
+          <div className="text-base font-medium text-neutral-950">Nenhuma operação aberta</div>
+          <p className="mt-1 text-sm text-neutral-700">
+            Ela nasce no CRM: abra o credor que aceitou e use{' '}
+            <b className="font-semibold text-neutral-950">Virar operação</b>.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link
-              href="/crm"
-              className="flex h-8 items-center rounded-md bg-neutral-950 px-3 text-[12.5px] font-medium text-white hover:bg-neutral-800"
-            >
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href="/crm" className={buttonVariants()}>
               Abrir CRM
             </Link>
-            <Link
-              href="/operacoes/nova"
-              className="flex h-8 items-center rounded-md border border-neutral-200 bg-white px-3 text-[12.5px] font-medium text-neutral-950 hover:bg-neutral-50"
-            >
+            <Link href="/operacoes/nova" className={buttonVariants({ variant: 'outline' })}>
               Nova operação
             </Link>
           </div>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-sm">
-          <div className="min-w-[560px]">
+          <div className="min-w-[600px]">
             <div
               className={cn(
                 colunas,
-                'border-b border-neutral-200 bg-neutral-50/70 px-4 py-2 text-[11.5px] font-medium text-neutral-500',
+                'border-b border-neutral-200 bg-neutral-50/70 px-5 py-3 text-sm font-medium text-neutral-500',
               )}
             >
               <div>Credor</div>
@@ -515,49 +513,47 @@ export function OperacoesAndamento({
               <div className="text-right">Na etapa</div>
               <div className="text-right">Valor</div>
             </div>
-            <div className="divide-y divide-neutral-200 text-[13px]">
+            <div className="divide-y divide-neutral-200 text-sm">
               {linhas.map((l) => {
                 const atrasada = passouDoPrazo(l.etapa, l.dias);
                 return (
                   <Link
                     key={l.id}
                     href={`/operacoes/${l.id}`}
-                    className={cn(colunas, 'items-center px-4 py-2.5 hover:bg-neutral-50')}
+                    className={cn(colunas, 'items-center px-5 py-3.5 hover:bg-neutral-50')}
                   >
                     <div className="min-w-0">
                       <div className="truncate font-medium text-neutral-950">{l.credor}</div>
-                      <div className="truncate text-xs text-neutral-500 tabular-nums">
+                      <div className="truncate text-sm text-neutral-500 tabular-nums">
                         {l.detalhe}
                       </div>
                     </div>
                     <div>
                       <Trilho etapa={l.etapa} atrasada={atrasada} />
-                      <div className="mt-1 truncate text-[11.5px] text-neutral-600">
-                        {l.etapaLabel}
-                      </div>
+                      <div className="mt-1.5 truncate text-sm text-neutral-700">{l.etapaLabel}</div>
                     </div>
                     <div
                       className={cn(
                         'text-right tabular-nums',
-                        atrasada ? 'font-medium text-red-600' : 'text-neutral-600',
+                        atrasada ? 'font-semibold text-red-700' : 'text-neutral-700',
                       )}
                     >
                       {textoDias(l.dias)}
                     </div>
-                    <div className="text-right font-medium whitespace-nowrap text-neutral-950 tabular-nums">
+                    <div className="text-right font-semibold whitespace-nowrap text-neutral-950 tabular-nums">
                       {reais(l.valor)}
                     </div>
                   </Link>
                 );
               })}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50/70 px-4 py-2 text-xs text-neutral-500">
-              <span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50/70 px-5 py-3 text-sm">
+              <span className="text-neutral-500 tabular-nums">
                 {total.qtd > linhas.length
-                  ? `Mostrando ${num(linhas.length)} de ${num(total.qtd)} · as mais paradas primeiro`
-                  : `Trilho: ${TRILHO.map((e) => e.label).join(' · ')}`}
+                  ? `${num(linhas.length)} de ${num(total.qtd)} operações`
+                  : null}
               </span>
-              <span className="font-medium text-neutral-950 tabular-nums">
+              <span className="font-semibold text-neutral-950 tabular-nums">
                 Total {reais(total.valor)}
               </span>
             </div>
@@ -600,17 +596,13 @@ export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; perio
     <section>
       <Titulo
         pilula={<PilulaPeriodo periodo={periodo} />}
-        direita={
-          <span className="text-xs text-neutral-400">
-            credores trabalhados · meta 16 por dia útil
-          </span>
-        }
+        direita={<span className="text-sm text-neutral-500">credores trabalhados</span>}
       >
         Equipe
       </Titulo>
       <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white shadow-sm">
         {pessoas.length === 0 && (
-          <p className="px-4 py-4 text-[12.5px] text-neutral-500">
+          <p className="px-5 py-4 text-sm text-neutral-700">
             Ninguém na equipe recebe credores ainda.
           </p>
         )}
@@ -618,21 +610,24 @@ export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; perio
           const { nome } = separarCargo(p.nome);
           const vazia = p.naPasta === 0 && p.feitos === 0;
           const pct = progresso(p.feitos, p.meta);
-          const partes = [
-            p.mensagens ? `${num(p.mensagens)} ${p.mensagens === 1 ? 'msg' : 'msgs'}` : null,
-            p.etapas ? `${num(p.etapas)} ${p.etapas === 1 ? 'etapa' : 'etapas'}` : null,
-            `${num(p.naPasta)} na pasta`,
-          ].filter(Boolean);
+          // Limpeza visual (22/12/2026): uma linha curta por pessoa. Mensagens,
+          // etapas e quantos tem na pasta continuam em /equipe/[id].
+          const linha =
+            p.situacao === 'parada' && p.ultimoHoje
+              ? `Parada desde ${p.ultimoHoje}`
+              : p.situacao === 'trabalhando' && p.ultimoHoje
+                ? `último às ${p.ultimoHoje}`
+                : 'nada hoje ainda';
           return (
             <Link
               key={p.id}
               href={`/equipe/${p.id}`}
-              className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50"
+              className="flex items-center gap-3 px-5 py-3.5 hover:bg-neutral-50"
             >
               <span
                 className={cn(
-                  'relative flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
-                  vazia ? 'bg-neutral-100 text-neutral-400' : 'bg-neutral-200 text-neutral-700',
+                  'relative flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                  vazia ? 'bg-neutral-100 text-neutral-500' : 'bg-neutral-200 text-neutral-700',
                 )}
               >
                 {iniciais(nome)}
@@ -647,17 +642,17 @@ export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; perio
                 <div className="flex items-baseline justify-between gap-2">
                   <span
                     className={cn(
-                      'truncate text-[13px] font-medium',
+                      'truncate text-base font-medium',
                       vazia ? 'text-neutral-500' : 'text-neutral-950',
                     )}
                   >
                     {nome}
                   </span>
-                  <span className="shrink-0 text-xs text-neutral-500 tabular-nums">
+                  <span className="shrink-0 text-sm text-neutral-500 tabular-nums">
                     <b
                       className={cn(
                         'font-semibold',
-                        vazia ? 'text-neutral-400' : 'text-neutral-950',
+                        vazia ? 'text-neutral-500' : 'text-neutral-950',
                       )}
                     >
                       {num(p.feitos)}
@@ -666,17 +661,20 @@ export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; perio
                   </span>
                 </div>
                 {vazia ? (
-                  <div className="mt-1 text-[11.5px] text-neutral-400">
-                    Pasta vazia · mande credores pelo Banco de processos
-                  </div>
+                  <div className="mt-1 text-sm text-neutral-500">Pasta vazia</div>
                 ) : (
                   <>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-neutral-100">
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-100">
                       {pct > 0 && (
                         <div
                           className={cn(
                             'h-full rounded-full',
-                            p.situacao === 'parada' ? 'bg-amber-500' : 'bg-neutral-950',
+                            // Verde quando bateu a meta; âmbar quando parou.
+                            pct >= 100
+                              ? 'bg-green-600'
+                              : p.situacao === 'parada'
+                                ? 'bg-amber-500'
+                                : 'bg-neutral-950',
                           )}
                           style={{ width: `${pct}%` }}
                         />
@@ -684,15 +682,11 @@ export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; perio
                     </div>
                     <div
                       className={cn(
-                        'mt-1.5 truncate text-[11.5px] tabular-nums',
+                        'mt-1.5 truncate text-sm tabular-nums',
                         p.situacao === 'parada' ? 'font-medium text-amber-700' : 'text-neutral-500',
                       )}
                     >
-                      {p.situacao === 'parada' && p.ultimoHoje
-                        ? `Parada desde ${p.ultimoHoje} · ${partes.join(' · ')}`
-                        : p.situacao === 'trabalhando' && p.ultimoHoje
-                          ? `${partes.join(' · ')} · último às ${p.ultimoHoje}`
-                          : `${partes.join(' · ')} · nada hoje ainda`}
+                      {linha}
                     </div>
                   </>
                 )}
@@ -724,44 +718,71 @@ export function OQueMudou({
   eventos: EventoMudou[];
   hoje: string;
 }) {
-  const cartoes = [
-    { titulo: 'Credores ganhos', p: placar.ganhos, verde: false },
-    { titulo: 'Operações pagas', p: placar.pagas, verde: true },
-    { titulo: 'Propostas enviadas', p: placar.propostas, verde: false },
+  // Ícone na cor da área de onde o número vem; o valor das pagas fica verde.
+  const placares: {
+    titulo: string;
+    p: Placar;
+    verde: boolean;
+    icon: LucideIcon;
+    tom: Tom;
+  }[] = [
+    { titulo: 'Credores ganhos', p: placar.ganhos, verde: false, icon: UserCheck, tom: 'crm' },
+    { titulo: 'Operações pagas', p: placar.pagas, verde: true, icon: Wallet, tom: 'operacoes' },
+    {
+      titulo: 'Propostas enviadas',
+      p: placar.propostas,
+      verde: false,
+      icon: FileText,
+      tom: 'crm',
+    },
   ];
   return (
     <section>
       <Titulo pilula={<PilulaPeriodo periodo={periodo} />}>O que mudou</Titulo>
-      <div className="mb-4 grid grid-cols-3 divide-x divide-neutral-200 rounded-xl border border-neutral-200 bg-white shadow-sm">
-        {cartoes.map((c) => (
-          <div key={c.titulo} className="min-w-0 px-4 py-2.5">
-            <div className="truncate text-[11.5px] text-neutral-500">{c.titulo}</div>
-            <div
-              className={cn(
-                'mt-0.5 text-[15px] font-semibold tabular-nums',
-                c.p.qtd ? 'text-neutral-950' : 'text-neutral-400',
-              )}
-            >
-              {num(c.p.qtd)}
+      {/* Uma linha por placar, e não 3 colunas: na coluna estreita o valor em
+          reais ficava cortado. Aqui ele aparece inteiro, com centavos. */}
+      <div className="mb-6 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white shadow-sm">
+        {placares.map((c) => {
+          const Icon = c.icon;
+          return (
+            <div key={c.titulo} className="flex items-center gap-3 px-5 py-3.5">
+              <span
+                className={cn(
+                  'flex size-9 shrink-0 items-center justify-center rounded-full',
+                  ICONE[c.tom],
+                )}
+              >
+                <Icon className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1 text-sm font-medium text-neutral-700">{c.titulo}</div>
+              <div className="text-right">
+                <div
+                  className={cn(
+                    'text-2xl font-semibold tabular-nums',
+                    c.p.qtd ? 'text-neutral-950' : 'text-neutral-500',
+                  )}
+                >
+                  {num(c.p.qtd)}
+                </div>
+                <div
+                  className={cn(
+                    'text-sm whitespace-nowrap tabular-nums',
+                    c.verde && c.p.valor > 0 ? 'font-medium text-green-700' : 'text-neutral-500',
+                  )}
+                >
+                  {reais(c.p.valor)}
+                </div>
+              </div>
             </div>
-            <div
-              className={cn(
-                'truncate text-[11.5px] tabular-nums',
-                c.verde && c.p.valor > 0 ? 'text-green-700' : 'text-neutral-500',
-              )}
-            >
-              {reais(c.p.valor)}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       {eventos.length === 0 ? (
-        <p className="text-[12.5px] text-neutral-500">
-          Nada andou {periodo === 'hoje' ? 'hoje' : 'no período'}: nenhum credor mudou de etapa,
-          nenhuma operação andou e o robô do Diário não trouxe processo.
+        <p className="text-sm text-neutral-500">
+          Nada andou {periodo === 'hoje' ? 'hoje' : 'no período'}
         </p>
       ) : (
-        <ol className="relative space-y-3.5 pl-5 text-[12.5px] before:absolute before:top-1 before:bottom-1 before:left-[5px] before:w-px before:bg-neutral-200">
+        <ol className="relative space-y-4 pl-5 text-sm before:absolute before:top-1 before:bottom-1 before:left-[5px] before:w-px before:bg-neutral-200">
           {eventos.map((e, i) => (
             <li key={`${e.quando}-${i}`} className="relative">
               <span
@@ -770,16 +791,18 @@ export function OQueMudou({
                   PONTO[e.tom],
                 )}
               />
-              <div className="text-neutral-700">
-                {e.quem && <b className="font-medium text-neutral-950">{e.quem}</b>} {e.texto}
+              <div className="text-neutral-800">
+                {e.quem && <b className="font-semibold text-neutral-950">{e.quem}</b>} {e.texto}
                 {e.valor !== null && e.valor > 0 && (
                   <>
                     {' · '}
-                    <span className="tabular-nums">{reais(e.valor)}</span>
+                    <span className="font-medium whitespace-nowrap tabular-nums">
+                      {reais(e.valor)}
+                    </span>
                   </>
                 )}
               </div>
-              <div className="text-[11.5px] text-neutral-400">
+              <div className="mt-0.5 text-xs text-neutral-500">
                 {quandoCurto(e.quando, hoje)}
                 {e.extra ? ` · ${e.extra}` : ''}
               </div>

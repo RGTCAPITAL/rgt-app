@@ -54,6 +54,7 @@ export function LinhaDoTempo({
   const idxParou = cancelada
     ? ETAPAS_TRABALHO.findIndex((e) => e.value === ultimaAntesDeCancelar)
     : -1;
+  const etapaParou = idxParou >= 0 ? ETAPAS_TRABALHO[idxParou] : undefined;
   const aceiteTravando = precoAceito !== true;
 
   // Primeira entrada e última saída de cada etapa (pode ter ido e voltado).
@@ -69,7 +70,7 @@ export function LinhaDoTempo({
         <div className="flex items-center gap-2 border-b border-red-100 bg-red-50 px-6 py-2.5 text-sm text-red-800">
           <XCircle className="size-4 shrink-0" />
           Operação encerrada
-          {ultimaAntesDeCancelar ? ' durante a etapa marcada abaixo' : ''}.
+          {etapaParou ? ` em ${etapaParou.label}` : ''}.
         </div>
       )}
       <div className="overflow-x-auto px-6 pt-5 pb-4">
@@ -89,7 +90,7 @@ export function LinhaDoTempo({
                   <span
                     className={cn(
                       'flex size-5 shrink-0 items-center justify-center rounded-full border-2',
-                      feita && 'border-emerald-600 bg-emerald-600 text-white',
+                      feita && 'border-green-600 bg-green-600 text-white',
                       agora && 'border-neutral-900 bg-white',
                       parou && 'border-red-600 bg-red-600 text-white',
                       !feita && !agora && !parou && 'border-neutral-300 bg-white',
@@ -105,20 +106,20 @@ export function LinhaDoTempo({
                       i === ETAPAS_TRABALHO.length - 1
                         ? 'bg-transparent'
                         : feita
-                          ? 'bg-emerald-600'
+                          ? 'bg-green-600'
                           : 'bg-neutral-200',
                     )}
                   />
                 </div>
                 <div
                   className={cn(
-                    'mt-2 text-[13px] leading-tight',
+                    'mt-2 text-sm leading-tight',
                     agora || feita ? 'font-semibold text-neutral-900' : 'text-neutral-500',
                   )}
                 >
                   {e.label}
                 </div>
-                <div className="mt-0.5 text-[11.5px] leading-snug text-neutral-500 tabular-nums">
+                <div className="mt-1 text-xs leading-snug text-neutral-500 tabular-nums">
                   {feita && h && (
                     <>
                       {fmdIntervalo(h.entrou, h.saiu)} · {d}d
@@ -163,7 +164,7 @@ export function LinhaDoTempo({
         </ol>
       </div>
       {children && (
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-neutral-100 px-6 py-3">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-3 border-t border-neutral-100 px-6 py-4">
           {children}
         </div>
       )}

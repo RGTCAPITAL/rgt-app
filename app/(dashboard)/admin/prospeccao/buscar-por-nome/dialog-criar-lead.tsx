@@ -97,8 +97,7 @@ export function DialogCriarLead({
             Criar credor com este processo
           </DialogTitle>
           <DialogDescription>
-            O credor entra no CRM na coluna Novo. Confira o nome e acrescente o telefone — o diário
-            oficial não traz.
+            Entra no CRM, na etapa Novo. Confira o nome e ponha o telefone.
           </DialogDescription>
         </DialogHeader>
 
@@ -117,7 +116,7 @@ export function DialogCriarLead({
             </DialogFooter>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div>
               <Label htmlFor="lead-nome">Nome</Label>
               <Input
@@ -176,12 +175,12 @@ export function DialogCriarLead({
                 value={notas}
                 onChange={(e) => setNotas(e.target.value)}
                 rows={4}
-                className="mt-1 text-xs"
+                className="mt-1 text-sm"
               />
             </div>
 
             {existente && (
-              <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                 Já existe um lead para este processo: <strong>{existente.nome}</strong>.{' '}
                 <Link href="/crm" className="font-medium underline">
                   Ver no CRM

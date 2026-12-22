@@ -54,7 +54,7 @@ export function PainelProposta({
 
   return (
     <Card>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-semibold text-neutral-900">Proposta ao credor</h2>
@@ -72,7 +72,7 @@ export function PainelProposta({
         </div>
 
         {erroConta && (
-          <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">{erroConta}</p>
+          <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">{erroConta}</p>
         )}
 
         <CampoPreco

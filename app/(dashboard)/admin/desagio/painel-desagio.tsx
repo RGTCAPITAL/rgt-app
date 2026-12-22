@@ -69,19 +69,10 @@ export function PainelDesagio({
   const semPercentual = anos.filter((a) => !fatorVigente(fatores, a, hojeIso));
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-neutral-200 bg-white p-4 text-xs text-neutral-600">
-        <div className="mb-1 font-medium text-neutral-900">Como isto é usado</div>
-        <p>
-          A tela de precificação aplica o percentual do ano de LOA da operação para sugerir um
-          preço. Quando o percentual muda, as propostas já feitas <strong>não</strong> mudam junto —
-          elas continuam explicadas pelo percentual que estava valendo no dia, e a operação passa a
-          mostrar que ficou desatualizada.
-        </p>
-      </div>
-
+    <div className="space-y-5">
+      {/* O "como isto é usado" foi para o "Como funciona" do topo (page.tsx). */}
       {semPercentual.length > 0 && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <div>
             <strong>
@@ -89,17 +80,15 @@ export function PainelDesagio({
                 ? 'Uma LOA sem percentual'
                 : `${semPercentual.length} LOAs sem percentual`}
             </strong>{' '}
-            ({semPercentual.join(', ')}). A precificação dessas operações não consegue sugerir preço
-            enquanto o percentual não for cadastrado — ela mostra &quot;não cadastrado&quot; em vez
-            de chutar um número.
+            ({semPercentual.join(', ')}). Sem ele, a precificação não sugere preço.
           </div>
         </div>
       )}
 
       {anos.length === 0 && (
         <Card>
-          <CardContent className="py-10 text-center text-sm text-neutral-500">
-            Nenhuma operação com LOA preenchida ainda, e nenhum percentual cadastrado.
+          <CardContent className="py-6 text-center text-sm text-neutral-500">
+            Nenhuma LOA cadastrada
           </CardContent>
         </Card>
       )}
@@ -119,13 +108,13 @@ export function PainelDesagio({
 
         return (
           <Card key={ano}>
-            <CardContent className="space-y-3 pt-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-neutral-900">LOA {ano}</span>
+                    <span className="text-base font-semibold text-neutral-900">LOA {ano}</span>
                     {uso && (
-                      <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">
+                      <span className="rounded-md bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700">
                         {uso.operacoes} {uso.operacoes === 1 ? 'operação' : 'operações'}
                         {uso.operacoesReais === 0 && uso.operacoes > 0 && ' · só exemplos'}
                       </span>
@@ -133,12 +122,12 @@ export function PainelDesagio({
                   </div>
 
                   {vigentesPorEsfera.length > 0 ? (
-                    <ul className="mt-1.5 space-y-2">
+                    <ul className="mt-3 space-y-3">
                       {vigentesPorEsfera.map((v) => {
                         const faixa = faixaOferta(v);
                         return (
                           <li key={v.id}>
-                            <div className="text-[11px] font-medium tracking-wide text-neutral-500 uppercase">
+                            <div className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
                               {ROTULO_ESFERA[v.esfera ?? 'todas']}
                             </div>
                             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -148,7 +137,7 @@ export function PainelDesagio({
                                   {fmtPercentual(faixa.min)} a {fmtPercentual(faixa.max)}
                                 </strong>
                               </span>
-                              <span className="text-xs text-neutral-600">
+                              <span className="text-sm text-neutral-600">
                                 teto da gestora {fmtPercentual(v.percentual)} · sobre o{' '}
                                 <strong>{ROTULO_BASE[v.base]}</strong> · desde{' '}
                                 {fmtVigencia(v.vigenteDesde)}
@@ -159,11 +148,13 @@ export function PainelDesagio({
                       })}
                     </ul>
                   ) : (
-                    <div className="mt-1.5 text-sm text-amber-700">Percentual não cadastrado.</div>
+                    <div className="mt-2 text-sm font-medium text-amber-700">
+                      Percentual não cadastrado
+                    </div>
                   )}
 
                   {vigente?.observacao && (
-                    <p className="mt-1 border-l-2 border-neutral-200 pl-2 text-xs text-neutral-500 italic">
+                    <p className="mt-2 border-l-2 border-neutral-200 pl-3 text-sm text-neutral-700 italic">
                       {vigente.observacao}
                     </p>
                   )}
@@ -178,7 +169,7 @@ export function PainelDesagio({
               </div>
 
               {futuros.length > 0 && (
-                <div className="rounded-md border border-blue-200 bg-blue-50 p-2.5 text-xs text-blue-900">
+                <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
                   <strong>Já agendado:</strong>{' '}
                   {futuros
                     .map(
@@ -214,13 +205,13 @@ export function PainelDesagio({
               )}
 
               {passados.length > 0 && (
-                <details className="text-xs">
-                  <summary className="inline-flex cursor-pointer items-center gap-1 text-neutral-500 hover:text-neutral-800">
-                    <History className="size-3" />
-                    {passados.length}{' '}
+                <details className="text-sm">
+                  <summary className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-neutral-700 hover:text-neutral-950">
+                    <History className="size-4" />
+                    Ver {passados.length}{' '}
                     {passados.length === 1 ? 'valor anterior' : 'valores anteriores'}
                   </summary>
-                  <ul className="mt-2 space-y-1 border-l border-neutral-200 pl-3 text-neutral-500">
+                  <ul className="mt-2 space-y-1.5 border-l border-neutral-200 pl-3 text-neutral-700">
                     {passados.map((f) => (
                       <li key={f.id}>
                         <span className="tabular-nums">{fmtPercentual(f.percentual)}</span> sobre o{' '}
@@ -237,13 +228,13 @@ export function PainelDesagio({
       })}
 
       <Card>
-        <CardContent className="pt-5">
+        <CardContent>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               abrirOutraLoa();
             }}
-            className="flex flex-wrap items-end gap-2"
+            className="flex flex-wrap items-end gap-3"
           >
             <div>
               <Label htmlFor="outra-loa">Outra LOA</Label>
@@ -256,23 +247,14 @@ export function PainelDesagio({
                 className="mt-1 w-28"
               />
             </div>
-            <Button type="submit" size="sm" variant="outline" disabled={!novoAnoValido}>
-              <Plus className="size-3.5" />
+            <Button type="submit" variant="outline" disabled={!novoAnoValido}>
+              <Plus className="size-4" />
               Definir percentual
             </Button>
-            <p className="w-full text-xs text-neutral-500">
-              Para cadastrar o percentual de uma LOA que ainda não tem operação.
-            </p>
           </form>
         </CardContent>
       </Card>
-
-      <p className="text-xs text-neutral-500">
-        O percentual de uma data é o da vigência mais recente que já começou. Não dá pra criar
-        vigência anterior a uma que já existe, e um percentual que já foi usado em proposta não muda
-        mais: para mudar o preço, cadastre uma nova vigência. Assim uma proposta já feita continua
-        explicada pelo número que foi de fato usado.
-      </p>
+      {/* O rodapé sobre vigências foi para o "Como funciona" do topo (page.tsx). */}
     </div>
   );
 }
@@ -333,8 +315,8 @@ function FormularioFator({
     : null;
 
   return (
-    <div className="space-y-3 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="space-y-5 rounded-lg border border-neutral-200 bg-neutral-50 p-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`pct-${ano}`}>Teto da gestora</Label>
           <div className="flex items-center gap-2">
@@ -365,7 +347,7 @@ function FormularioFator({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`esfera-${ano}`}>Esfera</Label>
           <select
@@ -413,21 +395,23 @@ function FormularioFator({
           </div>
         </div>
       </div>
-      <p className="text-[11px] text-neutral-500">
-        O teto é o que a gestora paga. A proposta começa na oferta mínima e o estagiário negocia até
-        a máxima, que não pode passar do teto. Estagiário e broker não veem o teto.
+      {/* Regra da faixa visível, curta e escura: é o que a pessoa precisa para
+          preencher certo. O erro em vermelho (red, não rose: 22/12/2026). */}
+      <p className="text-sm text-neutral-700">
+        A proposta vai da mínima até a máxima, sem passar do teto. Estagiário e broker não veem o
+        teto.
         {faixaPreenchida && !faixaValida && (
-          <span className="mt-1 block text-rose-700">
+          <span className="mt-1 block font-medium text-red-700">
             A mínima tem que ser menor ou igual à máxima, e a máxima não pode passar do teto.
           </span>
         )}
       </p>
 
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-sm font-medium text-neutral-900">
+        <legend className="mb-2 text-sm font-medium text-neutral-900">
           O percentual incide sobre o quê?
         </legend>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <OpcaoBase
             valor="liquido"
             selecionado={base === 'liquido'}
@@ -448,7 +432,7 @@ function FormularioFator({
       </fieldset>
 
       {previa !== null && (
-        <div className="rounded-md border border-blue-200 bg-blue-50 p-2.5 text-xs text-blue-900">
+        <div className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
           <strong>Confira a ordem de grandeza:</strong> num precatório de R$ 1 milhão com R$ 400 mil
           de deduções (líquido de R$ 600 mil), a oferta mínima de {fmtPercentual(min)} sobre o{' '}
           {ROTULO_BASE[base as BaseDesagio]} dá uma proposta de{' '}
@@ -468,12 +452,11 @@ function FormularioFator({
         />
       </div>
 
-      <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onCancelar} disabled={pending}>
+      <div className="flex justify-end gap-3">
+        <Button variant="ghost" onClick={onCancelar} disabled={pending}>
           Cancelar
         </Button>
         <Button
-          size="sm"
           disabled={pending || !valido}
           onClick={() =>
             onSalvar({
@@ -488,7 +471,7 @@ function FormularioFator({
             })
           }
         >
-          {pending ? <Spinner size={3} /> : <TrendingUp className="size-3.5" />}
+          {pending ? <Spinner size={3} /> : <TrendingUp className="size-4" />}
           Salvar
         </Button>
       </div>
@@ -517,14 +500,14 @@ function OpcaoBase({
       onClick={() => onSelecionar(valor)}
       disabled={disabled}
       className={cn(
-        'rounded-md border p-2.5 text-left transition-colors',
+        'rounded-lg border p-4 text-left transition-colors',
         selecionado
           ? 'border-neutral-900 bg-white ring-1 ring-neutral-900'
           : 'border-neutral-200 bg-white hover:border-neutral-400',
       )}
     >
       <div className="text-sm font-medium text-neutral-900">{titulo}</div>
-      <div className="mt-0.5 text-[11px] text-neutral-500">{detalhe}</div>
+      <div className="mt-1 text-sm text-neutral-700">{detalhe}</div>
     </button>
   );
 }

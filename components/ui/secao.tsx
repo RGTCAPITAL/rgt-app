@@ -21,15 +21,15 @@ export function Secao({
 }) {
   return (
     <section className={cn('revelar mt-8', className)}>
-      <div className="mb-3 flex items-end justify-between gap-3">
+      <div className="mb-4 flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-neutral-900">{titulo}</h2>
-          {descricao && <p className="text-xs text-neutral-500">{descricao}</p>}
+          <h2 className="text-lg font-semibold text-neutral-900">{titulo}</h2>
+          {descricao && <p className="text-sm text-neutral-500">{descricao}</p>}
         </div>
         {link && (
           <Link
             href={link.href}
-            className="flex shrink-0 items-center gap-1 text-xs font-medium text-sky-700 hover:underline"
+            className="flex shrink-0 items-center gap-1 text-sm font-medium text-sky-700 hover:underline"
           >
             {link.texto}
             <ArrowRight className="size-3.5" />

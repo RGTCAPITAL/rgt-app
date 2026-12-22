@@ -8,7 +8,7 @@ export const STATUS_LEAD = [
   {
     value: 'em_contato',
     label: 'Em contato',
-    cor: 'bg-blue-100 text-blue-800',
+    cor: 'bg-sky-100 text-sky-800',
     corVazio: 'bg-neutral-50 text-neutral-500',
   },
   {
@@ -26,7 +26,7 @@ export const STATUS_LEAD = [
   {
     value: 'ganho',
     label: 'Ganho',
-    cor: 'bg-emerald-100 text-emerald-800',
+    cor: 'bg-green-100 text-green-800',
     corVazio: 'bg-neutral-50 text-neutral-500',
   },
   {

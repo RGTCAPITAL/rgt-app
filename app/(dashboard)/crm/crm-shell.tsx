@@ -7,8 +7,7 @@ import { Plus, Upload } from 'lucide-react';
 import { Kanban, type LeadCard } from './kanban';
 import type { ModeloMensagem } from '@/lib/crm/mensagem';
 import type { DonoOption } from './lead-form';
-import { SectionHero } from '@/components/ui/section-hero';
-import { TEXTO } from '@/components/ui/tons';
+import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 import type { Pasta, ResumoDia } from '@/lib/crm/pastas';
 import {
   aplicarFiltrosCrm,
@@ -19,7 +18,6 @@ import {
 } from '@/lib/crm/filtros-crm';
 import { BarraCrm, VisoesCrm, useFiltrosCrm, type PastaOpcao } from './barra-crm';
 import { PastasHero } from './pastas';
-import { cn } from '@/lib/utils';
 
 type Props = {
   leads: LeadCard[];
@@ -114,10 +112,7 @@ export function CrmShell({
             <button
               type="button"
               onClick={() => setNovoAberto(true)}
-              className={cn(
-                'inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold shadow-sm transition hover:bg-white/90 active:scale-[0.97]',
-                TEXTO.crm,
-              )}
+              className={classeBotaoTopo('crm')}
             >
               <Plus className="size-4" />
               Novo credor
@@ -137,10 +132,10 @@ export function CrmShell({
 
       {minhaPasta}
 
-      <div className="mb-3">
+      <div className="mb-4">
         <VisoesCrm visao={filtros.visao} contagens={contagens} />
       </div>
-      <div className="mb-4">
+      <div className="mb-6">
         <BarraCrm
           leads={leads}
           agora={agora}
@@ -153,7 +148,7 @@ export function CrmShell({
       </div>
 
       {erro && (
-        <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           Erro: {erro}
         </div>
       )}

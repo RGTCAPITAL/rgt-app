@@ -30,7 +30,9 @@ import {
   type ModeloMensagem,
 } from '@/lib/crm/mensagem';
 import { SeloExemplo } from '@/components/ui/selo-exemplo';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { ComoFunciona } from '@/components/ui/como-funciona';
+import { TOPO } from '@/components/ui/tons';
 import {
   Dialog,
   DialogContent,
@@ -168,13 +170,18 @@ function paraEdicao(lead: LeadCard): LeadEdit {
   };
 }
 
+/**
+ * Ponto colorido de cada etapa. Cor com significado (limpeza visual,
+ * 22/12/2026): verde é ganho, vermelho é perdido; "Proposta enviada" usa a
+ * cor da área do CRM, e não o roxo, que é a cor de Operações.
+ */
 const PONTO_ETAPA: Record<string, string> = {
   novo: 'bg-neutral-400',
   em_contato: 'bg-sky-500',
   qualificado: 'bg-amber-500',
-  proposta_enviada: 'bg-violet-500',
-  ganho: 'bg-emerald-500',
-  perdido: 'bg-neutral-400',
+  proposta_enviada: TOPO.crm,
+  ganho: 'bg-green-600',
+  perdido: 'bg-red-500',
 };
 
 /**
@@ -353,7 +360,7 @@ export function Kanban({
     // o atalho. Antes o drop era aceito, ia até o servidor e voltava com erro:
     // agora explicamos na hora e apontamos o caminho certo.
     if (novoStatus === 'ganho') {
-      toast.error('Pra marcar como Ganho, use "Virar operação" no card do credor.', {
+      toast.error('Para marcar como Ganho, use o botão “Operação” do cartão.', {
         description: 'O credor só vira ganho quando a operação é criada de fato.',
       });
       return;
@@ -430,29 +437,35 @@ export function Kanban({
   function acoes(lead: LeadCard, compacto = false) {
     const zap = linkZapDe(lead);
     const parar = (e: React.MouseEvent) => e.stopPropagation();
+    const rotuloZap = zap?.comModelo
+      ? 'Abrir no meu WhatsApp com a mensagem pronta'
+      : 'Abrir conversa no meu WhatsApp';
     return (
-      <div className="flex items-center gap-1" onClick={parar}>
-        <button
+      // No cartão estreito os botões quebram de linha; na tabela, não.
+      <div
+        className={cn('flex items-center gap-1.5', compacto ? 'flex-nowrap' : 'flex-wrap')}
+        onClick={parar}
+      >
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={() => setLeadDisparo({ id: lead.id, nome: lead.nome })}
-          title="Abordar pelo WhatsApp da RGT"
-          className={cn(
-            'flex h-6 items-center justify-center gap-1 rounded bg-neutral-900 px-2 text-[11px] font-medium text-white hover:bg-neutral-800',
-            !compacto && 'flex-1',
-          )}
+          className={cn('h-7 px-2.5', !compacto && 'flex-1')}
         >
-          <MessageCircle className="size-3" />
+          <MessageCircle className="size-3.5" />
           WhatsApp
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={() => setLeadRetorno({ id: lead.id, nome: lead.nome })}
-          title="Agendar retorno"
-          className="flex h-6 items-center gap-1 rounded border border-neutral-200 bg-white px-2 text-[11px] text-neutral-600 hover:text-neutral-900"
+          className="h-7 px-2.5"
         >
-          <CalendarPlus className="size-3" />
+          <CalendarPlus className="size-3.5" />
           Retorno
-        </button>
+        </Button>
         {/* wa.me abre a conversa no WhatsApp do próprio celular, como pessoa:
             não depende da Meta nem de modelo aprovado. */}
         {zap && (
@@ -461,12 +474,12 @@ export function Kanban({
             target="_blank"
             rel="noopener noreferrer"
             draggable={false}
-            title={
-              zap.comModelo
-                ? 'Abrir no meu WhatsApp com a mensagem pronta'
-                : 'Abrir conversa no meu WhatsApp'
-            }
-            className="flex h-6 items-center rounded border border-neutral-200 bg-white px-1.5 text-[#25D366] hover:text-[#128C7E]"
+            title={rotuloZap}
+            aria-label={rotuloZap}
+            className={cn(
+              buttonVariants({ variant: 'outline', size: 'icon-xs' }),
+              'size-7 text-[#25D366] hover:text-[#128C7E]',
+            )}
           >
             <IconeWhatsApp className="size-3.5" />
           </a>
@@ -476,10 +489,10 @@ export function Kanban({
             href={`/operacoes/nova?lead_id=${lead.id}`}
             draggable={false}
             title="Virar operação"
-            className="flex h-6 items-center gap-1 rounded bg-emerald-600 px-1.5 text-[11px] font-medium text-white hover:bg-emerald-700"
+            className={cn(buttonVariants({ size: 'xs' }), 'h-7 px-2.5')}
           >
-            {compacto ? null : 'Operação'}
-            <ArrowRight className="size-3" />
+            Operação
+            <ArrowRight className="size-3.5" />
           </a>
         )}
       </div>
@@ -490,21 +503,25 @@ export function Kanban({
     return lead.dono?.nome ? (
       <span
         title={`Responsável: ${lead.dono.nome}`}
-        className="flex size-[18px] shrink-0 items-center justify-center rounded-full bg-neutral-800 text-[9px] font-semibold text-white"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-xs font-semibold text-white"
       >
         {iniciais(lead.dono.nome)}
       </span>
     ) : (
       <span
         title="Sem dono"
-        className="flex size-[18px] shrink-0 items-center justify-center rounded-full border border-dashed border-neutral-300 text-[10px] text-neutral-400"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full border border-dashed border-neutral-300 text-xs text-neutral-500"
       >
         ?
       </span>
     );
   }
 
-  /** Cartão denso: nome + dono, devedor + valor, selos (só quando há algo). */
+  /**
+   * Cartão: nome + dono, valor, devedor, selos (só quando há algo) e as ações.
+   * As ações ficam sempre à vista (limpeza visual, 22/12/2026): antes só
+   * apareciam com o mouse em cima, e quem não sabe disso nunca as achava.
+   */
   function cartao(lead: LeadCard) {
     const { selos, barraVermelha } = selosDe(lead, agora);
     const valor = valorDoLead(lead);
@@ -516,7 +533,7 @@ export function Kanban({
         onDragStart={(e) => onDragStart(e, lead.id)}
         onClick={() => setEditandoLead(paraEdicao(lead))}
         className={cn(
-          'group relative cursor-grab rounded-lg bg-white px-3 py-2.5 shadow-sm ring-1 ring-neutral-200 transition-shadow hover:shadow-md hover:ring-neutral-300 active:cursor-grabbing',
+          'group relative cursor-grab rounded-lg bg-white px-3.5 py-3 shadow-sm ring-1 ring-neutral-200 transition-shadow hover:shadow-md hover:ring-neutral-300 active:cursor-grabbing',
           movendoId === lead.id && 'pointer-events-none animate-pulse opacity-50',
         )}
       >
@@ -526,52 +543,55 @@ export function Kanban({
         <div className="flex items-center gap-2">
           <span
             title={lead.nome}
-            className="min-w-0 flex-1 truncate text-[13px] font-medium text-neutral-900"
+            className="min-w-0 flex-1 truncate text-sm font-semibold text-neutral-900"
           >
             {caixaTitulo(lead.nome)}
           </span>
           {lead.is_exemplo && <SeloExemplo />}
           {avatar(lead)}
         </div>
-        <div className="mt-0.5 flex items-baseline justify-between gap-2">
-          <span
-            title={lead.ente_devedor ?? undefined}
-            className="min-w-0 truncate text-[11.5px] text-neutral-500"
-          >
-            {devedor || 'Devedor não informado'}
-          </span>
-          <span
-            title={
-              lead.valor_proposta_indicativa !== null ? 'Valor da proposta' : 'Valor do processo'
-            }
-            className={cn(
-              'shrink-0 text-[12.5px] tabular-nums',
-              valor !== null ? 'font-semibold text-neutral-900' : 'text-neutral-400',
-            )}
-          >
-            {valor !== null ? BRL.format(valor) : 'sem valor'}
-          </span>
+        {/* Valor numa linha só dele: com o devedor do lado, um dos dois era cortado.
+            "proposta" à vista diz de onde vem o número (antes só no mouse). */}
+        <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+          {valor !== null ? (
+            <>
+              <span className="text-sm font-semibold whitespace-nowrap text-neutral-900">
+                {BRL.format(valor)}
+              </span>
+              {lead.valor_proposta_indicativa !== null && (
+                <span className="text-xs text-neutral-500">proposta</span>
+              )}
+            </>
+          ) : (
+            <span className="text-sm text-neutral-500">sem valor</span>
+          )}
+        </div>
+        <div
+          title={lead.ente_devedor ?? undefined}
+          className={cn(
+            'mt-0.5 truncate text-sm',
+            devedor ? 'text-neutral-600' : 'text-neutral-500',
+          )}
+        >
+          {devedor || 'Devedor não informado'}
         </div>
         {selos.length > 0 && (
-          <div className="mt-1.5 flex min-w-0 flex-wrap gap-1">
+          <div className="mt-2 flex min-w-0 flex-wrap gap-1.5">
             {selos.map((s) => (
               <span
                 key={s.texto}
                 className={cn(
-                  'inline-flex min-w-0 items-center gap-1 rounded px-1.5 py-[3px] text-[11px] font-medium whitespace-nowrap ring-1',
+                  'inline-flex min-w-0 items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1',
                   TOM_SELO[s.tom],
                 )}
               >
-                <s.icone className="size-3 shrink-0" />
+                <s.icone className="size-3.5 shrink-0" />
                 <span className="truncate">{s.texto}</span>
               </span>
             ))}
           </div>
         )}
-        {/* Ações no hover (e sempre em tela de toque, que não tem hover). */}
-        <div className="mt-2 hidden border-t border-neutral-100 pt-2 group-focus-within:block group-hover:block [@media(hover:none)]:block">
-          {acoes(lead)}
-        </div>
+        <div className="mt-3 border-t border-neutral-100 pt-3">{acoes(lead)}</div>
       </div>
     );
   }
@@ -583,7 +603,7 @@ export function Kanban({
   return (
     <div>
       {erro && (
-        <div className="mb-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
           {erro}
         </div>
       )}
@@ -598,7 +618,7 @@ export function Kanban({
           avatar={avatar}
         />
       ) : (
-        <div className="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_180px]">
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_190px]">
           {TRABALHO.map((col) => {
             const daCol = leads.filter((l) => l.status === col.value);
             const soma = daCol.reduce((s, l) => s + (valorDoLead(l) ?? 0), 0);
@@ -613,40 +633,40 @@ export function Kanban({
                 onDragLeave={onDragLeave}
                 onDrop={(e) => onDrop(e, col.value)}
                 className={cn(
-                  'flex min-h-[50vh] min-w-0 flex-col rounded-xl bg-neutral-100/70 p-1.5 ring-1 ring-transparent transition-colors',
+                  'flex min-h-[50vh] min-w-0 flex-col rounded-xl bg-neutral-100/70 p-2 ring-1 ring-transparent transition-colors',
                   dragOverCol === col.value && 'bg-neutral-200/70 ring-neutral-900',
                   foraDoFiltro && 'opacity-50',
                 )}
               >
-                <div className="px-1.5 pt-1 pb-2">
+                <div className="px-2 pt-1.5 pb-3">
                   <div className="flex items-center gap-2">
-                    <span className={cn('size-2 rounded-full', PONTO_ETAPA[col.value])} />
-                    <span className="text-[13px] font-semibold text-neutral-900">{col.label}</span>
-                    <span className="text-[12px] text-neutral-500 tabular-nums">
+                    <span className={cn('size-2.5 rounded-full', PONTO_ETAPA[col.value])} />
+                    <span className="text-sm font-semibold text-neutral-900">{col.label}</span>
+                    <span className="text-sm text-neutral-500 tabular-nums">
                       {daCol.length.toLocaleString('pt-BR')}
                     </span>
                   </div>
-                  <div className="mt-0.5 text-[11.5px] text-neutral-500 tabular-nums">
+                  {/* Soma da coluna: o valor sozinho, sem rótulo (proposta ou, sem
+                      ela, o do processo, como no cartão). */}
+                  <div className="mt-1 text-sm whitespace-nowrap tabular-nums">
                     {comValor ? (
-                      <>
-                        {BRL.format(soma)} <span className="text-neutral-400">em processos</span>
-                      </>
+                      <span className="font-medium text-neutral-700">{BRL.format(soma)}</span>
                     ) : (
-                      <span className="text-neutral-400">sem valor ainda</span>
+                      <span className="text-neutral-500">sem valor</span>
                     )}
                   </div>
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {daCol.length === 0 ? (
-                    // Antes era só um "—" cinza, que não dizia o que fazer.
-                    <div className="rounded-lg border border-dashed border-neutral-300 px-3 py-6 text-center text-xs text-neutral-400">
+                    // Rótulo curto: "Novo credor" e "Importar" já estão no topo.
+                    <div className="rounded-lg border border-dashed border-neutral-300 px-3 py-8 text-center text-sm text-neutral-500">
                       {foraDoFiltro
-                        ? 'Fora do filtro de etapa.'
+                        ? 'Fora do filtro'
                         : filtrando
-                          ? 'Nenhum credor com esses filtros.'
+                          ? 'Nada nesse filtro'
                           : col.value === 'novo'
-                            ? 'Nenhum credor novo. Crie um em "Novo credor" ou importe um CSV.'
-                            : 'Arraste um cartão até aqui.'}
+                            ? 'Nenhum credor novo'
+                            : 'Arraste cartões aqui'}
                     </div>
                   ) : (
                     mostrados.map((lead) => cartao(lead))
@@ -659,16 +679,16 @@ export function Kanban({
                           aberta ? e.filter((v) => v !== col.value) : [...e, col.value],
                         )
                       }
-                      className="flex h-8 w-full items-center justify-center gap-1 rounded-md text-[12px] text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-900"
+                      className="flex h-9 w-full items-center justify-center gap-1.5 rounded-md text-sm font-medium text-neutral-700 hover:bg-neutral-200/60 hover:text-neutral-900"
                     >
                       {aberta ? (
                         <>
-                          <ChevronUp className="size-3" />
+                          <ChevronUp className="size-4" />
                           mostrar menos
                         </>
                       ) : (
                         <>
-                          <ChevronDown className="size-3" />
+                          <ChevronDown className="size-4" />
                           mais {(daCol.length - POR_COLUNA).toLocaleString('pt-BR')}{' '}
                           {daCol.length - POR_COLUNA === 1 ? 'credor' : 'credores'}
                         </>
@@ -683,31 +703,35 @@ export function Kanban({
           {/* Ganho/Perdido do mês: resumo estreito no lugar de duas colunas
               cheias. Cada caixa recebe o cartão arrastado (Perdido pede o
               motivo; Ganho explica que é pelo "Virar operação"). */}
-          <div className="flex min-w-0 flex-col gap-2 md:col-span-2 xl:col-span-1">
+          <div className="flex min-w-0 flex-col gap-4 md:col-span-2 xl:col-span-1">
             <div
               onDragOver={(e) => onDragOver(e, 'ganho')}
               onDragLeave={onDragLeave}
               onDrop={(e) => onDrop(e, 'ganho')}
               className={cn(
-                'rounded-xl border border-dashed border-neutral-300 p-3 transition-colors',
+                'rounded-xl border border-dashed border-neutral-300 p-4 transition-colors',
                 dragOverCol === 'ganho' && 'border-neutral-900 bg-neutral-100',
               )}
             >
-              <div className="flex items-center gap-2 text-[12.5px] font-semibold text-neutral-900">
-                <span className="size-2 rounded-full bg-emerald-500" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
+                <span className="size-2.5 rounded-full bg-green-600" />
                 Ganho
                 <span className="font-normal text-neutral-500 tabular-nums">
                   {resumoMes.ganhos.length}
                 </span>
-                <span className="ml-auto text-[11px] font-normal text-neutral-400">{mes}</span>
+                <span className="ml-auto text-xs font-normal text-neutral-500">{mes}</span>
               </div>
-              <div className="mt-0.5 text-[11.5px] text-neutral-500 tabular-nums">
-                {resumoMes.ganhos.length
-                  ? `${BRL.format(resumoMes.valorGanhos)} viraram operação`
-                  : 'nenhum neste mês'}
+              <div className="mt-1 text-sm whitespace-nowrap tabular-nums">
+                {resumoMes.ganhos.length ? (
+                  <span className="font-semibold text-green-700">
+                    {BRL.format(resumoMes.valorGanhos)}
+                  </span>
+                ) : (
+                  <span className="text-neutral-500">nenhum neste mês</span>
+                )}
               </div>
               {resumoMes.ganhos.length > 0 && (
-                <ul className="mt-2 space-y-1 text-[12px] text-neutral-600">
+                <ul className="mt-3 space-y-1.5 text-sm text-neutral-700">
                   {resumoMes.ganhos.slice(0, 3).map((l) => (
                     <li key={l.id}>
                       <button
@@ -719,7 +743,7 @@ export function Kanban({
                         className="flex w-full justify-between gap-2 text-left hover:text-neutral-900"
                       >
                         <span className="truncate">{caixaTitulo(l.nome)}</span>
-                        <span className="text-neutral-400 tabular-nums">
+                        <span className="text-neutral-500 tabular-nums">
                           {diaMesSP.format(new Date(l.status_desde ?? l.created_at))}
                         </span>
                       </button>
@@ -730,7 +754,7 @@ export function Kanban({
                       <button
                         type="button"
                         onClick={() => verNaLista('ganho')}
-                        className="text-[11.5px] text-neutral-400 hover:text-neutral-900"
+                        className="text-sm font-medium text-sky-700 hover:underline"
                       >
                         +{resumoMes.ganhos.length - 3} na lista
                       </button>
@@ -745,46 +769,54 @@ export function Kanban({
               onDragLeave={onDragLeave}
               onDrop={(e) => onDrop(e, 'perdido')}
               className={cn(
-                'rounded-xl border border-dashed border-neutral-300 p-3 transition-colors',
-                dragOverCol === 'perdido' && 'border-neutral-900 bg-neutral-100',
+                'rounded-xl border border-dashed border-neutral-300 p-4 transition-colors',
+                dragOverCol === 'perdido' && 'border-red-500 bg-red-50',
               )}
             >
-              <div className="flex items-center gap-2 text-[12.5px] font-semibold text-neutral-900">
-                <span className="size-2 rounded-full bg-neutral-400" />
+              <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
+                <span className="size-2.5 rounded-full bg-red-500" />
                 Perdido
                 <span className="font-normal text-neutral-500 tabular-nums">
                   {resumoMes.perdidos.length}
                 </span>
-                <span className="ml-auto text-[11px] font-normal text-neutral-400">{mes}</span>
+                <span className="ml-auto text-xs font-normal text-neutral-500">{mes}</span>
               </div>
               {resumoMes.motivos.length ? (
-                <ul className="mt-2 space-y-1 text-[12px] text-neutral-600">
+                <ul className="mt-3 space-y-1.5 text-sm text-neutral-700">
                   {resumoMes.motivos.slice(0, 4).map(([motivo, n]) => (
                     <li key={motivo} className="flex justify-between gap-2">
                       <span className="truncate" title={motivo}>
                         {motivo}
                       </span>
-                      <span className="text-neutral-400 tabular-nums">{n}</span>
+                      <span className="text-neutral-500 tabular-nums">{n}</span>
                     </li>
                   ))}
                   <li>
                     <button
                       type="button"
                       onClick={() => verNaLista('perdido')}
-                      className="text-[11.5px] text-neutral-400 hover:text-neutral-900"
+                      className="text-sm font-medium text-sky-700 hover:underline"
                     >
                       Ver na lista
                     </button>
                   </li>
                 </ul>
               ) : (
-                <div className="mt-0.5 text-[11.5px] text-neutral-500">nenhum neste mês</div>
+                <div className="mt-1 text-sm text-neutral-500">nenhum neste mês</div>
               )}
             </div>
 
-            <div className="rounded-xl bg-neutral-100/70 p-3 text-[11.5px] leading-snug text-neutral-500">
-              <MousePointer2 className="mb-1 size-3" />
-              Arraste um cartão até aqui pra fechar. Ganho pede “Virar operação”.
+            {/* A única frase fixa do CRM: como fechar. O porquê do Ganho vai no
+                "Como fechar", que abre com clique (nada de passar o mouse). */}
+            <div className="rounded-xl bg-neutral-100/70 p-4 text-sm text-neutral-700">
+              <p className="flex items-start gap-2">
+                <MousePointer2 className="mt-0.5 size-4 shrink-0 text-neutral-500" />
+                Arraste o cartão para Ganho ou Perdido.
+              </p>
+              <ComoFunciona titulo="Como fechar" className="mt-3">
+                Perdido pede o motivo. Ganho é pelo botão “Operação” do cartão: o credor só vira
+                ganho quando a operação é criada.
+              </ComoFunciona>
             </div>
           </div>
         </div>
@@ -817,8 +849,8 @@ export function Kanban({
             <DialogTitle>Marcar como perdido</DialogTitle>
           </DialogHeader>
 
-          <p className="text-sm text-neutral-600">
-            Lead: <strong className="text-neutral-900">{modalPerdido?.nome}</strong>
+          <p className="text-sm text-neutral-700">
+            Credor: <strong className="text-neutral-900">{modalPerdido?.nome}</strong>
           </p>
 
           <div className="flex flex-col gap-1.5">
@@ -849,9 +881,8 @@ export function Kanban({
                 />
                 <span>Ainda não saiu o ofício requisitório</span>
               </label>
-              <p className="pl-6 text-xs text-neutral-500">
-                Com a regra Processo andou ligada, a RGT continua olhando o Diário e cria uma tarefa
-                para conferir quando ele citar ofício requisitório.
+              <p className="pl-6 text-sm text-neutral-700">
+                A RGT avisa quando o Diário citar o ofício (regra Processo andou).
               </p>
             </div>
           )}
@@ -860,11 +891,7 @@ export function Kanban({
             <Button variant="ghost" onClick={() => setModalPerdido(null)}>
               Cancelar
             </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmarPerda}
-              className="bg-red-600 text-white hover:bg-red-700"
-            >
+            <Button variant="destructive" onClick={confirmarPerda}>
               Confirmar perda
             </Button>
           </DialogFooter>
@@ -905,16 +932,16 @@ function Lista({
     );
   return (
     <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white">
-      <table className="w-full text-[13px]">
+      <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-neutral-200 text-left text-[11.5px] text-neutral-500">
-            <th className="px-3 py-2 font-medium">Credor</th>
-            <th className="px-3 py-2 font-medium">Etapa</th>
-            <th className="px-3 py-2 font-medium">Devedor</th>
-            <th className="px-3 py-2 text-right font-medium">Valor</th>
-            <th className="px-3 py-2 font-medium">Atenção</th>
-            <th className="px-3 py-2 font-medium">Entrou</th>
-            <th className="px-3 py-2" />
+          <tr className="border-b border-neutral-200 text-left text-sm text-neutral-500">
+            <th className="px-4 py-3 font-medium">Credor</th>
+            <th className="px-4 py-3 font-medium">Etapa</th>
+            <th className="px-4 py-3 font-medium">Devedor</th>
+            <th className="px-4 py-3 text-right font-medium">Valor</th>
+            <th className="px-4 py-3 font-medium">Atenção</th>
+            <th className="px-4 py-3 font-medium">Entrou</th>
+            <th className="px-4 py-3" />
           </tr>
         </thead>
         <tbody>
@@ -927,7 +954,7 @@ function Lista({
                 onClick={() => abrir(l)}
                 className="cursor-pointer border-b border-neutral-100 last:border-0 hover:bg-neutral-50"
               >
-                <td className={cn('px-3 py-2', barraVermelha && 'shadow-[inset_3px_0_0_#ef4444]')}>
+                <td className={cn('px-4 py-3', barraVermelha && 'shadow-[inset_3px_0_0_#ef4444]')}>
                   <div className="flex max-w-72 items-center gap-2">
                     {avatar(l)}
                     <span className="truncate font-medium text-neutral-900" title={l.nome}>
@@ -936,14 +963,14 @@ function Lista({
                     {l.is_exemplo && <SeloExemplo />}
                   </div>
                 </td>
-                <td className="px-3 py-2 whitespace-nowrap">
+                <td className="px-4 py-3 whitespace-nowrap">
                   <span className="inline-flex items-center gap-1.5 text-neutral-700">
                     <span className={cn('size-2 rounded-full', PONTO_ETAPA[l.status])} />
                     {labelStatus(l.status)}
                   </span>
                   {l.status === 'perdido' && l.motivo_perda && (
                     <div
-                      className="max-w-48 truncate text-[11.5px] text-neutral-500"
+                      className="max-w-56 truncate text-sm text-neutral-600"
                       title={l.motivo_perda}
                     >
                       {l.motivo_perda}
@@ -951,42 +978,42 @@ function Lista({
                   )}
                 </td>
                 <td
-                  className="max-w-56 truncate px-3 py-2 text-neutral-600"
+                  className="max-w-56 truncate px-4 py-3 text-neutral-700"
                   title={l.ente_devedor ?? undefined}
                 >
                   {linhaDevedor(l) || '—'}
                 </td>
                 <td
                   className={cn(
-                    'px-3 py-2 text-right whitespace-nowrap tabular-nums',
-                    valor !== null ? 'font-semibold text-neutral-900' : 'text-neutral-400',
+                    'px-4 py-3 text-right whitespace-nowrap tabular-nums',
+                    valor !== null ? 'font-semibold text-neutral-900' : 'text-neutral-500',
                   )}
                 >
                   {valor !== null ? BRL.format(valor) : 'sem valor'}
                 </td>
-                <td className="px-3 py-2">
-                  <div className="flex flex-wrap gap-1">
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap gap-1.5">
                     {selos.map((s) => (
                       <span
                         key={s.texto}
                         className={cn(
-                          'inline-flex items-center gap-1 rounded px-1.5 py-[2px] text-[11px] font-medium whitespace-nowrap ring-1',
+                          'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1',
                           TOM_SELO[s.tom],
                         )}
                       >
-                        <s.icone className="size-3" />
+                        <s.icone className="size-3.5" />
                         {s.texto}
                       </span>
                     ))}
                   </div>
                 </td>
                 <td
-                  className="px-3 py-2 whitespace-nowrap text-neutral-500 tabular-nums"
+                  className="px-4 py-3 whitespace-nowrap text-neutral-500 tabular-nums"
                   title={`Entrou no CRM em ${dataSP.format(new Date(l.created_at))}`}
                 >
                   {diaMesSP.format(new Date(l.created_at))}
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-4 py-3">
                   {l.status !== 'ganho' && l.status !== 'perdido' && acoes(l, true)}
                 </td>
               </tr>

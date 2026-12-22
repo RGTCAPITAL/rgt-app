@@ -166,30 +166,29 @@ export function CampoPreco({
     return (
       <div className="space-y-4">
         {situacao.situacao === 'sem_fator' && (
-          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
-            O percentual da LOA {situacao.loaAno} não foi cadastrado, então não há faixa de oferta.
+          <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+            LOA {situacao.loaAno} sem percentual cadastrado: não há faixa de oferta.
           </p>
         )}
         {situacao.situacao === 'desatualizada' && (
-          <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
-            <strong>Proposta desatualizada:</strong> o percentual da LOA {loa} mudou depois dela.
-            Negocie de novo dentro da nova faixa.
+          <p className="rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+            <strong>Proposta desatualizada:</strong> o percentual da LOA {loa} mudou. Negocie na
+            nova faixa.
           </p>
         )}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-sky-50 px-4 py-4">
-            <div className="text-sm text-neutral-600">Valor líquido cedível</div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-xl bg-sky-50 p-4">
+            <div className="text-sm text-neutral-700">Valor líquido cedível</div>
             <div className="mt-1 text-xl font-semibold text-sky-700 tabular-nums">
               {liquido !== null ? fmtBRL(liquido) : '—'}
             </div>
-            <div className="mt-0.5 text-xs text-neutral-500">100% do líquido cedível</div>
           </div>
-          <div className="rounded-xl bg-green-50 px-4 py-4">
-            <div className="text-sm text-neutral-600">Pagamento ao cedente</div>
+          <div className="rounded-xl bg-green-50 p-4">
+            <div className="text-sm text-neutral-700">Pagamento ao cedente</div>
             <div className="mt-1 text-xl font-semibold text-green-700 tabular-nums">
               {precoAtual !== null ? fmtBRL(precoAtual) : '—'}
             </div>
-            <div className="mt-0.5 text-xs text-neutral-500">
+            <div className="mt-1 text-sm text-neutral-600">
               {precoAtual !== null
                 ? pct(precoAtual)
                 : sugerido
@@ -197,12 +196,12 @@ export function CampoPreco({
                   : 'a definir'}
             </div>
           </div>
-          <div className="rounded-xl bg-amber-50 px-4 py-4">
-            <div className="text-sm text-neutral-600">Faixa de oferta</div>
+          <div className="rounded-xl bg-amber-50 p-4">
+            <div className="text-sm text-neutral-700">Faixa de oferta</div>
             <div className="mt-1 text-xl font-semibold text-amber-700 tabular-nums">
               {faixa ? `${fmtPercentual(faixa.minPct)} a ${fmtPercentual(faixa.maxPct)}` : '—'}
             </div>
-            <div className="mt-0.5 text-xs text-neutral-500">
+            <div className="mt-1 text-sm text-neutral-600 tabular-nums">
               {faixa
                 ? `${fmtBRL(faixa.precoMin)} a ${fmtBRL(faixa.precoMax)}${verTeto && sugerido ? ` · teto ${fmtPercentual(sugerido.fator.percentual)}` : ''}`
                 : 'sem percentual cadastrado'}
@@ -210,21 +209,19 @@ export function CampoPreco({
           </div>
         </div>
         {podeEditar && precoAceito !== true && (
-          <div className="space-y-2 text-center">
-            <Button
-              onClick={() => setEditando(true)}
-              className="h-12 w-full bg-blue-600 text-base text-white hover:bg-blue-700"
-            >
-              <TrendingUp className="size-5" />
-              Negociar valores
-            </Button>
-            <p className="text-sm text-neutral-600">
-              Ajuste o valor de pagamento ao cedente conforme a negociação, dentro da faixa.
-            </p>
-          </div>
+          <Button
+            variant="outline"
+            onClick={() => setEditando(true)}
+            className="h-12 w-full text-base"
+          >
+            <TrendingUp className="size-5" />
+            Negociar valores
+          </Button>
         )}
         {justificativaAtual && (
-          <p className="text-xs text-neutral-500">Motivo do preço: {justificativaAtual}</p>
+          <p className="text-sm text-neutral-700">
+            <span className="text-neutral-500">Motivo do preço:</span> {justificativaAtual}
+          </p>
         )}
       </div>
     );
@@ -243,14 +240,16 @@ export function CampoPreco({
           podeEditar={podeEditar}
           verTeto={verTeto}
         />
-        <div className="rounded-md border border-neutral-200 px-3 py-3">
+        <div className="rounded-lg border border-neutral-200 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="text-sm font-medium text-neutral-900">Preço proposto ao cedente</div>
+              <div className="text-base font-medium text-neutral-900">
+                Preço proposto ao cedente
+              </div>
               {precoAtual === null ? (
-                <p className="mt-1 text-xs text-neutral-500">Nenhum preço definido ainda.</p>
+                <p className="mt-1 text-sm text-neutral-500">Sem preço definido</p>
               ) : (
-                <div className="mt-1 space-y-0.5 text-xs text-neutral-500">
+                <div className="mt-1 space-y-0.5 text-sm text-neutral-500">
                   {definidoEm && (
                     <div>
                       definido em {new Date(definidoEm).toLocaleDateString('pt-BR')}
@@ -258,10 +257,10 @@ export function CampoPreco({
                     </div>
                   )}
                   {justificativaAtual && (
-                    <div className="text-neutral-600">{justificativaAtual}</div>
+                    <div className="text-neutral-800">{justificativaAtual}</div>
                   )}
                   {precoAceito === true && (
-                    <div className="font-medium text-emerald-700">aceito pelo credor</div>
+                    <div className="font-medium text-green-700">aceito pelo credor</div>
                   )}
                   {precoAceito === false && (
                     <div className="font-medium text-red-700">recusado pelo credor</div>
@@ -276,9 +275,7 @@ export function CampoPreco({
                   {precoAtual !== null ? fmtBRL(precoAtual) : '—'}
                 </div>
                 {pctAtual !== null && (
-                  <div className="text-[11px] text-neutral-500">
-                    {pctAtual.toFixed(2)}% do líquido
-                  </div>
+                  <div className="text-xs text-neutral-500">{pctAtual.toFixed(2)}% do líquido</div>
                 )}
               </div>
               {podeEditar && precoAceito !== true && (
@@ -303,11 +300,11 @@ export function CampoPreco({
         {/* Esquerda: o número e a régua da faixa */}
         <div className="space-y-4">
           <div>
-            <Label htmlFor="preco" className="text-sm text-neutral-600">
+            <Label htmlFor="preco" className="text-sm text-neutral-700">
               Pagamento ao cedente
             </Label>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-xl font-semibold text-neutral-400">R$</span>
+              <span className="text-xl font-semibold text-neutral-500">R$</span>
               <input
                 id="preco"
                 value={texto}
@@ -319,14 +316,14 @@ export function CampoPreco({
                 className={`w-full min-w-0 border-0 border-b-2 border-neutral-200 bg-transparent pb-1 text-3xl font-semibold tabular-nums outline-none focus:border-neutral-900 ${corValor}`}
               />
             </div>
-            <div className="mt-1 text-sm text-neutral-500">
+            <div className="mt-1 text-sm text-neutral-600">
               {pctAtual !== null
                 ? `${pctAtual.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% do ${sugerido ? rotuloBase(sugerido.fator.base) : 'líquido'}`
                 : liquido === null
                   ? 'o líquido não pôde ser calculado'
                   : 'digite o valor ou use a régua'}
               {acimaDoLiquido && (
-                <span className="ml-1 font-medium text-red-600">— acima do crédito disponível</span>
+                <span className="ml-1 font-medium text-red-700">— acima do crédito disponível</span>
               )}
             </div>
           </div>
@@ -349,7 +346,7 @@ export function CampoPreco({
                   type="button"
                   onClick={() => escolherPct(faixa.minPct)}
                   disabled={pending}
-                  className="rounded-md px-2 py-1 text-left text-xs text-neutral-600 hover:bg-neutral-100"
+                  className="rounded-md px-2 py-1.5 text-left text-sm text-neutral-700 tabular-nums hover:bg-neutral-100"
                 >
                   <span className="block font-medium text-neutral-900">
                     Mínimo {fmtPercentual(faixa.minPct)}
@@ -360,7 +357,7 @@ export function CampoPreco({
                   type="button"
                   onClick={() => escolherPct(faixa.maxPct)}
                   disabled={pending}
-                  className="rounded-md px-2 py-1 text-right text-xs text-neutral-600 hover:bg-neutral-100"
+                  className="rounded-md px-2 py-1.5 text-right text-sm text-neutral-700 tabular-nums hover:bg-neutral-100"
                 >
                   <span className="block font-medium text-neutral-900">
                     Máximo {fmtPercentual(faixa.maxPct)}
@@ -372,7 +369,7 @@ export function CampoPreco({
           )}
 
           {foraDaFaixa && faixa && (
-            <p className="rounded-md bg-amber-50 p-2.5 text-xs text-amber-800">
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
               Fora da faixa de oferta ({fmtBRL(faixa.precoMin)} a {fmtBRL(faixa.precoMax)}).{' '}
               {verTeto ? 'Explique o motivo ao lado.' : 'Ajuste pra dentro da faixa.'}
             </p>
@@ -381,7 +378,7 @@ export function CampoPreco({
 
         {/* Direita: o motivo */}
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="justificativa" className="text-sm text-neutral-600">
+          <Label htmlFor="justificativa" className="text-sm text-neutral-700">
             Motivo do preço {foraDaFaixa ? '(obrigatório fora da faixa)' : '(opcional)'}
           </Label>
           <Textarea
@@ -397,19 +394,14 @@ export function CampoPreco({
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
-        <p className="text-xs text-neutral-500">
-          Salvar não registra a resposta do credor: isso é feito em &quot;Aceitar&quot; ou
-          &quot;Recusar&quot;.
+        <p className="text-sm text-neutral-700">
+          Salvar não registra a resposta do credor: use Aceitar ou Recusar.
         </p>
         <div className="flex gap-2">
           <Button variant="ghost" onClick={cancelar} disabled={pending}>
             Cancelar
           </Button>
-          <Button
-            onClick={salvar}
-            disabled={pending}
-            className="bg-green-600 text-white hover:bg-green-700"
-          >
+          <Button onClick={salvar} disabled={pending}>
             {pending ? <Spinner /> : <Check className="size-4" />}
             Salvar preço
           </Button>
@@ -442,19 +434,18 @@ function Sugestao({
 
   if (situacao.situacao === 'sem_loa') {
     return (
-      <p className="text-xs text-neutral-500">
-        A operação não tem LOA preenchida, então não há percentual para sugerir o preço.
+      <p className="text-sm text-neutral-700">
+        Sem LOA preenchida: não há percentual para sugerir o preço.
       </p>
     );
   }
 
   if (situacao.situacao === 'sem_fator') {
     return (
-      <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+      <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <span>
-          O percentual de aquisição da LOA {situacao.loaAno} ainda não foi cadastrado, então não há
-          preço sugerido.{' '}
+          LOA {situacao.loaAno} sem percentual cadastrado: não há preço sugerido.{' '}
           {podeEditar && verTeto && (
             <Link href="/admin/desagio" className="font-medium underline">
               Cadastrar percentual
@@ -469,10 +460,9 @@ function Sugestao({
 
   if (!sugestao.ok) {
     return (
-      <p className="text-xs text-amber-700">
-        A LOA {loa} está em {fmtPercentual(sugestao.fator.percentual)} sobre o{' '}
-        {rotuloBase(sugestao.fator.base)}, mas esse valor não pôde ser calculado. Veja as pendências
-        acima.
+      <p className="text-sm text-amber-800">
+        LOA {loa} em {fmtPercentual(sugestao.fator.percentual)} sobre o{' '}
+        {rotuloBase(sugestao.fator.base)}, mas esse valor não pôde ser calculado.
       </p>
     );
   }
@@ -492,8 +482,8 @@ function Sugestao({
   return (
     <div className="space-y-2">
       {situacao.situacao === 'desatualizada' && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>
             <strong>Proposta desatualizada.</strong>{' '}
             {verTeto ? (
@@ -511,17 +501,17 @@ function Sugestao({
         </div>
       )}
 
-      <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-md bg-neutral-50 px-3 py-2.5">
-        <div className="text-xs text-neutral-600">
-          <div className="text-sm font-medium text-neutral-900">Oferta inicial (mínimo)</div>
-          <div>{origem}</div>
+      <div className="flex flex-wrap items-baseline justify-between gap-3 rounded-lg bg-neutral-50 p-4">
+        <div className="text-sm text-neutral-700">
+          <div className="text-base font-medium text-neutral-900">Oferta inicial (mínimo)</div>
+          <div className="mt-0.5">{origem}</div>
           {sugestao.provisorio && (
             <div className="mt-0.5 font-medium text-amber-700">
               estimativa: o líquido ainda é provisório
             </div>
           )}
           {situacao.situacao === 'em_dia' && (
-            <div className="mt-0.5 text-emerald-700">a proposta usa este percentual</div>
+            <div className="mt-0.5 text-green-700">a proposta usa este percentual</div>
           )}
           {situacao.situacao === 'origem_desconhecida' && precoAtual !== null && (
             <div className="mt-0.5">
@@ -535,7 +525,7 @@ function Sugestao({
             {fmtBRL(sugestao.preco)}
           </div>
           {faixa.maxPct > faixa.minPct && (
-            <div className="text-[11px] text-neutral-600 tabular-nums">
+            <div className="text-sm text-neutral-700 tabular-nums">
               pode chegar a {fmtBRL(faixa.precoMax)}
             </div>
           )}

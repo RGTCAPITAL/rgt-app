@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SectionHero } from '@/components/ui/section-hero';
+import { ComoFunciona } from '@/components/ui/como-funciona';
 import { Spinner } from '@/components/ui/spinner';
 import { importarLoteProspeccao, type LinhaProspeccao } from '../actions';
 
@@ -255,7 +256,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
       {!embutido && (
         <SectionHero
           title="Importar planilha no banco de processos"
-          subtitle="Suba a lista oficial de precatórios do TRT/TJ. Vira fila pro time comercial."
+          subtitle="Suba a lista oficial de precatórios do tribunal."
           tom="banco"
         />
       )}
@@ -269,16 +270,13 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
             <CardContent>
               <label
                 htmlFor="file"
-                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-neutral-300 bg-neutral-50 px-6 py-10 text-center transition-colors hover:border-blue-400 hover:bg-blue-50"
+                className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-neutral-300 bg-neutral-50 px-6 py-10 text-center transition-colors hover:border-neutral-400 hover:bg-neutral-100"
               >
                 <Upload className="size-8 text-neutral-400" />
-                <div className="text-sm font-medium text-neutral-900">
-                  {file ? file.name : 'Clique pra escolher o XLSX'}
+                <div className="text-base font-medium text-neutral-900">
+                  {file ? file.name : 'Clique pra escolher a planilha'}
                 </div>
-                <div className="text-xs text-neutral-500">
-                  Formato: planilha oficial do TRT19 (ex: &quot;Relação dos Precatórios com
-                  Vencimento em 2027&quot;)
-                </div>
+                <div className="text-sm text-neutral-700">Planilha oficial do TRT19, em Excel.</div>
                 <input
                   id="file"
                   type="file"
@@ -292,7 +290,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
               {pdfEscolhido && <AvisoPdf nomeArquivo={pdfEscolhido} />}
 
               {erroParse && (
-                <div className="mt-4 flex gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                <div className="mt-4 flex gap-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
                   <AlertTriangle className="size-4 shrink-0" />
                   {erroParse}
                 </div>
@@ -311,7 +309,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
                       maximumFractionDigits: 2,
                     })}
                     {rpsAgregados > 0 && (
-                      <span className="ml-2 text-xs font-normal text-neutral-500">
+                      <span className="ml-2 text-sm font-normal text-neutral-600">
                         · {rpsAgregados} RP{rpsAgregados === 1 ? '' : 's'} adicional
                         {rpsAgregados === 1 ? '' : 'is'} agregado
                         {rpsAgregados === 1 ? '' : 's'}
@@ -325,34 +323,34 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
                     <table className="w-full text-sm">
                       <thead className="border-b border-neutral-200 bg-neutral-50 text-xs tracking-wide text-neutral-500 uppercase">
                         <tr>
-                          <th className="px-3 py-2 text-left font-medium">Nº Processo</th>
-                          <th className="px-3 py-2 text-left font-medium">RPs</th>
-                          <th className="px-3 py-2 text-left font-medium">Valor</th>
-                          <th className="px-3 py-2 text-left font-medium">Ente</th>
-                          <th className="px-3 py-2 text-left font-medium">Venc</th>
-                          <th className="px-3 py-2 text-left font-medium">Vara</th>
+                          <th className="px-3 py-2.5 text-left font-medium">Nº Processo</th>
+                          <th className="px-3 py-2.5 text-left font-medium">RPs</th>
+                          <th className="px-3 py-2.5 text-left font-medium">Valor</th>
+                          <th className="px-3 py-2.5 text-left font-medium">Ente</th>
+                          <th className="px-3 py-2.5 text-left font-medium">Venc</th>
+                          <th className="px-3 py-2.5 text-left font-medium">Vara</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-neutral-100">
                         {previewRows.map((r, i) => (
                           <tr key={i}>
-                            <td className="px-3 py-2 font-mono text-xs">{r.numero_processo}</td>
-                            <td className="px-3 py-2 tabular-nums">
+                            <td className="px-3 py-3 font-mono text-xs">{r.numero_processo}</td>
+                            <td className="px-3 py-3 tabular-nums">
                               {r.qtd_rps > 1 ? (
-                                <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
+                                <span className="rounded bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-700">
                                   {r.qtd_rps}
                                 </span>
                               ) : (
-                                <span className="text-xs text-neutral-400">1</span>
+                                <span className="text-sm text-neutral-500">1</span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums">
+                            <td className="px-3 py-3 text-right tabular-nums">
                               {r.valor_face
                                 ? `R$ ${r.valor_face.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
                                 : '—'}
                             </td>
-                            <td className="px-3 py-2">{r.ente_devedor_nome || '—'}</td>
-                            <td className="px-3 py-2">{r.vencimento_ano || '—'}</td>
+                            <td className="px-3 py-3">{r.ente_devedor_nome || '—'}</td>
+                            <td className="px-3 py-3">{r.vencimento_ano || '—'}</td>
                             <td className="max-w-[200px] truncate px-3 py-2 text-neutral-600">
                               {r.vara_origem || '—'}
                             </td>
@@ -361,7 +359,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
                       </tbody>
                     </table>
                     {totalRows > 5 && (
-                      <div className="mt-2 text-xs text-neutral-500">
+                      <div className="mt-3 text-sm text-neutral-700">
                         + {totalRows - 5} outras linhas serão importadas
                       </div>
                     )}
@@ -374,9 +372,9 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
                   <CardTitle>3. Nome do lote</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="lote">
-                      Identificador único desse lote. Re-importar com o mesmo nome não duplica.
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="lote" className="sr-only">
+                      Nome do lote
                     </Label>
                     <Input
                       id="lote"
@@ -386,9 +384,8 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
                       placeholder="trt19_venc_2027"
                       pattern="[a-z0-9_-]{3,60}"
                     />
-                    <p className="text-xs text-neutral-500">
-                      Padrão: <code>&lt;tribunal&gt;_venc_&lt;ano&gt;</code>. Minúsculas, dígitos,
-                      hífen e underscore.
+                    <p className="text-sm text-neutral-700">
+                      Só minúsculas, números, - e _. Repetir o nome não duplica.
                     </p>
                   </div>
                 </CardContent>
@@ -399,11 +396,7 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
                   <X className="size-4" />
                   Cancelar
                 </Button>
-                <Button
-                  onClick={importar}
-                  disabled={pending}
-                  className="bg-emerald-600 text-white hover:bg-emerald-700"
-                >
+                <Button onClick={importar} disabled={pending}>
                   {pending ? (
                     <>
                       <Spinner />
@@ -424,51 +417,34 @@ export function ImportForm({ embutido = false }: { embutido?: boolean }) {
         <aside className="space-y-4">
           <Card size="sm">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-xs font-medium tracking-wide text-neutral-500 uppercase">
-                <FileSpreadsheet className="size-3.5" />
+              <CardTitle className="flex items-center gap-2 text-base font-semibold text-neutral-900">
+                <FileSpreadsheet className="size-4 text-neutral-500" />
                 Como pegar a planilha
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <ol className="space-y-1.5 text-xs text-neutral-700">
+            <CardContent className="space-y-4">
+              <ol className="space-y-2 text-sm text-neutral-700">
                 <li>
-                  1. Vai no site do TRT19 → Precatórios → &quot;Relação de precatórios com
-                  vencimento em &lt;ano&gt;&quot;
+                  1. No site do TRT19, abra Precatórios → &quot;Relação de precatórios com
+                  vencimento em &lt;ano&gt;&quot;.
                 </li>
-                <li>2. Baixa o XLSX (não converte pra CSV)</li>
-                <li>3. Sobe aqui — layout é detectado automaticamente</li>
+                <li>2. Baixe em Excel (.xlsx), sem converter.</li>
+                <li>3. Suba aqui. Até 5.000 linhas por vez.</li>
               </ol>
-            </CardContent>
-          </Card>
-
-          <Card size="sm">
-            <CardHeader>
-              <CardTitle className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-                Depois do import
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-1 text-xs text-neutral-600">
-                <li>• Cada linha vira status &quot;importado&quot;</li>
-                <li>• Rodar Judit em batch → status &quot;enriquecido&quot; com nome do credor</li>
-                <li>• Broker pega da fila, busca contato, vira credor no CRM</li>
-                <li>• O credor vira operação pelo fluxo normal do CRM</li>
-              </ul>
-            </CardContent>
-          </Card>
-
-          <Card size="sm">
-            <CardHeader>
-              <CardTitle className="text-xs font-medium tracking-wide text-neutral-500 uppercase">
-                Limites
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ul className="space-y-1 text-xs text-neutral-600">
-                <li>Máximo 5000 linhas por import</li>
-                <li>Só admin e gestão importam</li>
-                <li>Broker vê a fila, mas não importa</li>
-              </ul>
+              <ComoFunciona
+                titulo="O que acontece depois"
+                topicos={[
+                  {
+                    titulo: '1. Entra no Banco',
+                    texto:
+                      'Cada linha entra no Banco como "Importado", ainda sem o nome do credor.',
+                  },
+                  {
+                    titulo: '2. Vai para o CRM',
+                    texto: 'Com o nome, a equipe confere e distribui para o CRM.',
+                  },
+                ]}
+              />
             </CardContent>
           </Card>
         </aside>

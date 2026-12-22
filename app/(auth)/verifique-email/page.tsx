@@ -24,8 +24,8 @@ export default async function VerifiqueEmailPage({
           />
         </svg>
       </div>
-      <h1 className="text-xl font-semibold">Verifique seu email</h1>
-      <p className="mt-3 text-sm text-neutral-600">
+      <h1 className="text-2xl font-semibold">Verifique seu email</h1>
+      <p className="mt-3 text-sm text-neutral-700">
         Enviamos um email de confirmação{' '}
         {email && (
           <>
@@ -34,15 +34,15 @@ export default async function VerifiqueEmailPage({
         )}
         .
       </p>
-      <p className="mt-2 text-sm text-neutral-600">
-        Clica no link do email para ativar sua conta. Depois disso você poderá entrar.
+      <p className="mt-2 text-sm text-neutral-700">
+        Clique no link do email para ativar sua conta e entrar.
       </p>
-      <div className="mt-6 rounded-md bg-neutral-50 p-3 text-xs text-neutral-500">
-        Não achou o email? Confere a pasta de spam. O remetente é{' '}
+      <div className="mt-6 rounded-lg bg-neutral-50 p-4 text-sm text-neutral-700">
+        Não achou o email? Confira a pasta de spam. O remetente é{' '}
         <span className="font-mono">no-reply@rgtcapital.com.br</span>.
       </div>
       <div className="mt-6">
-        <Link href="/login" className="text-sm font-medium text-neutral-900 hover:underline">
+        <Link href="/login" className="text-sm font-medium text-sky-700 hover:underline">
           Voltar pro login
         </Link>
       </div>

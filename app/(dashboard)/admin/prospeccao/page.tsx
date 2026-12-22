@@ -36,6 +36,7 @@ import { veBanco } from '@/lib/auth/perfis';
 import { idsDaBusca } from '@/lib/busca-programada/resumo';
 import type { TriagemDaTela } from '@/lib/triagem/schema';
 import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
+import { ComoFunciona } from '@/components/ui/como-funciona';
 
 // `nota` é a função nota_processo do banco (migration 060), que o Supabase
 // trata como uma coluna a mais: dá pra pedir e ordenar.
@@ -403,7 +404,7 @@ export default async function ProspeccaoPage({
           daqui (página Trazer processos); fica o que importa pra distribuir. */}
       <SectionHero
         title="Banco de processos"
-        subtitle="Confira os prontos e distribua para a equipe. Os processos chegam do Diário, a IA lê e separa os que valem a ligação."
+        subtitle="Confira os prontos e distribua para a equipe."
         tom="banco"
         lado={
           podeDistribuir ? (
@@ -421,13 +422,22 @@ export default async function ProspeccaoPage({
           </div>
         }
       >
-        {noite && <FaixaNoite noite={noite} />}
+        <div className="space-y-3">
+          {noite && <FaixaNoite noite={noite} />}
+          <ComoFunciona sobreCor>
+            Os processos chegam do Diário toda noite. A IA lê cada um e separa os que valem a
+            ligação. Você confere os prontos e distribui para a pasta de quem vai ligar.
+          </ComoFunciona>
+        </div>
       </SectionHero>
 
       {nomeDaBusca && ehVisaoIA(visao) && (
-        <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        <p className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
           Mostrando só o que veio da busca <strong>{nomeDaBusca}</strong>.{' '}
-          <Link href={`/admin/prospeccao?visao=${visao}`} className="underline underline-offset-2">
+          <Link
+            href={`/admin/prospeccao?visao=${visao}`}
+            className="font-medium text-sky-700 underline underline-offset-2"
+          >
             Ver todos
           </Link>
         </p>

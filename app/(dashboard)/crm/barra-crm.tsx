@@ -48,6 +48,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { buttonVariants } from '@/components/ui/button';
 import { STATUS_LEAD, labelOrigem } from '@/lib/leads';
 import {
   FAIXAS_VALOR_CRM,
@@ -214,7 +215,6 @@ function montarGrupos({
           rotulo: 'Etapa',
           icone: Columns3,
           tipo: 'multi',
-          dica: 'No quadro, as colunas fora da etapa ficam apagadas.',
           opcoes: STATUS_LEAD.map((s) => op('etapa', s.value, s.label)),
         },
         {
@@ -244,7 +244,7 @@ function montarGrupos({
           rotulo: 'Primeiro contato',
           icone: CircleDot,
           tipo: 'unico',
-          dica: 'Pelo WhatsApp da RGT. Quem chamou pelo próprio celular move o cartão.',
+          dica: 'Conta só o WhatsApp da RGT. Chamou do celular? Mova o cartão.',
           opcoes: [
             op('primeiro', 'sem', 'Sem primeiro contato'),
             op('primeiro', 'ja', 'Já contatado'),
@@ -273,7 +273,6 @@ function montarGrupos({
                 icone: UserRound,
                 tipo: 'unico' as const,
                 hrefDe: hrefPasta,
-                dica: 'Também nas pastas do topo.',
                 opcoes: pastas.map((p) => ({ valor: p.chave, rotulo: p.nome, qtd: p.qtd })),
               },
             ]
@@ -283,7 +282,6 @@ function montarGrupos({
           rotulo: 'Dia da pasta',
           icone: CalendarDays,
           tipo: 'multi',
-          dica: 'Amanhã = distribuído pra um dia que ainda não chegou.',
           opcoes: [op('dia', 'hoje', 'Hoje'), op('dia', 'amanha', 'Amanhã ou depois')],
         },
       ],
@@ -409,7 +407,7 @@ export function VisoesCrm({
 }) {
   const mudar = useMudarUrlCrm();
   return (
-    <nav className="flex items-end gap-0.5 overflow-x-auto border-b border-neutral-200 whitespace-nowrap">
+    <nav className="flex items-end gap-1 overflow-x-auto border-b border-neutral-200 whitespace-nowrap">
       {VISOES_CRM.map((v) => {
         const ativa = v.key === visao;
         const qtd = contagens[v.key];
@@ -421,19 +419,19 @@ export function VisoesCrm({
             type="button"
             onClick={() => mudar({ visao: v.key === 'todos' ? null : v.key })}
             className={cn(
-              'relative flex h-10 items-center gap-2 px-2.5 text-[13px]',
-              ativa ? 'font-semibold text-neutral-900' : 'text-neutral-500 hover:text-neutral-900',
+              'relative flex h-11 items-center gap-2 px-3 text-sm',
+              ativa ? 'font-semibold text-neutral-900' : 'text-neutral-600 hover:text-neutral-900',
             )}
           >
             {v.rotulo}
             <span
               className={cn(
-                'rounded px-1.5 text-xs tabular-nums',
+                'rounded-md px-1.5 py-0.5 text-xs tabular-nums',
                 alerta
                   ? 'bg-amber-50 font-medium text-amber-800'
                   : ativa
-                    ? 'bg-neutral-100 font-medium text-neutral-600'
-                    : 'text-neutral-400',
+                    ? 'bg-neutral-100 font-medium text-neutral-700'
+                    : 'text-neutral-500',
               )}
             >
               {fmtNum(qtd)}
@@ -522,8 +520,8 @@ export function BarraCrm({
   const ordemAtual = ORDENS_CRM.find((o) => o.key === filtros.ordem) ?? ORDENS_CRM[0];
 
   return (
-    <div ref={barra} className="flex flex-wrap items-center gap-2">
-      <div className="flex h-8 items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-0.5 text-[13px]">
+    <div ref={barra} className="flex flex-wrap items-center gap-2.5">
+      <div className="flex h-9 items-center gap-0.5 rounded-lg border border-neutral-200 bg-white p-0.5 text-sm">
         {(
           [
             ['quadro', 'Quadro', Columns3],
@@ -536,20 +534,20 @@ export function BarraCrm({
             onClick={() => mudar({ modo: k === 'quadro' ? null : k })}
             aria-pressed={modo === k}
             className={cn(
-              'flex h-full items-center gap-1.5 rounded-md px-2',
+              'flex h-full items-center gap-1.5 rounded-md px-2.5',
               modo === k
                 ? 'bg-neutral-100 font-medium text-neutral-900'
-                : 'text-neutral-500 hover:text-neutral-900',
+                : 'text-neutral-600 hover:text-neutral-900',
             )}
           >
-            <Icone className="size-3.5" />
+            <Icone className="size-4" />
             {rotulo}
           </button>
         ))}
       </div>
 
       <div className="relative w-64 shrink-0">
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-neutral-400" />
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-neutral-400" />
         <input
           ref={busca}
           key={filtros.q}
@@ -568,24 +566,24 @@ export function BarraCrm({
           }}
           placeholder="Nome, CPF ou processo"
           aria-label="Buscar credor por nome, CPF ou número do processo"
-          className="h-8 w-full rounded-lg border border-neutral-200 bg-white pr-7 pl-8 text-[13px] outline-none placeholder:text-neutral-400 focus:border-neutral-900"
+          className="h-9 w-full rounded-lg border border-neutral-200 bg-white pr-8 pl-8 text-sm outline-none placeholder:text-neutral-400 focus:border-neutral-900"
         />
         {filtros.q ? (
           <button
             type="button"
             aria-label="Limpar busca"
             onClick={() => mudar({ q: null })}
-            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-neutral-400 hover:text-neutral-900"
+            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-neutral-500 hover:text-neutral-900"
           >
-            <X className="size-3.5" />
+            <X className="size-4" />
           </button>
         ) : (
-          <kbd className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded border border-neutral-200 px-1 text-[10.5px] text-neutral-400">
+          <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-neutral-200 px-1 text-xs text-neutral-500">
             /
           </kbd>
         )}
       </div>
-      <div className="mx-0.5 h-5 w-px bg-neutral-200" />
+      <div className="mx-0.5 h-6 w-px bg-neutral-200" />
 
       {donoAtual && campo('dono') && <ChipPasta nome={nomePasta} href={hrefPasta(null)} />}
       {fixos.map((k) => {
@@ -600,11 +598,11 @@ export function BarraCrm({
         <button
           type="button"
           onClick={() => mudar({ contato: 'sem' })}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 bg-white px-2.5 text-[13px] text-neutral-500 hover:text-neutral-900"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 bg-white px-3 text-sm text-neutral-600 hover:text-neutral-900"
         >
-          <PhoneOff className="size-3.5" />
+          <PhoneOff className="size-4" />
           Sem telefone
-          <span className="text-xs text-neutral-400 tabular-nums">{fmtNum(semTelefone)}</span>
+          <span className="text-xs text-neutral-500 tabular-nums">{fmtNum(semTelefone)}</span>
         </button>
       )}
 
@@ -620,7 +618,7 @@ export function BarraCrm({
         <button
           type="button"
           onClick={() => mudar(Object.fromEntries(PARAMS_FILTRO_CRM.map((k) => [k, null])))}
-          className="h-8 px-1.5 text-[13px] text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline"
+          className="h-9 px-2 text-sm font-medium text-neutral-600 underline-offset-2 hover:text-neutral-900 hover:underline"
         >
           Limpar
         </button>
@@ -628,10 +626,10 @@ export function BarraCrm({
 
       <div className="ml-auto">
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-neutral-700 hover:bg-neutral-100">
-            <ArrowDownWideNarrow className="size-3.5 text-neutral-500" />
+          <DropdownMenuTrigger className="flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm text-neutral-700 hover:bg-neutral-100">
+            <ArrowDownWideNarrow className="size-4 text-neutral-500" />
             {ordemAtual.rotulo}
-            <ChevronDown className="size-3.5 text-neutral-400" />
+            <ChevronDown className="size-4 text-neutral-400" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuRadioGroup
@@ -655,18 +653,18 @@ export function BarraCrm({
 /** Pasta aberta vira chip (tirar = voltar pra Todas). Vai ao servidor: é Link. */
 function ChipPasta({ nome, href }: { nome: string; href: string }) {
   return (
-    <span className="inline-flex h-8 shrink-0 items-center overflow-hidden rounded-lg border border-neutral-200 bg-white text-[13px] whitespace-nowrap">
-      <span className="flex h-full items-center gap-1.5 px-2.5">
-        <Folder className="size-3.5 text-neutral-400" />
+    <span className="inline-flex h-9 shrink-0 items-center overflow-hidden rounded-lg border border-neutral-200 bg-white text-sm whitespace-nowrap">
+      <span className="flex h-full items-center gap-1.5 px-3">
+        <Folder className="size-4 text-neutral-400" />
         <span className="text-neutral-500">Pasta</span>
         <span className="max-w-48 truncate font-medium text-neutral-900">{nome}</span>
       </span>
       <Link
         href={href}
         aria-label="Voltar pra todas as pastas"
-        className="flex h-full items-center border-l border-neutral-100 px-2 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-900"
+        className="flex h-full items-center border-l border-neutral-100 px-2.5 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900"
       >
-        <X className="size-3.5" />
+        <X className="size-4" />
       </Link>
     </span>
   );
@@ -697,14 +695,14 @@ function Chip({ campo, filtros }: { campo: Campo; filtros: FiltrosCrm }) {
     <Popover.Root open={aberto} onOpenChange={setAberto}>
       <div
         className={cn(
-          'inline-flex h-8 shrink-0 items-center overflow-hidden rounded-lg border bg-white text-[13px] whitespace-nowrap',
+          'inline-flex h-9 shrink-0 items-center overflow-hidden rounded-lg border bg-white text-sm whitespace-nowrap',
           emUso ? 'border-neutral-200' : 'border-dashed border-neutral-300',
         )}
       >
         <Popover.Trigger
           className={cn(
-            'flex h-full items-center gap-1.5 px-2.5',
-            emUso ? 'hover:bg-neutral-50' : 'text-neutral-500 hover:text-neutral-900',
+            'flex h-full items-center gap-1.5 px-3',
+            emUso ? 'hover:bg-neutral-50' : 'text-neutral-600 hover:text-neutral-900',
           )}
         >
           {emUso ? (
@@ -716,7 +714,7 @@ function Chip({ campo, filtros }: { campo: Campo; filtros: FiltrosCrm }) {
             </>
           ) : (
             <>
-              <campo.icone className="size-3.5" />
+              <campo.icone className="size-4" />
               {campo.rotulo}
             </>
           )}
@@ -726,15 +724,15 @@ function Chip({ campo, filtros }: { campo: Campo; filtros: FiltrosCrm }) {
             type="button"
             aria-label={`Tirar o filtro ${campo.rotulo}`}
             onClick={limpar}
-            className="h-full border-l border-neutral-100 px-2 text-neutral-400 hover:bg-neutral-50 hover:text-neutral-900"
+            className="h-full border-l border-neutral-100 px-2.5 text-neutral-500 hover:bg-neutral-50 hover:text-neutral-900"
           >
-            <X className="size-3.5" />
+            <X className="size-4" />
           </button>
         )}
       </div>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
-          <Popover.Popup className="max-h-[70vh] w-72 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-2 shadow-xl outline-none">
+          <Popover.Popup className="max-h-[70vh] w-80 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-3 shadow-xl outline-none">
             <BlocoCampo campo={campo} filtros={filtros} termo="" limite={false} />
           </Popover.Popup>
         </Popover.Positioner>
@@ -785,12 +783,10 @@ function MenuFiltro({
         if (!v) setTermo('');
       }}
     >
-      <Popover.Trigger className="flex h-8 items-center gap-1.5 rounded-lg bg-neutral-900 px-2.5 text-[13px] font-medium text-white hover:bg-neutral-800">
-        <ListFilter className="size-3.5" />
+      <Popover.Trigger className={buttonVariants()}>
+        <ListFilter className="size-4" />
         Filtro
-        <kbd className="ml-0.5 rounded border border-white/25 px-1 text-[10.5px] text-white/70">
-          F
-        </kbd>
+        <kbd className="ml-0.5 rounded border border-white/40 px-1 text-xs text-white">F</kbd>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -801,30 +797,30 @@ function MenuFiltro({
           className="z-50"
         >
           <Popover.Popup className="w-[min(1150px,calc(100vw-2rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl outline-none">
-            <div className="flex h-11 items-center gap-2 border-b border-neutral-100 px-3.5">
+            <div className="flex h-12 items-center gap-2 border-b border-neutral-100 px-4">
               <Search className="size-4 text-neutral-400" />
               <input
                 autoFocus
                 value={termo}
                 onChange={(e) => setTermo(e.target.value)}
                 placeholder="Filtrar por…"
-                className="h-full flex-1 text-[13px] outline-none placeholder:text-neutral-400"
+                className="h-full flex-1 text-sm outline-none placeholder:text-neutral-400"
               />
-              <span className="text-[11.5px] whitespace-nowrap text-neutral-400">
-                contagens dentro de{' '}
-                <span className="font-medium text-neutral-600">{nomePasta}</span>
+              {/* Os números ao lado de cada opção contam só dentro desta pasta. */}
+              <span className="text-sm whitespace-nowrap text-neutral-500">
+                contando em <span className="font-medium text-neutral-800">{nomePasta}</span>
               </span>
             </div>
-            <div className="grid max-h-[65vh] grid-cols-1 gap-x-4 overflow-y-auto p-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid max-h-[65vh] grid-cols-1 gap-x-5 gap-y-4 overflow-y-auto p-4 sm:grid-cols-3 lg:grid-cols-5">
               {colunas.map((col, i) => (
-                <div key={i} className="space-y-3">
+                <div key={i} className="space-y-4">
                   {col.map((g, j) => (
                     <div key={j}>
                       {/* A 2ª coluna de Processo não tem título: só alinha. */}
-                      <div className="flex h-6 items-center px-1.5 text-[10.5px] font-semibold tracking-[0.08em] text-neutral-400 uppercase">
+                      <div className="flex h-6 items-center px-1.5 text-xs font-semibold tracking-wide text-neutral-500 uppercase">
                         {g.titulo}
                       </div>
-                      <div className="space-y-3">
+                      <div className="space-y-4">
                         {g.campos.map((c) => (
                           <BlocoCampo key={c.chave} campo={c} filtros={filtros} termo={t} limite />
                         ))}
@@ -834,14 +830,14 @@ function MenuFiltro({
                 </div>
               ))}
               {nenhum && (
-                <div className="col-span-full px-2 py-6 text-[13px] text-neutral-500">
+                <div className="col-span-full px-2 py-6 text-sm text-neutral-600">
                   Nenhum campo com “{termo}”.
                 </div>
               )}
             </div>
-            <div className="flex h-11 items-center gap-2 border-t border-neutral-100 bg-neutral-50/60 px-3.5 text-[12px] whitespace-nowrap">
+            <div className="flex h-12 items-center gap-2 border-t border-neutral-100 bg-neutral-50/60 px-4 text-sm whitespace-nowrap">
               <span className="flex items-center gap-1.5 text-neutral-500">
-                <ArrowDownWideNarrow className="size-3.5" />
+                <ArrowDownWideNarrow className="size-4" />
                 Ordem:
               </span>
               {ORDENS_CRM.map((o) => (
@@ -850,10 +846,10 @@ function MenuFiltro({
                   type="button"
                   onClick={() => mudar({ ordem: o.key === 'valor' ? null : (o.key as OrdemCrm) })}
                   className={cn(
-                    'h-7 rounded-md px-2',
+                    'h-8 rounded-md px-2.5',
                     filtros.ordem === o.key
-                      ? 'font-medium text-neutral-900'
-                      : 'text-neutral-500 hover:text-neutral-900',
+                      ? 'bg-white font-medium text-neutral-900 ring-1 ring-neutral-200'
+                      : 'text-neutral-600 hover:text-neutral-900',
                   )}
                 >
                   {o.rotulo}
@@ -866,7 +862,7 @@ function MenuFiltro({
                     mudar(Object.fromEntries(PARAMS_FILTRO_CRM.map((k) => [k, null])));
                     setAberto(false);
                   }}
-                  className="ml-auto h-7 rounded-md px-2 text-neutral-500 hover:text-neutral-900"
+                  className="ml-auto h-8 rounded-md px-2.5 font-medium text-neutral-600 hover:text-neutral-900"
                 >
                   Limpar todos
                 </button>
@@ -916,21 +912,21 @@ function BlocoCampo({
 
   return (
     <div>
-      <div className="flex h-6 items-center gap-1.5 px-1.5 text-[12.5px] font-semibold text-neutral-900">
-        <campo.icone className="size-3.5 text-neutral-400" />
+      <div className="flex h-7 items-center gap-1.5 px-1.5 text-sm font-semibold text-neutral-900">
+        <campo.icone className="size-4 text-neutral-400" />
         <span className="truncate">{campo.rotulo}</span>
       </div>
-      <div className="space-y-px">
+      <div className="mt-0.5 space-y-px">
         {mostradas.map((o) => {
           const marcado = atuais.includes(o.valor);
           const classe = cn(
-            'flex h-[26px] w-full cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-[12.5px] hover:bg-neutral-50',
+            'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-sm hover:bg-neutral-50',
             marcado ? 'font-medium text-neutral-900' : 'text-neutral-700',
           );
           const marca = (
             <span
               className={cn(
-                'flex size-3.5 shrink-0 items-center justify-center border',
+                'flex size-4 shrink-0 items-center justify-center border',
                 campo.tipo === 'unico' ? 'rounded-full' : 'rounded-[3px]',
                 marcado ? 'border-neutral-900 bg-neutral-900' : 'border-neutral-300 bg-white',
               )}
@@ -944,7 +940,7 @@ function BlocoCampo({
               <span className="min-w-0 flex-1 truncate" title={o.rotulo}>
                 {o.rotulo}
               </span>
-              <span className="text-[11.5px] font-normal text-neutral-400 tabular-nums">
+              <span className="text-xs font-normal text-neutral-500 tabular-nums">
                 {fmtNum(o.qtd)}
               </span>
             </>
@@ -973,15 +969,13 @@ function BlocoCampo({
           );
         })}
         {opcoes.length === 0 && (
-          <div className="px-1.5 py-1 text-[12px] text-neutral-400">
-            Nenhum credor com isso ainda
-          </div>
+          <div className="px-1.5 py-1.5 text-sm text-neutral-500">Nenhum credor ainda</div>
         )}
         {cortar && (
           <button
             type="button"
             onClick={() => setTodas(true)}
-            className="h-[26px] px-1.5 text-[12px] text-neutral-500 hover:text-neutral-900"
+            className="h-8 px-1.5 text-sm font-medium text-sky-700 hover:underline"
           >
             Ver todos ({fmtNum(opcoes.length)})
           </button>
@@ -989,7 +983,7 @@ function BlocoCampo({
       </div>
       {campo.tipo === 'valor' && <EntreValores filtros={filtros} />}
       {campo.dica && (
-        <p className="mt-1 px-1.5 text-[11px] leading-snug text-neutral-400">{campo.dica}</p>
+        <p className="mt-1.5 px-1.5 text-sm leading-snug text-neutral-700">{campo.dica}</p>
       )}
     </div>
   );
@@ -1014,11 +1008,11 @@ function EntreValores({ filtros }: { filtros: FiltrosCrm }) {
       }}
       placeholder={ph}
       aria-label={k === 'vmin' ? 'Valor mínimo em reais' : 'Valor máximo em reais'}
-      className="h-7 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-1.5 text-[12px] tabular-nums outline-none focus:border-neutral-900"
+      className="h-8 w-full min-w-0 rounded-md border border-neutral-200 bg-white px-2 text-sm tabular-nums outline-none focus:border-neutral-900"
     />
   );
   return (
-    <div className="mt-1 flex items-center gap-1 px-1.5 text-[12px] text-neutral-500">
+    <div className="mt-1.5 flex items-center gap-1.5 px-1.5 text-sm text-neutral-600">
       <span className="shrink-0">Entre R$</span>
       {campo('vmin', '0,00')}
       <span className="shrink-0">e</span>
