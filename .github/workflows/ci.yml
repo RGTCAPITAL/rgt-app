@@ -1,0 +1,63 @@
+# Conferência do código no GitHub: tipos, lint, testes de unidade e build.
+# É a mesma do pre-push (.husky/pre-push), rodada de novo numa máquina limpa,
+# para pegar o que escapou do --no-verify ou o que só quebra fora do Mac.
+#
+# O repositório é PÚBLICO e os logs também: aqui não entra secret nenhum.
+# Nada fala com o banco de produção nem com API paga. Os testes que usam o
+# banco (npm run test:integracao) ficam fora de propósito.
+
+name: Conferência
+
+on:
+  push:
+  pull_request:
+
+# Só leitura do código: este fluxo não escreve nada no repositório.
+permissions:
+  contents: read
+
+# Dois pushes seguidos na mesma branch: a conferência antiga é cancelada.
+concurrency:
+  group: conferencia-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HUSKY: '0' # não instala os ganchos do git na máquina do CI
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Node 24: LTS com suporte até abril de 2028, é o da outra máquina de
+      # desenvolvimento e atende o Next 16 (pede 20.9 ou mais). O Mac roda 26
+      # e já passa pelo pre-push; aqui o CI cobre a outra versão.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependências (exatamente as do package-lock)
+        run: npm ci
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Lint (só erro barra)
+        run: npx eslint --quiet
+
+      - name: Testes de unidade (sem banco, sem API)
+        run: npm test
+
+      # A build não precisa das chaves de verdade: as páginas que usam o banco
+      # são montadas na hora do acesso, não na build. Os valores abaixo são de
+      # mentira e só existem para nenhum import quebrar por variável vazia.
+      - name: Build de produção (com variáveis de mentira)
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://exemplo.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: chave-de-mentira

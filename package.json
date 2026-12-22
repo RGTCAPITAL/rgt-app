@@ -11,7 +11,11 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:integracao": "vitest run --config vitest.integracao-producao.config.ts",
+    "test:migrations": "vitest run --config vitest.migrations.config.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "check": "npm run typecheck && eslint --quiet && vitest run"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx,json,css,md}": "prettier --write",

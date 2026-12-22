@@ -1,8 +1,23 @@
 import { fileURLToPath } from 'node:url';
-import { loadEnv } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
-export default defineConfig(({ mode }) => ({
+/**
+ * Config padrão: `npm test`, `npm run check`, o pre-push e o CI do GitHub.
+ *
+ * Só testes de unidade. Nada aqui fala com o banco ou com API paga, porque:
+ *  - não há globalSetup (o que cria contas de teste fica na config de
+ *    integração);
+ *  - o .env.local não é carregado, então nenhuma chave chega aos testes;
+ *  - os *.integration.test.ts ficam de fora;
+ *  - a trava (trava-unidade.setup.ts) apaga chaves que venham do terminal e
+ *    recusa acesso à rede, para o caso de alguém forçar um teste de
+ *    integração por aqui.
+ *
+ * Testes que usam o banco de produção: `npm run test:integracao`
+ * (vitest.integracao-producao.config.ts). Conferir migrations do git contra o
+ * banco: `npm run test:migrations` (vitest.migrations.config.ts).
+ */
+export default defineConfig({
   resolve: {
     alias: {
       // Mesmo alias do tsconfig ("@/*": "./*"). Sem isso o vitest só consegue
@@ -11,13 +26,7 @@ export default defineConfig(({ mode }) => ({
     },
   },
   test: {
-    // Os testes de RLS precisam das credenciais do Supabase, que vivem no
-    // .env.local. O prefixo vazio carrega todas as variáveis, não só as VITE_*.
-    env: loadEnv(mode ?? 'test', process.cwd(), ''),
-    // Testes de integração falam com o banco: o default de 5s não dá.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
-    // Cria as contas dos testes de RLS antes da suíte e apaga depois.
-    globalSetup: ['./lib/__tests__/helpers/contas-teste.setup.ts'],
+    exclude: [...configDefaults.exclude, '**/*.integration.test.ts'],
+    setupFiles: ['./lib/__tests__/helpers/trava-unidade.setup.ts'],
   },
-}));
+});

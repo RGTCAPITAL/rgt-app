@@ -1,0 +1,33 @@
+# Conferência antes de publicar. A Vercel publica o que chega no GitHub, e
+# erro de tipo só aparecia na build de lá (RGT-15). Aqui ele aparece antes de
+# o código sair da máquina.
+#
+# Roda tipos, lint (só erro barra, aviso passa), testes de unidade e a build
+# de produção. Nada disso usa o banco nem API paga. Leva uns 25 s no Mac.
+#
+# Emergência (ex.: produção fora do ar e a conferência travando por outro
+# motivo): git push --no-verify
+# O CI do GitHub roda a mesma conferência de novo depois do push.
+
+echo "pre-push: conferindo tipos, lint, testes e build antes de enviar..."
+
+# A conferência olha a pasta como está, não só os commits que vão subir.
+if [ -n "$(git status --porcelain)" ]; then
+  echo "pre-push: atenção, há mudanças não commitadas; elas entram na conferência mas não vão no push."
+fi
+
+if ! npm run check; then
+  echo ""
+  echo "pre-push: tipos, lint ou testes falharam. Push cancelado."
+  echo "Corrija o erro acima. Só em emergência: git push --no-verify"
+  exit 1
+fi
+
+if ! npm run build; then
+  echo ""
+  echo "pre-push: a build de produção falhou. Push cancelado."
+  echo "Corrija o erro acima. Só em emergência: git push --no-verify"
+  exit 1
+fi
+
+echo "pre-push: tudo certo, enviando."
