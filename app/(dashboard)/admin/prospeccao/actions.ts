@@ -7,6 +7,7 @@ import { createServiceClient as servicoContato } from '@/lib/supabase/service';
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
+import { avisarPastaNova } from '@/lib/avisos/gravar';
 
 /**
  * Payload de UMA prospecção já agregada por CNJ (soma de N RPs do mesmo processo).
@@ -234,6 +235,11 @@ export async function distribuirProcessos(
   });
   if (error) return { ok: false, error: error.message };
   await completarNoCrm(ids);
+  // Aviso no sino de quem recebeu (achado 7 do teste de 22/12): um por pessoa,
+  // não um por credor. Fica aqui, e não na função do banco, porque ela roda
+  // com o login da gestão, que não pode gravar aviso, e é tudo ou nada: um
+  // aviso recusado desfaria a distribuição. Nunca lança erro.
+  await avisarPastaNova({ donos, dia, autorId: auth.userId });
 
   revalidatePath('/admin/prospeccao');
   revalidatePath('/crm');

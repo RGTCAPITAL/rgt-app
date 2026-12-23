@@ -37,7 +37,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
       .select('id, tipo, titulo, descricao, link, lida_em, created_at')
       .eq('destinatario', user.id)
       .order('created_at', { ascending: false })
-      .limit(10)
+      // 20, não 10: uma operação gera uns 8 avisos para a gestão, e com 10 o
+      // "Chegaram N credores na sua pasta" sumia da lista no mesmo dia
+      // (achado 7 do teste de 22/12). A lista do sino já rola.
+      .limit(20)
       .returns<Notif[]>(),
   ]);
   // Desativada com a sessão ainda aberta (o admin desativou agora): o banco já

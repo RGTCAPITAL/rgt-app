@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { step1Schema, step2Schema } from './schemas';
 import { titleCase } from '@/lib/formatters';
 import { parseDinheiroBR } from '@/lib/leads-import';
+import { avisarOperacaoNova } from '@/lib/avisos/gravar';
 
 type PayloadNovaOperacao = {
   step1: Record<string, unknown>;
@@ -37,9 +38,9 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
 
   const { data: usuarioComPerfil, error: perfilError } = await supabase
     .from('usuarios')
-    .select('id, perfil:perfis(slug)')
+    .select('id, nome, perfil:perfis(slug)')
     .eq('id', user.id)
-    .single<{ id: string; perfil: { slug: string } | null }>();
+    .single<{ id: string; nome: string | null; perfil: { slug: string } | null }>();
 
   if (perfilError || !usuarioComPerfil) {
     return { ok: false, error: 'Perfil de usuário não encontrado.' };
@@ -119,6 +120,18 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
     }
     revalidatePath('/crm');
   }
+
+  // Aviso "Operação nova: <credor> · <valor>" para admin e gestão (achado 7 do
+  // teste de 22/12: a operação nascia em Precificação sem ninguém saber).
+  // Antes do redirect, que lança erro de propósito; e fora de try, porque
+  // avisarOperacaoNova nunca lança: falha só vai para o log.
+  await avisarOperacaoNova({
+    operacaoId: nova.id,
+    credor: insertRow.cedente_nome,
+    valor: valor_total,
+    criadorId: user.id,
+    criadorNome: usuarioComPerfil.nome,
+  });
 
   revalidatePath('/operacoes');
   redirect(`/operacoes/${nova.id}?nova=1`);

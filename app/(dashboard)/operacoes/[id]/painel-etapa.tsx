@@ -22,9 +22,11 @@ import { TEXTO } from '@/components/ui/tons';
 import { Spinner } from '@/components/ui/spinner';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
+import type { RespostaEstagiario } from '@/lib/fluxo/resposta-estagiario';
 import { AutosSecao } from '../../_autos/autos-secao';
 import { enviarDocumento } from './enviar-documento';
 import { AgendaCartorio, type CartorioMarcado } from './agenda-cartorio';
+import { CaixaRespostaEstagiario } from './caixa-resposta-estagiario';
 import {
   decidirCompra,
   decidirJuridico,
@@ -67,6 +69,8 @@ type Props = {
   pareceres: ParecerView[];
   /** O último pedido do jurídico ao estagiário (quando a bola voltou). */
   pedidoAberto: string | null;
+  /** A volta do estagiário ao advogado: pedido, resposta e arquivos (achado 17). */
+  respostaEstagiario?: RespostaEstagiario | null;
   documentos: { cedenteCompleto: boolean; certidoesCompletas: boolean };
   /** Só na análise de investimento: o resumo pronto da operação. */
   resumo?: { blocos: BlocoResumo[]; texto: string } | null;
@@ -261,6 +265,9 @@ export function PainelEtapa(p: Props) {
   } else if (tem('aprovar_juridico')) {
     corpo = (
       <div className="space-y-4">
+        {p.respostaEstagiario && (
+          <CaixaRespostaEstagiario r={p.respostaEstagiario} verDocs={verDocs} />
+        )}
         <AutosSecao
           numero={p.numeroProcesso}
           className="rounded-lg border border-neutral-200 p-5"

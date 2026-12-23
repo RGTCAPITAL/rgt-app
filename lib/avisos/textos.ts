@@ -1,0 +1,96 @@
+/**
+ * Textos dos avisos do sino que o app grava sozinho (achado 7 do teste por
+ * perfil de 22/12/2026): quem recebe trabalho fica sabendo na hora.
+ *
+ *  - "pasta_nova": a gestão distribuiu credores para a pessoa;
+ *  - "operacao_nova": alguém criou uma operação (avisa admin e gestão).
+ *
+ * Puro: recebe números e nomes e devolve título e descrição. Quem grava é
+ * lib/avisos/gravar.ts. Os avisos de tarefa, etapa, aceite e comentário são
+ * escritos pelo banco (migration 071), não aqui.
+ */
+import { somarDias } from '@/lib/datas';
+import { credores, separarCargo } from '@/lib/crm/pastas';
+
+export type TextoAviso = { titulo: string; descricao: string };
+
+// Sempre com centavos: "R$ 427.000,00".
+const BRL = new Intl.NumberFormat('pt-BR', {
+  style: 'currency',
+  currency: 'BRL',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+
+/** "2026-12-23" → "23/12". */
+const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/**
+ * Nome curto de quem fez, para caber no aviso: sem o cargo entre parênteses
+ * ("Beatriz (Diretora Operacional)" → "Beatriz"). Vazio quando não há nome.
+ */
+export function nomeCurto(nome: string | null | undefined): string {
+  const limpo = (nome ?? '').trim();
+  return limpo ? separarCargo(limpo).nome.trim() : '';
+}
+
+/** De que dia é a pasta: "de hoje", "de amanhã (23/12)", "de segunda (28/12)". */
+export function qualPasta(dia: string, hoje: string): string {
+  if (dia <= hoje) return 'de hoje';
+  if (dia === somarDias(hoje, 1)) return `de amanhã (${ddmm(dia)})`;
+  return `de ${DIAS[new Date(`${dia}T00:00:00Z`).getUTCDay()]} (${ddmm(dia)})`;
+}
+
+/**
+ * Aviso de quem recebeu credores na distribuição. Um só por distribuição, não
+ * um por credor: "Chegaram 3 credores na sua pasta de hoje".
+ */
+export function avisoPastaNova(
+  qtd: number,
+  dia: string,
+  hoje: string,
+  autor: string | null | undefined,
+): TextoAviso {
+  const um = qtd === 1;
+  const nome = nomeCurto(autor);
+  const quem = nome ? `por ${nome}` : 'pela gestão';
+  const quando =
+    dia <= hoje
+      ? um
+        ? 'Já está na tela Hoje.'
+        : 'Já estão na tela Hoje.'
+      : `${um ? 'Aparece' : 'Aparecem'} na tela Hoje em ${ddmm(dia)}.`;
+  return {
+    titulo: `${um ? 'Chegou' : 'Chegaram'} ${credores(qtd)} na sua pasta ${qualPasta(dia, hoje)}`,
+    descricao: `${um ? 'Mandado' : 'Mandados'} ${quem}. ${quando}`,
+  };
+}
+
+/**
+ * Quantos credores cada pessoa recebeu, a partir do dono de cada processo.
+ * Quem distribuiu para si mesmo não recebe aviso.
+ */
+export function contarPorDono(donos: readonly string[], autorId: string): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const d of donos) if (d && d !== autorId) m.set(d, (m.get(d) ?? 0) + 1);
+  return m;
+}
+
+/** Aviso de operação nova para admin e gestão: "Operação nova: <credor> · R$ 427.000,00". */
+export function avisoOperacaoNova(
+  credor: string | null | undefined,
+  valor: number | null | undefined,
+  criador: string | null | undefined,
+): TextoAviso {
+  const partes = [
+    (credor ?? '').trim(),
+    typeof valor === 'number' && Number.isFinite(valor) && valor > 0 ? BRL.format(valor) : '',
+  ].filter(Boolean);
+  const nome = nomeCurto(criador);
+  return {
+    titulo: partes.length ? `Operação nova: ${partes.join(' · ')}` : 'Operação nova',
+    descricao: nome ? `Criada por ${nome}` : 'Criada por alguém da equipe',
+  };
+}

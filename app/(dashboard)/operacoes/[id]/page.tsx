@@ -19,6 +19,7 @@ import { PainelEtapa, type ParecerView } from './painel-etapa';
 import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
 import { acoesDisponiveis, comQuem, TAREFA } from '@/lib/fluxo/passagens';
 import { montarResumoInvestimento } from '@/lib/fluxo/resumo-investimento';
+import { montarRespostaEstagiario } from '@/lib/fluxo/resposta-estagiario';
 import {
   avaliarProposta,
   COLUNAS_FATOR_LOA,
@@ -214,7 +215,7 @@ export default async function OperacaoDetalhePage({
     supabase
       .from('tarefas')
       .select(
-        'id, titulo, descricao, destinatario_perfil, destinatario_id, prazo, status, created_at, criado_por:usuarios!tarefas_criado_por_id_fkey(nome), destinatario:usuarios!tarefas_destinatario_id_fkey(nome)',
+        'id, titulo, descricao, destinatario_perfil, destinatario_id, prazo, status, created_at, criado_por_id, criado_por:usuarios!tarefas_criado_por_id_fkey(nome), destinatario:usuarios!tarefas_destinatario_id_fkey(nome)',
       )
       .eq('operacao_id', id)
       .order('created_at', { ascending: false })
@@ -228,6 +229,7 @@ export default async function OperacaoDetalhePage({
           prazo: string | null;
           status: string;
           created_at: string;
+          criado_por_id: string | null;
           criado_por: { nome: string | null } | null;
           destinatario: { nome: string | null } | null;
         }[]
@@ -309,6 +311,15 @@ export default async function OperacaoDetalhePage({
         t.titulo.startsWith(TAREFA.pedidoDoJuridico) &&
         ['pendente', 'em_andamento'].includes(t.status),
     )?.descricao ?? null;
+  // Volta do estagiário ao jurídico (achado 17 de 22/12): o pedido, a resposta
+  // e os arquivos que chegaram desde o pedido, na caixa do advogado. Só monta
+  // para quem decide o parecer: para os outros a caixa não aparece, então o
+  // texto nem vai para o navegador.
+  const respostaEstagiario =
+    op.etapa_atual === 'due_diligence_juridica' &&
+    acoesFluxo.some((a) => a.acao === 'aprovar_juridico')
+      ? montarRespostaEstagiario(tarefas ?? [], documentos ?? [], user.id)
+      : null;
   // Resumo pronto pra análise de investimento (orçamento, jurídico, fiscal,
   // valores) — o "parecer final juntando tudo" que o Renato pediu em 03/12.
   const resumoInvestimento =
@@ -664,6 +675,7 @@ export default async function OperacaoDetalhePage({
                   numeroProcesso={op.numero_processo}
                   pareceres={pareceresView}
                   pedidoAberto={pedidoAberto}
+                  respostaEstagiario={respostaEstagiario}
                   resumo={resumoInvestimento}
                   cartorio={{
                     em: op.cartorio_em,
