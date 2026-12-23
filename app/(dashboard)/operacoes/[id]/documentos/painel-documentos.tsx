@@ -11,6 +11,7 @@ import { Spinner } from '@/components/ui/spinner';
 import type { BlocoDocumentos, ItemDocumento, SituacaoBloco } from '@/lib/documentos/blocos';
 import { deletarDocumento, getSignedUrl } from '../documentos-actions';
 import { enviarDocumento } from '../enviar-documento';
+import { EnviarVarios } from './enviar-varios';
 
 export type ArquivoDoc = {
   id: string;
@@ -90,6 +91,7 @@ export function PainelDocumentos({
   const [atual, setAtual] = useState<BlocoDocumentos>(blocoInicial);
   const bloco = blocos.find((b) => b.key === atual)!;
   const porTipo = (tipo: string) => documentos.filter((d) => d.tipo === tipo);
+  const tiposComArquivo = new Set(documentos.map((d) => d.tipo));
 
   async function baixar(doc: ArquivoDoc) {
     const r = await getSignedUrl(doc.storage_path);
@@ -169,10 +171,18 @@ export function PainelDocumentos({
               </div>
               <p className="mt-1 text-sm text-neutral-700">{bloco.descricao}</p>
             </div>
-            <Button variant="outline" size="sm" onClick={baixarTudo}>
-              <Download className="size-4" />
-              Baixar tudo
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={baixarTudo}>
+                <Download className="size-4" />
+                Baixar tudo
+              </Button>
+              <EnviarVarios
+                operacaoId={operacaoId}
+                blocos={blocos}
+                blocoAtual={bloco}
+                tiposComArquivo={tiposComArquivo}
+              />
+            </div>
           </div>
 
           {atual === 'cedente' && formularioCedente}

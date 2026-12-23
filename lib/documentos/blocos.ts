@@ -190,13 +190,13 @@ export function itensDoBloco(bloco: BlocoDocumentos, ctx: ContextoDocumentos): I
     },
     {
       tipo: 'certidao_civel_federal_1_grau',
-      label: 'Certidão judicial cível – 1º grau',
+      label: 'Certidão judicial cível – federal, 1º grau',
       descricao: 'Verificar ações cíveis',
       obrigatorio: true,
     },
     {
       tipo: 'certidao_civel_federal_2_grau',
-      label: 'Certidão judicial cível – 2º grau',
+      label: 'Certidão judicial cível – federal, 2º grau',
       descricao: 'Verificar ações cíveis',
       obrigatorio: true,
     },

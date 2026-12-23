@@ -6,8 +6,28 @@ import {
   ERRO_TIPO,
   erroDeTamanho,
   tipoPelosBytes,
+  type MimeAceito,
 } from '@/lib/documentos/arquivo';
 import { prepararEnvioDocumento, registrarDocumento } from './documentos-actions';
+
+/**
+ * Tamanho e tipo de verdade (pelos bytes), sem subir nada. "Enviar vários" usa
+ * para avisar antes do envio.
+ */
+export async function conferirArquivo(
+  file: File,
+): Promise<{ ok: true; mime: MimeAceito } | { ok: false; error: string }> {
+  const erroTamanho = erroDeTamanho(file.size);
+  if (erroTamanho) return { ok: false, error: erroTamanho };
+  try {
+    const inicio = new Uint8Array(await file.slice(0, BYTES_PARA_CONFERIR).arrayBuffer());
+    const mime = tipoPelosBytes(inicio);
+    return mime ? { ok: true, mime } : { ok: false, error: ERRO_TIPO };
+  } catch (e) {
+    console.error('[documentos] não leu o arquivo:', e);
+    return { ok: false, error: 'Não deu para abrir este arquivo. Escolha de novo.' };
+  }
+}
 
 export type ResultadoEnvio = { ok: true; id: string } | { ok: false; error: string };
 
@@ -24,13 +44,9 @@ export async function enviarDocumento(
   operacaoId: string,
   tipo: string,
 ): Promise<ResultadoEnvio> {
-  const erroTamanho = erroDeTamanho(file.size);
-  if (erroTamanho) return { ok: false, error: erroTamanho };
+  const conferido = await conferirArquivo(file);
+  if (!conferido.ok) return conferido;
   try {
-    const inicio = new Uint8Array(await file.slice(0, BYTES_PARA_CONFERIR).arrayBuffer());
-    const mime = tipoPelosBytes(inicio);
-    if (!mime) return { ok: false, error: ERRO_TIPO };
-
     const prep = await prepararEnvioDocumento({
       operacaoId,
       tipo,
@@ -41,7 +57,7 @@ export async function enviarDocumento(
 
     const { error } = await createClient()
       .storage.from(BUCKET_DOCUMENTOS)
-      .uploadToSignedUrl(prep.caminho, prep.token, file, { contentType: mime });
+      .uploadToSignedUrl(prep.caminho, prep.token, file, { contentType: conferido.mime });
     if (error) {
       console.error('[documentos] envio:', error.message);
       return { ok: false, error: ERRO_ENVIO };
