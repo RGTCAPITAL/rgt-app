@@ -38,6 +38,7 @@ export async function agendarRetornoLead(
   titulo: string,
   prazoAtalho: string,
   dataManual: string | null,
+  descricao: string | null = null,
 ): Promise<Result<{ prazo: string }>> {
   const supabase = await createClient();
 
@@ -75,6 +76,7 @@ export async function agendarRetornoLead(
     lead_id: leadId,
     operacao_id: null,
     titulo: tituloLimpo,
+    descricao,
     criado_por_id: user.id,
     destinatario_id: destinatario,
     prazo,

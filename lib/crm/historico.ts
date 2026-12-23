@@ -12,6 +12,7 @@
 
 import { labelOrigem, labelStatus } from '@/lib/leads';
 import { separarCargo } from '@/lib/crm/pastas';
+import { TITULO_REGISTRO } from '@/lib/crm/registro-hoje';
 import { fmtTelefone } from '@/lib/formatters';
 
 export type AtividadeBruta = {
@@ -39,6 +40,7 @@ export type TarefaBruta = {
   created_at: string;
   concluida_em: string | null;
   concluida_por_id: string | null;
+  status?: string;
 };
 
 export type TipoItem = AtividadeBruta['tipo'] | 'mensagem' | 'retorno';
@@ -163,11 +165,22 @@ export function montarHistorico(fontes: {
   }
 
   for (const t of fontes.tarefas) {
+    const cancelada = t.status === 'cancelada' ? ' · cancelado' : '';
+    // O "Respondeu" da tela Hoje: registro do contato, não um retorno.
+    if (t.criado_por_id && t.titulo === TITULO_REGISTRO.respondeu) {
+      add(
+        t.created_at,
+        'retorno',
+        'O credor respondeu',
+        `Registrado por ${quem(t.criado_por_id)}${cancelada}`,
+      );
+      continue;
+    }
     add(
       t.created_at,
       'retorno',
       t.criado_por_id ? `${quem(t.criado_por_id)} agendou retorno` : 'O sistema criou uma tarefa',
-      t.prazo ? `${t.titulo} · ${ddmm(t.prazo)}` : t.titulo,
+      (t.prazo ? `${t.titulo} · ${ddmm(t.prazo)}` : t.titulo) + cancelada,
     );
     if (t.concluida_em) {
       add(t.concluida_em, 'retorno', `${quem(t.concluida_por_id)} concluiu o retorno`, t.titulo);

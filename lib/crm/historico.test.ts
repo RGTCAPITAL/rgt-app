@@ -160,4 +160,36 @@ describe('idsCitados', () => {
       }),
     ).toEqual([]);
   });
+
+  it('retorno cancelado e o "Respondeu" da tela Hoje', () => {
+    const t = (o: Partial<TarefaBruta>): TarefaBruta => ({
+      titulo: 'Tentar de novo: não atendeu (14h)',
+      prazo: '2026-12-08',
+      criado_por_id: 'e',
+      created_at: '2026-12-07T17:00:00Z',
+      concluida_em: null,
+      concluida_por_id: null,
+      status: 'pendente',
+      ...o,
+    });
+    expect(so([], [], [t({ status: 'cancelada' })])[0].detalhe).toBe(
+      'Tentar de novo: não atendeu (14h) · 08/12 · cancelado',
+    );
+    // Um item só, não "agendou" e "concluiu".
+    expect(
+      so(
+        [],
+        [],
+        [
+          t({
+            titulo: 'O credor respondeu',
+            prazo: null,
+            status: 'concluida',
+            concluida_em: '2026-12-07T17:00:00Z',
+            concluida_por_id: 'e',
+          }),
+        ],
+      ),
+    ).toMatchObject([{ texto: 'O credor respondeu', detalhe: 'Registrado por Estagiária' }]);
+  });
 });

@@ -14,6 +14,7 @@ import { labelEtapa } from '@/lib/workflow';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { contar } from '@/lib/crm/pastas';
+import { semIdaEVolta } from '@/lib/crm/ida-e-volta';
 import { lerLinhasPastas, pastasDaEquipe } from '@/lib/crm/carregar-pastas';
 import { operacoesPorEtapa, totalAberto } from '@/lib/painel/painel';
 import {
@@ -438,7 +439,8 @@ export default async function DashboardPage({
     .slice(0, 8);
 
   // ── Equipe e o que mudou (período) ──
-  const listaAtividades = atividades.data ?? [];
+  // Clique errado e desfeito não conta como movimento.
+  const listaAtividades = semIdaEVolta(atividades.data ?? []);
   const movimentos: Movimento[] = [
     ...listaAtividades.map((a) => ({
       autor_id: a.autor_id,

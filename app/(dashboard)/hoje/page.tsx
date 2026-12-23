@@ -4,6 +4,8 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { carregarHoje } from '@/lib/crm/carregar-hoje';
 import { separarCargo } from '@/lib/crm/pastas';
+import { planoDesfazer } from '@/lib/crm/registro-hoje';
+import { reguaDoCredor } from '@/lib/crm/regua';
 import { primeiroNome, type ModeloMensagem, type UsoModelo } from '@/lib/crm/mensagem';
 import { TOPO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
@@ -137,12 +139,14 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
     ? (equipe.find((u) => u.id === pessoaId)?.nome ?? null)
     : (eu?.nome ?? null);
 
-  // Credor em foco: o do ?c=, senão o primeiro por fazer, senão o último feito.
-  const todos = [...fila.pendentes, ...fila.feitos];
+  // Credor em foco: o do ?c=, senão o primeiro por fazer, senão a operação que
+  // espera, senão o último trabalhado.
+  const todos = [...fila.pendentes, ...fila.operacoes, ...fila.feitos];
   const pedido = um(sp.c);
   const selecionado =
     (pedido && todos.find((i) => i.credor.id === pedido)) ||
     fila.pendentes[0] ||
+    fila.operacoes[0] ||
     fila.feitos[0] ||
     null;
 
@@ -174,12 +178,25 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
         ? `recebido hoje às ${horaSP.format(new Date(recebidoEm))}`
         : `recebido em ${diaRecebido.slice(8, 10)}/${diaRecebido.slice(5, 7)}`;
 
+    // Só aparece o Desfazer do que está escrito ali: o último registro, quando
+    // foi um clique de quem está olhando.
+    const feito = selecionado.feito ?? null;
+    const plano = feito ? planoDesfazer({ ...c, etapas: c.etapasHoje }, user.id, hoje) : null;
+
     foco = {
       id: c.id,
       nome: c.nome,
       status: c.status,
       grupo: selecionado.grupo,
       motivo: selecionado.motivo,
+      regua: reguaDoCredor(c.status, c.operacao?.etapa),
+      feito: feito && {
+        tipo: feito.tipo,
+        texto: feito.texto,
+        hora: horaSP.format(new Date(feito.quando)),
+      },
+      podeDesfazer: !!feito && !!plano && Date.parse(plano.quando) === Date.parse(feito.quando),
+      operacao: c.operacao && { id: c.operacao.id, espera: c.operacao.espera },
       recebido: enviadoPor ? `${quandoRecebido} · enviado por ${enviadoPor}` : quandoRecebido,
       telefone: c.telefone,
       temWhatsApp: Boolean(conversa),
@@ -218,26 +235,43 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
     selo: i.selo,
     seloAlerta: i.seloAlerta,
     semTelefone: !i.credor.telefone,
-    feitoEm: i.credor.etapaHojeEm ? horaSP.format(new Date(i.credor.etapaHojeEm)) : null,
+    regua: reguaDoCredor(i.credor.status, i.credor.operacao?.etapa),
+    feito: i.feito
+      ? {
+          tipo: i.feito.tipo,
+          texto: i.feito.texto,
+          hora: horaSP.format(new Date(i.feito.quando)),
+        }
+      : null,
+    espera: i.grupo === 'operacoes' ? (i.credor.operacao?.espera?.titulo ?? null) : null,
   });
 
   const feitos = fila.feitos.length;
   const nome1 = primeiro(nomePessoa);
+  const nOps = fila.operacoes.length;
+  const operacoesTxt = `${nOps} ${nOps === 1 ? 'operação' : 'operações'}`;
+  // Sem credor no dia, mas com operação esperando: o número é o da operação.
+  const quantos =
+    fila.total === 0 && nOps > 0
+      ? operacoesTxt
+      : `${fila.total} ${fila.total === 1 ? 'credor' : 'credores'}`;
   const titulo = vendoOutro
-    ? `Pasta de ${nome1 ?? 'funcionário'}: hoje tem ${fila.total} ${fila.total === 1 ? 'credor' : 'credores'}.`
-    : `${saudacao(agora)}${nome1 ? `, ${nome1}` : ''}. Hoje você tem ${fila.total} ${fila.total === 1 ? 'credor' : 'credores'}.`;
+    ? `Pasta de ${nome1 ?? 'funcionário'}: hoje tem ${quantos}.`
+    : `${saudacao(agora)}${nome1 ? `, ${nome1}` : ''}. Hoje você tem ${quantos}.`;
   // Uma frase curta, só o que fazer agora (limpeza visual, 22/12/2026). Pasta
   // vazia não tem frase aqui: o aviso fica no cartão embaixo.
   const frase =
-    fila.total === 0
-      ? null
-      : fila.pendentes.length === 0
-        ? 'Tudo registrado por hoje. Bom trabalho.'
-        : fila.agora[0]
-          ? `Comece pelo retorno com ${primeiroNome(fila.agora[0].credor.nome)}.`
-          : fila.pendentes[0]
-            ? `Comece por ${primeiroNome(fila.pendentes[0].credor.nome)}.`
-            : null;
+    fila.pendentes.length === 0 && nOps > 0
+      ? `${fila.total === 0 ? 'Esperando' : `Credores em dia. ${operacoesTxt} esperando`} ${vendoOutro ? (nome1 ?? 'a pessoa') : 'você'}.`
+      : fila.total === 0
+        ? null
+        : fila.pendentes.length === 0
+          ? 'Tudo registrado por hoje. Bom trabalho.'
+          : fila.agora[0]
+            ? `Comece pelo retorno com ${primeiroNome(fila.agora[0].credor.nome)}.`
+            : fila.pendentes[0]
+              ? `Comece por ${primeiroNome(fila.pendentes[0].credor.nome)}.`
+              : null;
 
   return (
     <div>
@@ -263,9 +297,9 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
             {frase && <p className="mt-1.5 text-base text-white">{frase}</p>}
           </div>
           {fila.total > 0 && (
-            <div className="w-full max-w-xs rounded-xl border border-white/15 bg-white/10 px-5 py-4 sm:w-80">
+            <div className="w-full max-w-xs rounded-xl border border-white/15 bg-black/10 px-5 py-4 sm:w-80">
               <div className="flex items-baseline justify-between text-sm text-white">
-                <span>Feitos hoje</span>
+                <span>Trabalhados hoje</span>
                 <span>
                   <strong className="text-xl font-semibold text-white tabular-nums">
                     {feitos}
@@ -291,6 +325,7 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
 
       <TelaHoje
         agora={fila.agora.map(paraTela)}
+        operacoes={fila.operacoes.map(paraTela)}
         novos={fila.novos.map(paraTela)}
         retomar={fila.retomar.map(paraTela)}
         feitos={fila.feitos.map(paraTela)}

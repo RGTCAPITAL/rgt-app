@@ -9,12 +9,25 @@
  *
  * Grupos, nesta ordem:
  *   1. Agora: retorno combinado por alguém pra hoje (ou que já passou).
+ *   -  Operações esperando você: o credor já virou operação e a bola está com
+ *      ele (pedido do jurídico, proposta pra mandar). Aparece logo depois do
+ *      Agora, mas não entra na conta de credores do dia: uma DD de vários dias
+ *      nunca deixaria a lista fechar (achado 5 do teste de 22/12).
  *   2. Novos: etapa Novo, mandados pra hoje ou antes. Com telefone primeiro,
  *      e dentro disso maior valor primeiro; sem telefone vai pro fim.
  *   3. Retomar conversa: em conversa, parados há DIAS_PARADO dias ou mais e
  *      sem retorno marcado pra frente.
- *   4. Feitos hoje: alguém da equipe mexeu na etapa hoje ou marcou retorno hoje.
+ *   4. Trabalhados hoje: alguém registrou algo hoje (lib/crm/registro-hoje.ts).
+ *      Quem voltou pra Novo sai daqui e volta pros Novos.
  */
+import {
+  diaSP,
+  feitoHoje,
+  type EtapaRegistrada,
+  type Feito,
+  type TarefaRegistrada,
+} from './registro-hoje';
+import type { EsperaOperacao } from './operacao-hoje';
 
 export type RetornoHoje = {
   id: string;
@@ -38,11 +51,15 @@ export type CredorHoje = {
   distribuido_para: string | null;
   /** Retornos ainda pendentes. */
   retornos: RetornoHoje[];
-  /** Hora da última mudança de etapa feita por uma pessoa hoje, se houve. */
-  etapaHojeEm: string | null;
+  /** Mudanças de etapa de hoje feitas por uma pessoa. */
+  etapasHoje: readonly EtapaRegistrada[];
+  /** Tarefas mexidas nos últimos DIAS_DE_REGISTRO dias, de qualquer situação. */
+  tarefas: readonly TarefaRegistrada[];
+  /** A operação em que o credor virou, se a pessoa a enxerga. */
+  operacao: { id: string; etapa: string; espera: EsperaOperacao | null } | null;
 };
 
-export type Grupo = 'agora' | 'novos' | 'retomar' | 'feitos';
+export type Grupo = 'agora' | 'operacoes' | 'novos' | 'retomar' | 'feitos';
 
 export type ItemFila = {
   credor: CredorHoje;
@@ -53,14 +70,18 @@ export type ItemFila = {
   selo: string | null;
   /** Selo em vermelho/laranja: pede atenção. */
   seloAlerta: boolean;
+  /** O último registro de hoje (só em "Trabalhados hoje"). */
+  feito?: Feito;
 };
 
 export type FilaHoje = {
   agora: ItemFila[];
+  /** Fora da conta do dia: total e pendentes não incluem. */
+  operacoes: ItemFila[];
   novos: ItemFila[];
   retomar: ItemFila[];
   feitos: ItemFila[];
-  /** Quantos ele tem hoje (todos os grupos, feitos inclusive). */
+  /** Quantos credores ele tem hoje (trabalhados inclusive, operações não). */
   total: number;
   /** Ainda por fazer, na ordem da tela. */
   pendentes: ItemFila[];
@@ -69,6 +90,9 @@ export type FilaHoje = {
 /** Conversa parada há tantos dias volta pra lista (o kanban não avisa). */
 export const DIAS_PARADO = 3;
 
+/** Até quando a tela olha para trás atrás do último contato registrado. */
+export const DIAS_DE_REGISTRO = 30;
+
 const EM_CONVERSA = new Set(['em_contato', 'qualificado', 'proposta_enviada']);
 
 /** Dias de calendário entre duas datas ISO (só a parte do dia). */
@@ -76,16 +100,6 @@ function diasEntre(de: string, ate: string): number {
   const a = Date.parse(`${de.slice(0, 10)}T00:00:00Z`);
   const b = Date.parse(`${ate}T00:00:00Z`);
   return Math.round((b - a) / 86400000);
-}
-
-/** Dia (São Paulo) de um timestamp. */
-function diaSP(iso: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Sao_Paulo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(iso));
 }
 
 const valorDe = (c: CredorHoje) => c.valor_proposta_indicativa ?? c.valor_processo;
@@ -111,10 +125,16 @@ function retornoVencido(c: CredorHoje, hoje: string): RetornoHoje | null {
   );
 }
 
-/** Alguém mexeu hoje: mudou a etapa ou marcou retorno (o "Não atende" só agenda). */
-export function feitoHoje(c: CredorHoje, hoje: string): boolean {
-  if (c.etapaHojeEm) return true;
-  return c.retornos.some((r) => r.criado_por_id && diaSP(r.created_at) === hoje);
+/**
+ * Desde quando a conversa está parada: a entrada na etapa ou o último registro
+ * de uma pessoa, o que for mais novo. Só pela etapa, quem respondeu ontem
+ * voltava hoje como "parada há 5 dias".
+ */
+function paradaDesde(c: CredorHoje): string {
+  return c.tarefas
+    .filter((t) => t.criado_por_id && t.status !== 'cancelada')
+    .flatMap((t) => [t.created_at, t.concluida_em])
+    .reduce<string>((m, iso) => (iso && Date.parse(iso) > Date.parse(m) ? iso : m), c.status_desde);
 }
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -123,23 +143,43 @@ export function montarFila(credores: readonly CredorHoje[], hoje: string): FilaH
   const agora: { item: ItemFila; prazo: string }[] = [];
   const novos: ItemFila[] = [];
   const retomar: { item: ItemFila; dias: number }[] = [];
-  const feitos: ItemFila[] = [];
+  const operacoes: ItemFila[] = [];
+  const feitos: (ItemFila & { feito: Feito })[] = [];
 
   for (const c of credores) {
-    if (feitoHoje(c, hoje)) {
-      feitos.push({
+    // Virou operação e a bola está com ele: vale o que falta fazer agora,
+    // mesmo que tenha virado hoje.
+    if (c.status === 'ganho' && c.operacao?.espera) {
+      operacoes.push({
         credor: c,
-        grupo: 'feitos',
-        motivo: 'Já registrado hoje.',
+        grupo: 'operacoes',
+        motivo: c.operacao.espera.detalhe,
         selo: null,
         seloAlerta: false,
       });
       continue;
     }
+    const feito = feitoHoje({ ...c, etapas: c.etapasHoje }, hoje);
+    const fechado = c.status === 'ganho' || c.status === 'perdido';
+    const r = fechado ? null : retornoVencido(c, hoje);
+    // Registrou e depois combinou voltar ainda hoje: o que vale é o combinado.
+    const combinouDepois =
+      !!r &&
+      !!feito &&
+      c.retornos.some(
+        (x) =>
+          x.criado_por_id &&
+          x.prazo &&
+          x.prazo <= hoje &&
+          Date.parse(x.created_at) > Date.parse(feito.quando),
+      );
+    if (feito && !combinouDepois) {
+      feitos.push({ credor: c, grupo: 'feitos', motivo: '', selo: null, seloAlerta: false, feito });
+      continue;
+    }
     // Ganho e Perdido de outro dia não são trabalho de hoje.
-    if (c.status === 'ganho' || c.status === 'perdido') continue;
+    if (fechado) continue;
 
-    const r = retornoVencido(c, hoje);
     if (r) {
       const atrasado = r.prazo! < hoje;
       agora.push({
@@ -173,7 +213,7 @@ export function montarFila(credores: readonly CredorHoje[], hoje: string): FilaH
     if (EM_CONVERSA.has(c.status)) {
       // Retorno marcado pra frente: já tem dia certo pra voltar, não é hoje.
       const temFuturo = c.retornos.some((x) => x.criado_por_id && x.prazo && x.prazo > hoje);
-      const dias = diasEntre(diaSP(c.status_desde), hoje);
+      const dias = diasEntre(diaSP(paradaDesde(c)), hoje);
       if (temFuturo || dias < DIAS_PARADO) continue;
       const proposta = c.status === 'proposta_enviada';
       retomar.push({
@@ -201,11 +241,13 @@ export function montarFila(credores: readonly CredorHoje[], hoje: string): FilaH
     it.motivo = motivoNovo(it.credor, i === 0, hoje);
   });
   retomar.sort((a, b) => b.dias - a.dias || porValor(a.item.credor, b.item.credor));
-  // Os feitos mais recentes em cima.
-  feitos.sort((a, b) => (b.credor.etapaHojeEm ?? '').localeCompare(a.credor.etapaHojeEm ?? ''));
+  operacoes.sort((a, b) => porValor(a.credor, b.credor));
+  // Os últimos trabalhados em cima.
+  feitos.sort((a, b) => Date.parse(b.feito.quando) - Date.parse(a.feito.quando));
 
   const fila: FilaHoje = {
     agora: agora.map((a) => a.item),
+    operacoes,
     novos,
     retomar: retomar.map((r) => r.item),
     feitos,

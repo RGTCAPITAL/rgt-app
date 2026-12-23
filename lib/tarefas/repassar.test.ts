@@ -6,7 +6,7 @@ import { destinoDaTarefaDeRegra, repassarTarefasDeRegra } from './repassar';
 function sbFake(erro: { message: string } | null = null) {
   const chamadas: unknown[][] = [];
   const b: Record<string, unknown> = {};
-  for (const op of ['update', 'eq', 'is', 'in'])
+  for (const op of ['update', 'eq', 'is', 'not', 'in'])
     b[op] = (...args: unknown[]) => {
       chamadas.push([op, ...args]);
       return b;
@@ -38,7 +38,7 @@ describe('destinoDaTarefaDeRegra', () => {
 });
 
 describe('repassarTarefasDeRegra', () => {
-  it('mexe só nas tarefas abertas de regra daquele lead', async () => {
+  it('mexe só nas tarefas abertas daquele lead que o sistema criou', async () => {
     const { sb, chamadas } = sbFake();
     await repassarTarefasDeRegra(sb, 'lead-1', 'dono-novo');
     expect(chamadas).toEqual([
@@ -46,6 +46,13 @@ describe('repassarTarefasDeRegra', () => {
       ['update', { destinatario_id: 'dono-novo', destinatario_perfil: null }],
       ['eq', 'lead_id', 'lead-1'],
       ['is', 'criado_por_id', null],
+      ['in', 'status', ['pendente', 'em_andamento']],
+      // O retorno que o clique do "Hoje" cria sozinho; o escrito à mão fica.
+      ['from', 'tarefas'],
+      ['update', { destinatario_id: 'dono-novo', destinatario_perfil: null }],
+      ['eq', 'lead_id', 'lead-1'],
+      ['not', 'criado_por_id', 'is', null],
+      ['in', 'titulo', ['Cobrar resposta da mensagem (14h)', 'Tentar de novo: não atendeu (14h)']],
       ['in', 'status', ['pendente', 'em_andamento']],
     ]);
   });

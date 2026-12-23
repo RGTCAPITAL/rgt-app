@@ -172,6 +172,18 @@ describe('rodarRegrasDeLead', () => {
     expect(rpcs.map((a) => a.p_lead_id)).not.toContain('l1');
   });
 
+  it('clique desfeito (tarefa cancelada) não conta como contato', async () => {
+    const { sb, rpcs } = sbFake({
+      ...BASE,
+      tarefas: [
+        ...BASE.tarefas!,
+        { id: 't9', lead_id: 'l1', status: 'cancelada', created_at: ha(20) },
+      ],
+    });
+    await rodarRegrasDeLead(sb, { agora: AGORA, config: SO_FOLLOW_UP });
+    expect(rpcs.map((r) => r.p_lead_id)).toContain('l1');
+  });
+
   it('tarefa criada por regra não conta como contato', async () => {
     const { sb, rpcs } = sbFake({
       ...BASE,

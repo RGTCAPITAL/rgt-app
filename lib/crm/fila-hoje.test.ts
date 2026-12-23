@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { montarFila, proximoDepois, restantes, type CredorHoje } from './fila-hoje';
+import { TITULO_REGISTRO, type EtapaRegistrada, type TarefaRegistrada } from './registro-hoje';
 
 const HOJE = '2026-12-16';
 
@@ -13,10 +14,31 @@ function credor(p: Partial<CredorHoje> & { id: string }): CredorHoje {
     valor_proposta_indicativa: null,
     distribuido_para: HOJE,
     retornos: [],
-    etapaHojeEm: null,
+    etapasHoje: [],
+    tarefas: [],
+    operacao: null,
     ...p,
   };
 }
+
+const etapa = (de: string, para: string, created_at: string): EtapaRegistrada => ({
+  de,
+  para,
+  autor_id: 'u1',
+  created_at,
+});
+
+const tarefa = (p: Partial<TarefaRegistrada> & { created_at: string }): TarefaRegistrada => ({
+  id: 't',
+  titulo: TITULO_REGISTRO.nao_atende,
+  prazo: '2026-12-17',
+  status: 'pendente',
+  criado_por_id: 'u1',
+  updated_at: p.created_at,
+  concluida_em: null,
+  concluida_por_id: null,
+  ...p,
+});
 
 const ids = (xs: { credor: { id: string } }[]) => xs.map((x) => x.credor.id);
 
@@ -115,32 +137,144 @@ describe('montarFila', () => {
     expect(f.retomar[1]!.selo).toBe('lembrar proposta');
   });
 
-  it('feitos hoje: mudou de etapa ou marcou retorno hoje; ganho/perdido antigos somem', () => {
+  it('trabalhados hoje: diz o que foi feito, o último em cima; ganho/perdido antigos somem', () => {
     const f = montarFila(
       [
-        credor({ id: 'mandou', status: 'em_contato', etapaHojeEm: '2026-12-16T17:12:00Z' }),
-        credor({ id: 'perdeu', status: 'perdido', etapaHojeEm: '2026-12-16T17:20:00Z' }),
+        credor({
+          id: 'mandou',
+          status: 'em_contato',
+          status_desde: '2026-12-16T17:12:00Z',
+          etapasHoje: [etapa('novo', 'em_contato', '2026-12-16T17:12:00Z')],
+          tarefas: [tarefa({ titulo: TITULO_REGISTRO.mandei, created_at: '2026-12-16T17:12:01Z' })],
+        }),
+        credor({
+          id: 'perdeu',
+          status: 'perdido',
+          status_desde: '2026-12-16T17:20:00Z',
+          etapasHoje: [etapa('novo', 'perdido', '2026-12-16T17:20:00Z')],
+        }),
         credor({
           id: 'nao-atende',
-          retornos: [
-            {
-              id: 't',
-              titulo: 'Tentar de novo',
-              prazo: '2026-12-17',
-              criado_por_id: 'u1',
-              created_at: '2026-12-16T17:30:00Z',
-            },
-          ],
+          tarefas: [tarefa({ created_at: '2026-12-16T17:30:00Z' })],
         }),
         credor({ id: 'perdido-velho', status: 'perdido', status_desde: '2026-11-01T12:00:00Z' }),
         credor({ id: 'novo' }),
       ],
       HOJE,
     );
-    expect(ids(f.feitos)).toEqual(['perdeu', 'mandou', 'nao-atende']);
+    expect(ids(f.feitos)).toEqual(['nao-atende', 'perdeu', 'mandou']);
+    expect(f.feitos.map((x) => x.feito!.texto)).toEqual([
+      'Não atendeu',
+      'Foi para Perdido',
+      'Mensagem enviada',
+    ]);
     expect(ids(f.pendentes)).toEqual(['novo']);
     expect(f.total).toBe(4);
     expect(restantes(f)).toBe(1);
+  });
+
+  it('voltou pra Novo no CRM: volta pros Novos, mesmo com retorno marcado antes (achado 5)', () => {
+    const f = montarFila(
+      [
+        credor({
+          id: 'voltou',
+          status: 'novo',
+          status_desde: '2026-12-16T18:21:00Z',
+          etapasHoje: [
+            etapa('novo', 'em_contato', '2026-12-16T18:19:00Z'),
+            etapa('em_contato', 'novo', '2026-12-16T18:21:00Z'),
+          ],
+          tarefas: [tarefa({ created_at: '2026-12-16T18:20:00Z' })],
+        }),
+      ],
+      HOJE,
+    );
+    expect(ids(f.novos)).toEqual(['voltou']);
+    expect(f.feitos).toEqual([]);
+  });
+
+  it('operação esperando a pessoa aparece à parte e não entra na conta do dia', () => {
+    const op = (id: string, espera: boolean): CredorHoje =>
+      credor({
+        id,
+        status: 'ganho',
+        status_desde: '2026-12-10T12:00:00Z',
+        operacao: {
+          id: `op-${id}`,
+          etapa: 'due_diligence_juridica',
+          espera: espera ? { titulo: 'Responder o jurídico', detalhe: 'Falta a folha.' } : null,
+        },
+      });
+    const f = montarFila([op('minha', true), op('com-advogado', false), credor({ id: 'n' })], HOJE);
+    expect(ids(f.operacoes)).toEqual(['minha']);
+    expect(f.operacoes[0]!.motivo).toBe('Falta a folha.');
+    expect(ids(f.pendentes)).toEqual(['n']);
+    expect(f.total).toBe(1);
+  });
+
+  it('retorno marcado hoje para hoje é o que falta, não trabalho feito', () => {
+    const retorno = {
+      id: 'r',
+      titulo: 'Ligar às 17h',
+      prazo: HOJE,
+      criado_por_id: 'u1',
+      created_at: '2026-12-16T18:00:00Z',
+    };
+    const marcado = tarefa({ ...retorno });
+    const f = montarFila(
+      [
+        credor({ id: 'novo', retornos: [retorno], tarefas: [marcado] }),
+        // Respondeu e pediu para ligar mais tarde, no mesmo dia.
+        credor({
+          id: 'respondeu',
+          status: 'em_contato',
+          retornos: [retorno],
+          tarefas: [
+            tarefa({
+              titulo: TITULO_REGISTRO.respondeu,
+              prazo: null,
+              status: 'concluida',
+              created_at: '2026-12-16T17:00:00Z',
+            }),
+            marcado,
+          ],
+        }),
+      ],
+      HOJE,
+    );
+    expect(ids(f.agora).sort()).toEqual(['novo', 'respondeu']);
+    expect(f.feitos).toEqual([]);
+  });
+
+  it('retomar conta do último registro, não só da etapa', () => {
+    const conversa = (id: string, respondeuEm: string | null): CredorHoje =>
+      credor({
+        id,
+        status: 'em_contato',
+        status_desde: '2026-12-08T12:00:00Z',
+        tarefas: respondeuEm
+          ? [
+              tarefa({
+                titulo: TITULO_REGISTRO.respondeu,
+                prazo: null,
+                status: 'concluida',
+                created_at: respondeuEm,
+              }),
+            ]
+          : [],
+      });
+    const f = montarFila(
+      [
+        conversa('sem-registro', null),
+        conversa('ontem', '2026-12-15T17:00:00Z'),
+        conversa('ha-4', '2026-12-12T17:00:00Z'),
+      ],
+      HOJE,
+    );
+    expect(f.retomar.map((i) => [i.credor.id, i.selo])).toEqual([
+      ['sem-registro', 'parado 8 dias'],
+      ['ha-4', 'parado 4 dias'],
+    ]);
   });
 
   it('retorno marcado ontem à noite (UTC já hoje) não conta como feito hoje', () => {
@@ -148,15 +282,7 @@ describe('montarFila', () => {
       [
         credor({
           id: 'x',
-          retornos: [
-            {
-              id: 't',
-              titulo: 'Ligar',
-              prazo: '2026-12-18',
-              criado_por_id: 'u1',
-              created_at: '2026-12-16T01:00:00Z',
-            },
-          ],
+          tarefas: [tarefa({ titulo: 'Ligar', created_at: '2026-12-16T01:00:00Z' })],
         }),
       ],
       HOJE,

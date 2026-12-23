@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server';
 import { step1Schema, step2Schema } from './schemas';
 import { titleCase } from '@/lib/formatters';
 import { parseDinheiroBR } from '@/lib/leads-import';
+import { cancelarRetornosAutomaticos } from '@/lib/crm/retornos-automaticos';
 import { avisarOperacaoNova } from '@/lib/avisos/gravar';
 
 type PayloadNovaOperacao = {
@@ -117,6 +118,10 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
         `Operação ${nova.id} criada mas falhou update do lead ${payload.leadId}:`,
         leadErr.message,
       );
+    } else {
+      // O retorno automático ("Cobrar resposta…") ficava aberto em Tarefas,
+      // atrasado, num credor que já virou operação.
+      await cancelarRetornosAutomaticos(supabase, payload.leadId);
     }
     revalidatePath('/crm');
   }

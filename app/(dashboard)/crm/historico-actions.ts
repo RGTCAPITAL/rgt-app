@@ -58,7 +58,7 @@ export async function abrirCredor(
       .returns<MensagemBruta[]>(),
     supabase
       .from('tarefas')
-      .select('titulo, prazo, criado_por_id, created_at, concluida_em, concluida_por_id')
+      .select('titulo, prazo, criado_por_id, created_at, concluida_em, concluida_por_id, status')
       .eq('lead_id', leadId)
       .returns<TarefaBruta[]>(),
   ]);

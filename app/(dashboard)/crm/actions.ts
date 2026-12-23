@@ -7,6 +7,7 @@ import { leadFormSchema, valorParaNumero } from './lead-schemas';
 import { titleCase } from '@/lib/formatters';
 import { repassarTarefasDeRegra } from '@/lib/tarefas/repassar';
 import { veSoOSeu } from '@/lib/auth/perfis';
+import { cancelarRetornosAutomaticos } from '@/lib/crm/retornos-automaticos';
 
 type Result<T = void> = { ok: true; data?: T } | { ok: false; error: string };
 
@@ -201,6 +202,14 @@ export async function mudarStatusLead(
   if (error) return { ok: false, error: error.message };
   if (!updated) return { ok: false, error: 'Credor não encontrado ou sem permissão.' };
 
+  // De volta em Novo ou em Perdido, "cobrar resposta amanhã" perde o sentido.
+  // Vale igual pelo CRM (arrastar) e pelo Hoje (achado 5 do teste de 22/12).
+  if (novoStatus === 'novo' || novoStatus === 'perdido') {
+    await cancelarRetornosAutomaticos(supabase, leadId);
+    revalidatePath('/tarefas');
+  }
+
   revalidatePath('/crm');
+  revalidatePath('/hoje');
   return { ok: true };
 }

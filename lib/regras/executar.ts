@@ -372,6 +372,8 @@ export async function rodarRegrasDeLead(
     ) {
       comTarefaAberta.add(t.lead_id);
     }
+    // Clique desfeito ou retorno trocado: não é contato nem movimento.
+    if (t.status === 'cancelada') continue;
     // Concluir é sempre gesto de uma pessoa; criar, só se não foi a regra.
     // Ler uma publicação do Diário não é trabalhar o lead: a conclusão do
     // "processo andou" não mexe no relógio do parado.
