@@ -21,6 +21,8 @@ import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { classeBotaoTopo } from '@/components/ui/section-hero';
 import { CARTAO_VIVO, ICONE, TOPO, TEXTO, type Tom } from '@/components/ui/tons';
 import { separarCargo } from '@/lib/crm/pastas';
+import { fraseEsperando, type LinhaEquipe, type MedidaEquipe } from '@/lib/equipe/medidas';
+import { iniciais } from '@/lib/equipe/nomes';
 import {
   PERIODOS,
   PRAZO_ETAPA,
@@ -172,7 +174,8 @@ const TOPICOS_PAINEL: TopicoAjuda[] = [
   },
   {
     titulo: 'Hoje, 7 dias, 30 dias, Este mês',
-    texto: 'O período muda só Equipe e O que mudou. O resto é sempre o que está aberto agora.',
+    texto:
+      'O período muda O que mudou e, na Equipe, os credores trabalhados. O resto é sempre o que está aberto agora.',
   },
   {
     titulo: 'Pede sua atenção',
@@ -184,7 +187,7 @@ const TOPICOS_PAINEL: TopicoAjuda[] = [
   },
   {
     titulo: 'Equipe',
-    texto: `Credores trabalhados no período, contra a meta de ${META_DIARIA} por dia útil.`,
+    texto: `Estagiário: credores trabalhados, com meta de ${META_DIARIA} por dia útil. Gestão: vagas preenchidas nas pastas do próximo dia. Jurídico: operações esperando parecer. Gestão e jurídico mostram sempre o agora.`,
   },
   {
     titulo: 'O que mudou',
@@ -566,58 +569,128 @@ export function OperacoesAndamento({
 
 // ───────── Equipe ─────────
 
-export type LinhaEquipe = {
-  id: string;
-  nome: string;
-  /** Credores ativos na pasta agora. */
-  naPasta: number;
-  feitos: number;
-  meta: number;
-  mensagens: number;
-  etapas: number;
-  situacao: SituacaoPessoa;
-  /** Último movimento de hoje, "14:40". */
-  ultimoHoje: string | null;
-};
-
-function iniciais(nome: string): string {
-  const p = nome.split(/\s+/).filter(Boolean);
-  return ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase() || '?';
-}
-
 const COR_SITUACAO: Record<SituacaoPessoa, string> = {
   trabalhando: 'bg-green-500',
   parada: 'bg-amber-500',
   'sem-movimento': 'bg-neutral-300',
 };
 
+/** "3 de 16 trabalhados", no canto direito da linha. */
+function Contagem({
+  n,
+  de,
+  unidade,
+  apagada,
+}: {
+  n: number;
+  de: number;
+  unidade: string;
+  apagada?: boolean;
+}) {
+  return (
+    <span className="shrink-0 text-sm text-neutral-500 tabular-nums">
+      <b className={cn('font-semibold', apagada ? 'text-neutral-500' : 'text-neutral-950')}>
+        {num(n)}
+      </b>{' '}
+      de {num(de)} {unidade}
+    </span>
+  );
+}
+
+function Barra({ pct, parada }: { pct: number; parada?: boolean }) {
+  return (
+    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-100">
+      {pct > 0 && (
+        <div
+          className={cn(
+            'h-full rounded-full',
+            // Verde quando bateu a meta; âmbar quando parou.
+            pct >= 100 ? 'bg-green-600' : parada ? 'bg-amber-500' : 'bg-neutral-950',
+          )}
+          style={{ width: `${pct}%` }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** O que vai embaixo do nome: muda com o trabalho de cada perfil (lib/equipe/medidas.ts). */
+function DetalheMedida({ m }: { m: MedidaEquipe }) {
+  if (m.tipo === 'vagas') {
+    if (m.total === 0)
+      return (
+        <div className="mt-1 text-sm text-neutral-700">
+          Nenhum estagiário ativo para receber credor
+        </div>
+      );
+    return (
+      <>
+        <Barra pct={progresso(m.preenchidas, m.total)} />
+        <div className="mt-1.5 text-sm text-neutral-500 tabular-nums">{m.pasta}</div>
+      </>
+    );
+  }
+  if (m.tipo === 'parecer') {
+    return (
+      <>
+        <div
+          className={cn(
+            'mt-1 text-sm tabular-nums',
+            m.qtd > 0 ? 'font-medium text-neutral-950' : 'text-neutral-700',
+          )}
+        >
+          {fraseEsperando(m.qtd)}
+        </div>
+        {m.espera && (
+          <div
+            className={cn(
+              'mt-0.5 text-sm tabular-nums',
+              m.atrasada ? 'font-medium text-red-700' : 'text-neutral-500',
+            )}
+          >
+            {m.espera}
+          </div>
+        )}
+      </>
+    );
+  }
+  if (m.naPasta === 0 && m.feitos === 0)
+    return <div className="mt-1 text-sm text-neutral-500">Pasta vazia</div>;
+  // Limpeza visual (22/12/2026): uma linha curta por pessoa. Mensagens,
+  // etapas e quantos tem na pasta continuam em /equipe/[id].
+  const linha =
+    m.situacao === 'parada' && m.ultimoHoje
+      ? `Parada desde ${m.ultimoHoje}`
+      : m.situacao === 'trabalhando' && m.ultimoHoje
+        ? `último às ${m.ultimoHoje}`
+        : 'nada hoje ainda';
+  return (
+    <>
+      <Barra pct={progresso(m.feitos, m.meta)} parada={m.situacao === 'parada'} />
+      <div
+        className={cn(
+          'mt-1.5 truncate text-sm tabular-nums',
+          m.situacao === 'parada' ? 'font-medium text-amber-700' : 'text-neutral-500',
+        )}
+      >
+        {linha}
+      </div>
+    </>
+  );
+}
+
 export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; periodo: Periodo }) {
   return (
     <section>
-      <Titulo
-        pilula={<PilulaPeriodo periodo={periodo} />}
-        direita={<span className="text-sm text-neutral-500">credores trabalhados</span>}
-      >
-        Equipe
-      </Titulo>
+      <Titulo pilula={<PilulaPeriodo periodo={periodo} />}>Equipe</Titulo>
       <div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white shadow-sm">
         {pessoas.length === 0 && (
-          <p className="px-5 py-4 text-sm text-neutral-700">
-            Ninguém na equipe recebe credores ainda.
-          </p>
+          <p className="px-5 py-4 text-sm text-neutral-700">Ninguém na equipe ainda.</p>
         )}
         {pessoas.map((p) => {
           const { nome } = separarCargo(p.nome);
-          const vazia = p.naPasta === 0 && p.feitos === 0;
-          const pct = progresso(p.feitos, p.meta);
-          // Limpeza visual (22/12/2026): uma linha curta por pessoa. Mensagens,
-          // etapas e quantos tem na pasta continuam em /equipe/[id].
-          const linha =
-            p.situacao === 'parada' && p.ultimoHoje
-              ? `Parada desde ${p.ultimoHoje}`
-              : p.situacao === 'trabalhando' && p.ultimoHoje
-                ? `último às ${p.ultimoHoje}`
-                : 'nada hoje ainda';
+          const m = p.medida;
+          const vazia = m.tipo === 'credores' && m.naPasta === 0 && m.feitos === 0;
           return (
             <Link
               key={p.id}
@@ -631,15 +704,21 @@ export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; perio
                 )}
               >
                 {iniciais(nome)}
-                <span
-                  className={cn(
-                    'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-white',
-                    COR_SITUACAO[p.situacao],
-                  )}
-                />
+                {/* A bolinha diz se mexeu em credor hoje: só para quem é medido por isso. */}
+                {m.tipo === 'credores' && (
+                  <span
+                    className={cn(
+                      'absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-white',
+                      COR_SITUACAO[m.situacao],
+                    )}
+                  />
+                )}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
+                <div
+                  // A contagem desce de linha em vez de cortar o nome.
+                  className="flex flex-wrap items-baseline justify-between gap-x-2"
+                >
                   <span
                     className={cn(
                       'truncate text-base font-medium',
@@ -648,47 +727,18 @@ export function EquipeHoje({ pessoas, periodo }: { pessoas: LinhaEquipe[]; perio
                   >
                     {nome}
                   </span>
-                  <span className="shrink-0 text-sm text-neutral-500 tabular-nums">
-                    <b
-                      className={cn(
-                        'font-semibold',
-                        vazia ? 'text-neutral-500' : 'text-neutral-950',
-                      )}
-                    >
-                      {num(p.feitos)}
-                    </b>{' '}
-                    de {num(p.meta)}
-                  </span>
+                  {m.tipo === 'credores' && (
+                    <Contagem n={m.feitos} de={m.meta} unidade="trabalhados" apagada={vazia} />
+                  )}
+                  {m.tipo === 'vagas' && m.total > 0 && (
+                    <Contagem n={m.preenchidas} de={m.total} unidade="vagas preenchidas" />
+                  )}
                 </div>
-                {vazia ? (
-                  <div className="mt-1 text-sm text-neutral-500">Pasta vazia</div>
-                ) : (
-                  <>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-100">
-                      {pct > 0 && (
-                        <div
-                          className={cn(
-                            'h-full rounded-full',
-                            // Verde quando bateu a meta; âmbar quando parou.
-                            pct >= 100
-                              ? 'bg-green-600'
-                              : p.situacao === 'parada'
-                                ? 'bg-amber-500'
-                                : 'bg-neutral-950',
-                          )}
-                          style={{ width: `${pct}%` }}
-                        />
-                      )}
-                    </div>
-                    <div
-                      className={cn(
-                        'mt-1.5 truncate text-sm tabular-nums',
-                        p.situacao === 'parada' ? 'font-medium text-amber-700' : 'text-neutral-500',
-                      )}
-                    >
-                      {linha}
-                    </div>
-                  </>
+                <DetalheMedida m={m} />
+                {p.tambemParecer && (
+                  <div className="mt-1 text-sm text-neutral-700 tabular-nums">
+                    {p.tambemParecer}
+                  </div>
                 )}
               </div>
             </Link>

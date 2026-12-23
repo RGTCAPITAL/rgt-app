@@ -6,7 +6,8 @@ import { createClient } from '@/lib/supabase/server';
 // O batch de enriquecimento sempre roda; se um processo não tiver publicação
 // desde set/2024, o item vira `not_found` — o broker sabe que precisa buscar
 // por outro caminho.
-import { hojeEmSaoPaulo, proximoDiaUtil, somarDias } from '@/lib/datas';
+import { hojeEmSaoPaulo } from '@/lib/datas';
+import { proximaPasta } from '@/lib/prospeccao/distribuir';
 import { resolverOrdem } from '@/lib/prospeccao/nota';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import {
@@ -32,6 +33,7 @@ import {
 import { ProspeccaoTable, type LinhaBanco } from './client-table';
 import { ReconsolidarDialog } from './reconsolidar-dialog';
 import { FaixaNoite, PastasAmanha } from './topo-banco';
+import { podeReceber } from './quem-recebe';
 import { veBanco } from '@/lib/auth/perfis';
 import { idsDaBusca } from '@/lib/busca-programada/resumo';
 import type { TriagemDaTela } from '@/lib/triagem/schema';
@@ -111,7 +113,7 @@ export default async function ProspeccaoPage({
   }
 
   // Visão (aba): broker abre na fila, admin e gestão em "Prontos para
-  // distribuir", o resto em "todos". O parâmetro na URL sempre vale — ver resolverVisao.
+  // distribuir". O parâmetro na URL sempre vale — ver resolverVisao.
   const visao = resolverVisao(sp.visao, role, { lote: sp.lote });
   const filtros = lerFiltros((k) => {
     const v = (sp as Record<string, string | string[] | undefined>)[k];
@@ -266,7 +268,7 @@ export default async function ProspeccaoPage({
   // olhando não vê a análise, ou a tabela ainda não existe no banco: a tela
   // esconde a seção em vez de mostrar um botão que não funciona.
   let triagens: Record<string, TriagemDaTela> | null = null;
-  if (role === 'admin' || role === 'gestao' || role === 'juridico') {
+  if (role === 'admin' || role === 'gestao') {
     const { data: lidas, error: erroTriagens } = await supabase
       .from('processo_triagens')
       .select('prospeccao_id, decisao, resultado, created_at')
@@ -297,12 +299,8 @@ export default async function ProspeccaoPage({
   // Distribuir (só admin e gestão): quem pode receber credores e quantos
   // novos cada um já tem por dia, pra a janela avisar quem passa da meta.
   const hoje = hojeEmSaoPaulo();
-  const proximo = proximoDiaUtil(somarDias(hoje, 1));
-  const dias = {
-    hoje,
-    proximo,
-    proximoRotulo: proximo === somarDias(hoje, 1) ? 'Amanhã' : 'Segunda',
-  };
+  const pasta = proximaPasta(hoje);
+  const dias = { hoje, proximo: pasta.dia, proximoRotulo: pasta.rotulo };
   const podeDistribuir = role === 'admin' || role === 'gestao';
   const { data: usuarios } = podeDistribuir
     ? await supabase
@@ -314,6 +312,11 @@ export default async function ProspeccaoPage({
         >()
     : { data: null };
   const nomes = Object.fromEntries((usuarios ?? []).map((u) => [u.id, u.nome ?? 'Sem nome']));
+  // O filtro "Distribuído para" continua com a gestão: até 23/12/2026 ela
+  // também recebia, e o credor mandado antes tem que ser achado.
+  const donosFiltro = (usuarios ?? [])
+    .filter((u) => u.ativo && ['gestao', 'comercial'].includes(u.perfil?.slug ?? ''))
+    .map((u) => ({ id: u.id, nome: u.nome ?? 'Sem nome' }));
   let equipe: { id: string; nome: string; novosPorDia: Record<string, number> }[] = [];
   if (podeDistribuir) {
     const novos = await lerTudo<{ dono_id: string | null; distribuido_para: string | null }>(
@@ -336,16 +339,11 @@ export default async function ProspeccaoPage({
       m[dia] = (m[dia] ?? 0) + 1;
       porDono.set(l.dono_id, m);
     }
-    // Recebe credor quem trabalha credor: gestão e Comercial (estagiários).
-    // Admin (contas de teste), jurídico (não enxerga o CRM) e Broker/Parceiro
-    // (de fora: traz os próprios credores) ficam de fora.
-    equipe = (usuarios ?? [])
-      .filter((u) => u.ativo && ['gestao', 'comercial'].includes(u.perfil?.slug ?? ''))
-      .map((u) => ({
-        id: u.id,
-        nome: u.nome ?? 'Sem nome',
-        novosPorDia: porDono.get(u.id) ?? {},
-      }));
+    equipe = (usuarios ?? []).filter(podeReceber).map((u) => ({
+      id: u.id,
+      nome: u.nome ?? 'Sem nome',
+      novosPorDia: porDono.get(u.id) ?? {},
+    }));
   }
 
   // Números do banco (pedido do Mateo em 03/12/2026: o banco agora é pra
@@ -452,6 +450,7 @@ export default async function ProspeccaoPage({
         ordem={ordem}
         anoAtual={Number(hoje.slice(0, 4))}
         equipe={equipe}
+        donosFiltro={donosFiltro}
         nomes={nomes}
         dias={dias}
         tribunais={tribunais}

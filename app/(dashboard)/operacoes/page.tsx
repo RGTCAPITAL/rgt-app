@@ -10,6 +10,7 @@ import { ComoFunciona } from '@/components/ui/como-funciona';
 import { ICONE, TOPO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 import { veSoOSeu } from '@/lib/auth/perfis';
+import { estaComGestao } from '@/lib/fluxo/frase-agora';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { itensDoBloco, situacaoBloco } from '@/lib/documentos/blocos';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
@@ -98,28 +99,34 @@ export default async function OperacoesPage({
   } = await supabase.auth.getUser();
   if (!user) redirect('/login');
 
-  const [{ data: usuario }, { data: opsBrutas, error }, { data: pessoasBrutas }] =
-    await Promise.all([
-      supabase
-        .from('usuarios')
-        .select('perfil:perfis(slug, permissoes)')
-        .eq('id', user.id)
-        .single<{ perfil: { slug: string; permissoes: Record<string, unknown> | null } | null }>(),
-      // São poucas operações: a lista carrega todas (a RLS já recorta o que a
-      // pessoa vê) e filtra em memória, pra cada opção do filtro ter contagem.
-      supabase
-        .from('operacoes')
-        .select(
-          `id, numero_processo, cedente_nome, cedente_cpf, cedente_estado_civil, cedente_data_nascimento,
-           tribunal, esfera, tipo, natureza, valor_total, preco_proposto, preco_aceito, loa,
-           etapa_atual, is_exemplo, created_at, updated_at, dono_id, juridico_id, responsavel_atual_id,
-           ente_devedor:entes_devedores(nome)`,
-        )
-        .order('updated_at', { ascending: false })
-        .limit(2000)
-        .returns<OperacaoRow[]>(),
-      supabase.from('usuarios').select('id, nome').returns<{ id: string; nome: string | null }[]>(),
-    ]);
+  // O perfil vem antes: a busca do jurídico é só das operações em que ele é o
+  // advogado (achado 1b, 22/12/2026), e as contagens saem dela.
+  const { data: usuario } = await supabase
+    .from('usuarios')
+    .select('perfil:perfis(slug, permissoes)')
+    .eq('id', user.id)
+    .single<{ perfil: { slug: string; permissoes: Record<string, unknown> | null } | null }>();
+  const perfil = usuario?.perfil?.slug ?? '';
+  const ehJuridico = perfil === 'juridico';
+
+  // São poucas operações: a lista carrega todas (a RLS já recorta o que a
+  // pessoa vê) e filtra em memória, pra cada opção do filtro ter contagem.
+  let buscaOps = supabase
+    .from('operacoes')
+    .select(
+      `id, numero_processo, cedente_nome, cedente_cpf, cedente_estado_civil, cedente_data_nascimento,
+       tribunal, esfera, tipo, natureza, valor_total, preco_proposto, preco_aceito, loa,
+       etapa_atual, is_exemplo, created_at, updated_at, dono_id, juridico_id, responsavel_atual_id,
+       ente_devedor:entes_devedores(nome)`,
+    )
+    .order('updated_at', { ascending: false })
+    .limit(2000);
+  if (ehJuridico) buscaOps = buscaOps.eq('juridico_id', user.id);
+
+  const [{ data: opsBrutas, error }, { data: pessoasBrutas }] = await Promise.all([
+    buscaOps.returns<OperacaoRow[]>(),
+    supabase.from('usuarios').select('id, nome').returns<{ id: string; nome: string | null }[]>(),
+  ]);
 
   const podeMunicipal = Boolean(usuario?.perfil?.permissoes?.['pode_esfera_municipal']);
   const esferasVisiveis = podeMunicipal ? ESFERAS : ESFERAS.filter((e) => e.value !== 'municipal');
@@ -147,7 +154,7 @@ export default async function OperacoesPage({
           .returns<{ operacao_id: string; tipo: string }[]>()
       : Promise.resolve({ data: [] }),
     // Só pra lista vazia: quantos credores do CRM já podem virar operação.
-    ids.length
+    ids.length || ehJuridico
       ? Promise.resolve({ count: null })
       : supabase
           .from('leads')
@@ -210,7 +217,10 @@ export default async function OperacoesPage({
       created_at: o.created_at,
       dono_id: o.dono_id,
       juridico_id: o.juridico_id,
-      com_quem_id: o.responsavel_atual_id ?? o.dono_id,
+      // No Pagamento quem cuida é a gestão, sem uma pessoa: igual à tela da operação.
+      com_quem_id: estaComGestao(perfil, o.etapa_atual)
+        ? null
+        : (o.responsavel_atual_id ?? o.dono_id),
       // Sem histórico da etapa (operação antiga), conta da última mudança.
       entrou_na_etapa: atual?.entrou_em ?? o.updated_at,
       aceita_em: hist.find((h) => h.etapa === 'due_diligence_juridica')?.entrou_em ?? null,
@@ -253,13 +263,12 @@ export default async function OperacoesPage({
     return qs ? `/operacoes?${qs}` : '/operacoes';
   };
 
-  const botaoNova =
-    usuario?.perfil?.slug === 'juridico' ? null : (
-      <Link href="/operacoes/nova" className={classeBotaoTopo('operacoes')}>
-        <Plus className="size-4" />
-        Nova operação
-      </Link>
-    );
+  const botaoNova = ehJuridico ? null : (
+    <Link href="/operacoes/nova" className={classeBotaoTopo('operacoes')}>
+      <Plus className="size-4" />
+      Nova operação
+    </Link>
+  );
 
   if (semNenhuma) {
     return (
@@ -270,7 +279,7 @@ export default async function OperacoesPage({
           tom="operacoes"
           action={botaoNova}
         />
-        <EstadoVazio qualificados={qualificados ?? 0} />
+        {ehJuridico ? <VazioDoJuridico /> : <EstadoVazio qualificados={qualificados ?? 0} />}
       </div>
     );
   }
@@ -498,7 +507,7 @@ function LinhaOperacao({
   const prazo = PRAZO_ETAPA[l.etapa_atual];
   const sinal = sinalPrazo(l, agora);
   const ehVoce = l.com_quem_id === agora.userId;
-  const comQuem = nomeDe(l.com_quem_id) ?? '—';
+  const comQuem = l.com_quem_id === null ? 'Gestão' : (nomeDe(l.com_quem_id) ?? '—');
   const pend = docsPendentes(l);
   const esp = esperando(l);
   const devedor = devedorCurto(l.devedor);
@@ -639,6 +648,18 @@ function LinhaOperacao({
         )}
       </td>
     </tr>
+  );
+}
+
+/** Lista vazia do jurídico: ele não cria operação, só recebe. */
+function VazioDoJuridico() {
+  return (
+    <div className="rounded-xl border border-neutral-200 bg-white p-10 text-center shadow-sm">
+      <h2 className="text-lg font-semibold text-neutral-900">Nenhuma operação com você agora.</h2>
+      <p className="mt-2 text-sm text-neutral-700">
+        Quando enviarem uma para você, ela aparece aqui e o sino avisa.
+      </p>
+    </div>
   );
 }
 

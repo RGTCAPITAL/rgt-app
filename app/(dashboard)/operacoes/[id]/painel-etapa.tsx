@@ -42,10 +42,13 @@ import {
 } from '@/lib/fluxo/pedido-documento';
 import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
 import type { RespostaEstagiario } from '@/lib/fluxo/resposta-estagiario';
+import type { AnaliseBanco } from '@/lib/triagem/para-operacao';
 import { AutosSecao } from '../../_autos/autos-secao';
 import { enviarDocumento } from './enviar-documento';
 import { AgendaCartorio, type CartorioMarcado } from './agenda-cartorio';
 import { CaixaRespostaEstagiario } from './caixa-resposta-estagiario';
+import { CartaoAnaliseBanco } from './cartao-analise-banco';
+import { TrocarAdvogado } from './trocar-advogado';
 import {
   decidirCompra,
   decidirJuridico,
@@ -81,6 +84,8 @@ type Props = {
   numeroProcesso: string;
   etapa: string;
   comQuem: { nome: string; perfil: string; ehVoce: boolean };
+  /** Na DD Jurídica: está com o advogado (false = o jurídico devolveu). */
+  comAdvogado: boolean;
   acoes: AcaoDisponivel[];
   advogados: Pessoa[];
   analistas: Pessoa[];
@@ -90,6 +95,8 @@ type Props = {
   pedidoAberto: string | null;
   /** A volta do estagiário ao advogado: pedido, resposta e arquivos (achado 17). */
   respostaEstagiario?: RespostaEstagiario | null;
+  /** O que a IA viu no Banco, acima dos autos de quem dá o parecer. */
+  analise?: AnaliseBanco | null;
   documentos: { cedenteCompleto: boolean; certidoesCompletas: boolean };
   /** Só na análise de investimento: o resumo pronto da operação. */
   resumo?: { blocos: BlocoResumo[]; texto: string } | null;
@@ -166,6 +173,12 @@ export function PainelEtapa(p: Props) {
   // Começa em branco: vir com o primeiro da lista marcado mandou a operação para
   // o advogado errado no reteste de 21/12 (o botão fica travado até escolher).
   const [advogado, setAdvogado] = useState(p.juridicoAtualId ?? '');
+  // Trocaram o advogado com a página aberta: o campo não pode ficar no antigo.
+  const [juridicoVisto, setJuridicoVisto] = useState(p.juridicoAtualId);
+  if (juridicoVisto !== p.juridicoAtualId) {
+    setJuridicoVisto(p.juridicoAtualId);
+    setAdvogado(p.juridicoAtualId ?? '');
+  }
   const [analista, setAnalista] = useState(
     p.analistas.find((a) => /renato/i.test(a.nome))?.id ?? p.analistas[0]?.id ?? '',
   );
@@ -174,8 +187,10 @@ export function PainelEtapa(p: Props) {
   const inputPedido = useRef<HTMLInputElement>(null);
 
   const tem = (a: Acao) => p.acoes.find((x) => x.acao === a);
-  const nada = p.acoes.length === 0;
   const atual = blocoAtual(p.acoes);
+  // No Aceite, quem não tem o que enviar só vê os pareceres já dados.
+  const soPareceres = p.etapa === 'aceite' && !atual;
+  const outrosAdvogados = p.advogados.filter((a) => a.id !== p.juridicoAtualId);
   const ped = separarPedido(p.pedidoAberto);
   // Uma ação principal em destaque em cada etapa (achado 11).
   const destaque = destaqueDaEtapa({
@@ -435,6 +450,7 @@ export function PainelEtapa(p: Props) {
         {p.respostaEstagiario && (
           <CaixaRespostaEstagiario r={p.respostaEstagiario} verDocs={verDocs} />
         )}
+        {p.analise && <CartaoAnaliseBanco a={p.analise} />}
         <AutosSecao
           numero={p.numeroProcesso}
           className="rounded-lg border border-neutral-200 p-5"
@@ -780,11 +796,15 @@ export function PainelEtapa(p: Props) {
         </div>
       </div>
     );
-  } else if (nada && ESPERA[p.etapa]) {
+  } else if (!atual && ESPERA[p.etapa]) {
     corpo = (
       <p className="text-sm text-neutral-800">
         <strong className="text-neutral-900">{p.comQuem.ehVoce ? 'Você' : p.comQuem.nome}</strong>{' '}
-        {ESPERA[p.etapa]}
+        {p.etapa === 'due_diligence_juridica' && !p.comAdvogado
+          ? p.pedidoAberto
+            ? 'vai responder ao jurídico.'
+            : 'vai devolver a operação ao jurídico.'
+          : ESPERA[p.etapa]}
       </p>
     );
   }
@@ -795,8 +815,15 @@ export function PainelEtapa(p: Props) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-neutral-900">
             <Gavel className={`size-5 ${TEXTO.operacoes}`} />
-            {TITULO[p.etapa] ?? 'Etapa'}
+            {soPareceres ? 'Pareceres' : (TITULO[p.etapa] ?? 'Etapa')}
           </h2>
+          {tem('trocar_juridico') && outrosAdvogados.length > 0 && (
+            <TrocarAdvogado
+              operacaoId={p.operacaoId}
+              opcoes={outrosAdvogados}
+              comEstagiario={!p.comAdvogado}
+            />
+          )}
         </div>
 
         {p.resumo && <ResumoInvestimento blocos={p.resumo.blocos} />}
@@ -805,9 +832,11 @@ export function PainelEtapa(p: Props) {
 
         {p.pareceres.length > 0 && (
           <div className="space-y-3 border-t border-neutral-100 pt-5">
-            <div className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
-              Pareceres
-            </div>
+            {!soPareceres && (
+              <div className="text-xs font-semibold tracking-wide text-neutral-500 uppercase">
+                Pareceres
+              </div>
+            )}
             {p.pareceres.map((x) => (
               <div key={x.id} className="rounded-lg border border-neutral-200 p-4 text-sm">
                 <div className="flex flex-wrap items-center gap-2">

@@ -6,8 +6,35 @@
  * resultado pro banco (função distribuir_processos, migration 060).
  */
 
+import { proximoDiaUtil, somarDias } from '@/lib/datas';
+
 /** Meta padrão de credores novos por pessoa por dia (Renato: "16 pessoas"). */
 export const META_DIARIA = 16;
+
+/**
+ * A próxima pasta que a gestão enche: o próximo dia útil e como a tela chama
+ * ("Amanhã", ou "Segunda" quando amanhã é fim de semana).
+ */
+export function proximaPasta(hoje: string): { dia: string; rotulo: 'Amanhã' | 'Segunda' } {
+  const amanha = somarDias(hoje, 1);
+  const dia = proximoDiaUtil(amanha);
+  return { dia, rotulo: dia === amanha ? 'Amanhã' : 'Segunda' };
+}
+
+/**
+ * Vagas das pastas: 16 por pessoa que recebe credor. Quem passa de 16 não
+ * cobre a vaga vazia do colega. A mesma conta vale no topo do Banco e na
+ * Equipe do Dashboard, para as duas telas nunca discordarem.
+ */
+export function contarVagas(
+  porPessoa: readonly number[],
+  meta: number = META_DIARIA,
+): { preenchidas: number; total: number } {
+  return {
+    preenchidas: porPessoa.reduce((a, n) => a + Math.min(meta, Math.max(0, n)), 0),
+    total: porPessoa.length * meta,
+  };
+}
 
 /**
  * Divide os processos entre as pessoas, um pra cada na vez (rodízio).

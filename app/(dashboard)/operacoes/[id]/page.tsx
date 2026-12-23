@@ -17,11 +17,15 @@ import { AcoesEtapa } from './acoes-etapa';
 import { PainelProposta } from './painel-proposta';
 import { PainelEtapa, type ParecerView } from './painel-etapa';
 import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
-import { acoesDisponiveis, comQuem, TAREFA } from '@/lib/fluxo/passagens';
+import { estaComGestao, fraseAgora } from '@/lib/fluxo/frase-agora';
+import { acoesDisponiveis, comAdvogado, comQuem, TAREFA } from '@/lib/fluxo/passagens';
 import { montarResumoInvestimento } from '@/lib/fluxo/resumo-investimento';
 import { montarRespostaEstagiario, semAutor } from '@/lib/fluxo/resposta-estagiario';
-import { montarPendencias } from '@/lib/tarefas/pendencias';
-import { ListaPendencias } from './lista-pendencias';
+import { montarPendencias, resumirOutros, tarefasDoJuridico } from '@/lib/tarefas/pendencias';
+import { desdeQuandoEspera, diasNoCalendario, haQuantosDias } from '@/lib/equipe/medidas';
+import { analiseDoBanco } from '@/lib/triagem/para-operacao';
+import { CartaoAnaliseBanco } from './cartao-analise-banco';
+import { ListaPendencias, PendenciasDosOutros } from './lista-pendencias';
 import {
   avaliarProposta,
   COLUNAS_FATOR_LOA,
@@ -277,6 +281,9 @@ export default async function OperacaoDetalhePage({
   };
 
   const role = usuario?.perfil?.slug ?? '';
+  const ehJuridico = role === 'juridico';
+  // O jurídico só abre a operação em que é o advogado (achado 1b de 22/12).
+  if (ehJuridico && (!fluxo.ok || fluxo.ctx.juridicoId !== user.id)) notFound();
 
   // Passagens depois do aceite (lib/fluxo/passagens.ts): com quem está e o
   // que a pessoa logada pode fazer agora.
@@ -293,15 +300,22 @@ export default async function OperacaoDetalhePage({
     donoId: fluxo.ok ? fluxo.ctx.donoId : '',
   });
   const comQuemUser = pessoas.find((u) => u.id === comQuemId);
-  const comQuemView = {
-    nome: comQuemUser?.nome ?? '—',
-    // Nomes de teste já trazem o papel entre parênteses ("Robson (Jurídico)").
-    perfil: comQuemUser?.nome?.includes('(')
-      ? ''
-      : (PERFIL_LABEL[comQuemUser?.perfil?.slug ?? ''] ?? ''),
-    ehVoce: comQuemId === user.id,
-  };
+  const advogadoNome = fluxo.ok
+    ? pessoas.find((u) => u.id === fluxo.ctx.juridicoId)?.nome
+    : undefined;
+  const comGestao = estaComGestao(role, op.etapa_atual);
+  const comQuemView = comGestao
+    ? { nome: 'Gestão', perfil: '', ehVoce: false }
+    : {
+        nome: comQuemUser?.nome ?? '—',
+        // Nomes de teste já trazem o papel entre parênteses ("Robson (Jurídico)").
+        perfil: comQuemUser?.nome?.includes('(')
+          ? ''
+          : (PERFIL_LABEL[comQuemUser?.perfil?.slug ?? ''] ?? ''),
+        ehVoce: comQuemId === user.id,
+      };
   const acoesFluxo = fluxo.ok ? acoesDisponiveis(fluxo.ctx) : [];
+  const estaComAdvogado = fluxo.ok && comAdvogado(fluxo.ctx);
   const pareceresView: ParecerView[] = (pareceres ?? []).map((x) => ({
     ...x,
     autor: x.autor?.nome ?? null,
@@ -321,11 +335,15 @@ export default async function OperacaoDetalhePage({
   // e os arquivos que chegaram desde o pedido, na caixa do advogado. Só monta
   // para quem decide o parecer: para os outros a caixa não aparece, então o
   // texto nem vai para o navegador.
-  const respostaEstagiario =
-    op.etapa_atual === 'due_diligence_juridica' &&
-    acoesFluxo.some((a) => a.acao === 'aprovar_juridico')
-      ? montarRespostaEstagiario(tarefas ?? [], documentos ?? [], user.id)
-      : null;
+  const podeDarParecer = acoesFluxo.some((a) => a.acao === 'aprovar_juridico');
+  const respostaEstagiario = podeDarParecer
+    ? montarRespostaEstagiario(tarefas ?? [], documentos ?? [], user.id, {
+        juridicoId: fluxo.ok ? fluxo.ctx.juridicoId : null,
+        ultimoParecerEm: pareceresView.findLast((x) => x.tipo === 'juridico')?.created_at,
+      })
+    : null;
+  // O que a IA viu no Banco, para quem dá o parecer. Quem pode ver é conferido lá.
+  const analise = fluxo.ok ? await analiseDoBanco(fluxo.ctx, op.numero_processo) : null;
   // Resumo pronto pra análise de investimento (orçamento, jurídico, fiscal,
   // valores) — o "parecer final juntando tudo" que o Renato pediu em 03/12.
   const resumoInvestimento =
@@ -360,6 +378,8 @@ export default async function OperacaoDetalhePage({
     fluxo.ok &&
     op.etapa_atual !== 'precificacao' &&
     !(op.etapa_atual === 'aceite' && op.preco_aceito !== true) &&
+    // No Aceite o jurídico não tem ação: sobraria um cartão só com o título.
+    !(op.etapa_atual === 'aceite' && ehJuridico && pareceresView.length === 0) &&
     (!['finalizada', 'cancelada'].includes(op.etapa_atual) || pareceresView.length > 0);
   const podeAvancar = ['admin', 'gestao'].includes(role);
   const isAdmin = role === 'admin';
@@ -439,6 +459,19 @@ export default async function OperacaoDetalhePage({
     0,
     Math.floor((agoraMs - Date.parse(entradaAtual?.entrou_em ?? op.updated_at)) / 86400000),
   );
+  // Com o advogado, conta de quando chegou para ele (envio, resposta ou troca), como
+  // no Dashboard. O selo do prazo continua pela etapa.
+  const diasComQuem =
+    estaComAdvogado && role !== 'broker'
+      ? diasNoCalendario(
+          desdeQuandoEspera(
+            { id, juridico_id: comQuemId, updated_at: op.updated_at },
+            entradaAtual?.entrou_em,
+            (tarefas ?? []).map((t) => ({ ...t, operacao_id: id })),
+          ),
+          new Date(agoraMs),
+        )
+      : diasEtapa;
   const prazoEtapa = PRAZO_ETAPA[op.etapa_atual];
   const terminal = ['finalizada', 'cancelada'].includes(op.etapa_atual);
   const posAceite = !['precificacao', 'aceite'].includes(op.etapa_atual) && !terminal;
@@ -472,14 +505,29 @@ export default async function OperacaoDetalhePage({
     },
   });
 
-  // Aceite: enquanto o credor não respondeu, a regra da due diligence e os
-  // botões do cartão da proposta já dizem o que fazer.
-  const fraseAgora =
-    op.etapa_atual === 'aceite'
-      ? op.preco_aceito === true
-        ? 'O credor aceitou: escolha o advogado e peça os documentos pessoais.'
-        : null
-      : (O_QUE_FAZER[op.etapa_atual] ?? null);
+  // Para o jurídico, só as dele na lista; as dos outros viram uma linha (achado 13).
+  const pendenciasNaLista = ehJuridico ? pendencias.filter((t) => t.minha) : pendencias;
+  const dosOutros = ehJuridico
+    ? resumirOutros({
+        tarefas: tarefasAbertas,
+        userId: user.id,
+        perfil: role,
+        hojeIso,
+        perfilPorId: new Map(pessoas.map((u) => [u.id, u.perfil?.slug ?? ''])),
+      })
+    : [];
+
+  const frase = fraseAgora({
+    perfil: role,
+    etapa: op.etapa_atual,
+    precoAceito: op.preco_aceito,
+    ehAdvogado: fluxo.ok && fluxo.ctx.juridicoId === user.id,
+    comAdvogado: estaComAdvogado,
+    pedidoAberto: !!tarefaPedido,
+    respondeu: respostaEstagiario !== null,
+    cedenteCompleto: fluxo.ok && fluxo.ctx.cedenteCompleto,
+    temPendencia: pendencias.some((t) => t.minha),
+  });
 
   const valorTopo = valorAtualizado.liquido ?? op.valor_total;
   const rotuloValorTopo =
@@ -572,10 +620,7 @@ export default async function OperacaoDetalhePage({
                 )}
                 <span className="font-normal text-neutral-500">
                   {' '}
-                  ·{' '}
-                  {diasEtapa === 0
-                    ? 'desde hoje'
-                    : `há ${diasEtapa} ${diasEtapa === 1 ? 'dia' : 'dias'}`}
+                  · {haQuantosDias(diasComQuem)}
                 </span>
               </div>
             </div>
@@ -631,9 +676,9 @@ export default async function OperacaoDetalhePage({
             </div>
             <div className="space-y-4">
               {/* Uma frase curta e escura: o que fazer agora (limpeza visual, 22/12). */}
-              {fraseAgora && <p className="text-base text-neutral-800">{fraseAgora}</p>}
+              {frase && <p className="text-base text-neutral-800">{frase}</p>}
               {/* Regra de negócio: fica sempre visível enquanto o credor não aceitou. */}
-              {op.etapa_atual === 'aceite' && op.preco_aceito !== true && (
+              {op.etapa_atual === 'aceite' && op.preco_aceito !== true && !ehJuridico && (
                 <p className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
                   <Lock className="size-4 shrink-0" />A due diligence só começa depois do aceite do
                   credor.
@@ -676,7 +721,8 @@ export default async function OperacaoDetalhePage({
                 <PainelEtapa
                   operacaoId={op.id}
                   etapa={op.etapa_atual}
-                  comQuem={comQuemView}
+                  comQuem={comGestao ? { ...comQuemView, nome: 'A gestão' } : comQuemView}
+                  comAdvogado={estaComAdvogado}
                   acoes={acoesFluxo}
                   advogados={pessoas
                     .filter((u) => u.perfil?.slug === 'juridico')
@@ -694,6 +740,7 @@ export default async function OperacaoDetalhePage({
                   pareceres={pareceresView}
                   pedidoAberto={pedidoAberto}
                   respostaEstagiario={respostaEstagiario}
+                  analise={podeDarParecer ? analise : null}
                   resumo={resumoInvestimento}
                   cartorio={{
                     em: op.cartorio_em,
@@ -706,6 +753,8 @@ export default async function OperacaoDetalhePage({
                   }}
                 />
               )}
+              {/* Na vez do parecer ela fica dentro do painel, acima dos autos. */}
+              {analise && !podeDarParecer && <CartaoAnaliseBanco a={analise} />}
             </div>
           </section>
 
@@ -720,7 +769,7 @@ export default async function OperacaoDetalhePage({
             isAdmin={isAdmin}
             comentarios={comentarios ?? []}
             documentos={documentos ?? []}
-            tarefas={tarefas ?? []}
+            tarefas={ehJuridico ? tarefasDoJuridico(tarefas ?? [], user.id) : (tarefas ?? [])}
             usuariosOpt={usuariosOpt ?? []}
             juditProps={{
               numeroProcesso: op.numero_processo,
@@ -758,16 +807,19 @@ export default async function OperacaoDetalhePage({
               <CardTitle className="flex items-center justify-between text-base font-semibold text-neutral-900">
                 Pendências
                 <span className="text-sm font-normal text-neutral-500">
-                  {tarefasAbertas.length} {tarefasAbertas.length === 1 ? 'aberta' : 'abertas'}
+                  {pendenciasNaLista.length} {pendenciasNaLista.length === 1 ? 'aberta' : 'abertas'}
                 </span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              {tarefasAbertas.length === 0 ? (
-                <p className="text-sm text-neutral-500">Nenhuma tarefa aberta</p>
+              {pendenciasNaLista.length > 0 ? (
+                <ListaPendencias itens={pendenciasNaLista} />
+              ) : ehJuridico ? (
+                <p className="text-sm text-neutral-700">Nada para você agora.</p>
               ) : (
-                <ListaPendencias itens={pendencias} />
+                <p className="text-sm text-neutral-500">Nenhuma tarefa aberta</p>
               )}
+              <PendenciasDosOutros grupos={dosOutros} />
               <div className="space-y-1 border-t border-neutral-100 pt-3">
                 {blocosDocs.map((b) => {
                   // Bloco 1 é da precificação; o 2 a partir do aceite; o 3 da DD Fiscal.
@@ -778,7 +830,8 @@ export default async function OperacaoDetalhePage({
                       !['precificacao', 'aceite', 'due_diligence_juridica'].includes(
                         op.etapa_atual,
                       ));
-                  const falta = cobrado && !b.sit.completo;
+                  // Quem junta documento não é o jurídico: para ele, só a contagem.
+                  const falta = cobrado && !b.sit.completo && !ehJuridico;
                   return (
                     <Link
                       key={b.key}
@@ -839,6 +892,10 @@ export default async function OperacaoDetalhePage({
                   value={ESPECIES.find((e) => e.value === op.especie)?.label ?? op.especie}
                 />
                 <SideItem label="Dono" value={op.dono?.nome ?? '—'} />
+                {/* Quem é o advogado, mesmo com a operação devolvida ao estagiário. */}
+                {advogadoNome && role !== 'broker' && (
+                  <SideItem label="Advogado" value={advogadoNome} />
+                )}
                 {op.broker?.nome && op.broker.nome !== op.dono?.nome && (
                   <SideItem label="Broker" value={op.broker.nome} />
                 )}
@@ -851,19 +908,6 @@ export default async function OperacaoDetalhePage({
     </div>
   );
 }
-
-/**
- * Uma frase curta (até 12 palavras) do que a etapa pede, em cima dos cartões
- * de ação. O Aceite é montado na página: depende de o credor já ter aceitado.
- */
-const O_QUE_FAZER: Record<string, string> = {
-  precificacao: 'Defina o preço, mande a proposta e marque "Enviei a proposta".',
-  due_diligence_juridica: 'O advogado dá o parecer; enquanto isso, junte os documentos do cedente.',
-  due_diligence_fiscal: 'Junte as certidões e o Serasa do cedente e mande para análise.',
-  analise_investimento: 'Decida a compra com o resumo abaixo.',
-  cartorio: 'Marque o cartório e assine a escritura de cessão.',
-  pagamento: 'Pague o cedente e anexe o comprovante para finalizar.',
-};
 
 function iniciais(nome: string): string {
   const p = nome

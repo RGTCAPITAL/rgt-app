@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { lerTudo } from '@/lib/regras/executar';
+import type { PessoaAtiva } from '@/lib/equipe/medidas';
 import { montarPastas, type LinhaPasta, type Pasta, type ResumoDia } from './pastas';
 
 /**
@@ -18,14 +19,19 @@ export function lerLinhasPastas(supabase: SupabaseClient): Promise<LinhaPasta[]>
 }
 
 /**
- * Pastas da equipe (visão do Renato e da gestão) e o que cada um fez hoje.
- * Se o resumo do dia falhar, os cartões só ficam sem a linha "Hoje".
+ * Pastas da equipe (visão do Renato e da gestão), o que cada um fez hoje e
+ * quem está ativo, com o perfil (a Equipe do Dashboard mede cada perfil do seu
+ * jeito). Se o resumo do dia falhar, os cartões só ficam sem a linha "Hoje".
  */
 export async function pastasDaEquipe(
   supabase: SupabaseClient,
   linhas: readonly LinhaPasta[],
   hoje: string,
-): Promise<{ pastas: Pasta[]; resumoHoje: Record<string, ResumoDia> }> {
+): Promise<{
+  pastas: Pasta[];
+  resumoHoje: Record<string, ResumoDia>;
+  pessoas: PessoaAtiva[];
+}> {
   const [{ data: resumo }, { data: equipe }] = await Promise.all([
     supabase.rpc('resumo_atividade_dia'),
     supabase
@@ -44,5 +50,13 @@ export async function pastasDaEquipe(
     (equipe ?? []).filter((u) => u.perfil?.slug !== 'admin' || comCredor.has(u.id)),
     hoje,
   );
-  return { pastas, resumoHoje: (resumo as Record<string, ResumoDia> | null) ?? {} };
+  return {
+    pastas,
+    resumoHoje: (resumo as Record<string, ResumoDia> | null) ?? {},
+    pessoas: (equipe ?? []).map((u) => ({
+      id: u.id,
+      nome: u.nome,
+      slug: u.perfil?.slug ?? null,
+    })),
+  };
 }

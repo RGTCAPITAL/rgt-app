@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { ArrowRight, Moon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { META_DIARIA } from '@/lib/prospeccao/distribuir';
+import { iniciais, nomeCurto } from '@/lib/equipe/nomes';
+import { contarVagas, META_DIARIA } from '@/lib/prospeccao/distribuir';
+import { SEM_QUEM_RECEBA } from './quem-recebe';
 
 /** "2026-12-15" → "15/12". */
 export function diaCurto(dia: string): string {
@@ -42,21 +44,8 @@ export function FaixaNoite({ noite }: { noite: Noite }) {
   );
 }
 
-function iniciais(nome: string): string {
-  const partes = nome.trim().split(/\s+/);
-  return (
-    (partes[0]?.[0] ?? '') + (partes.length > 1 ? partes[partes.length - 1][0] : '')
-  ).toUpperCase();
-}
-
-/** "Ana Maria Souza" → "Ana S." (cabe no cartão). */
-function nomeCurto(nome: string): string {
-  const partes = nome.trim().split(/\s+/);
-  return partes.length > 1 ? `${partes[0]} ${partes[partes.length - 1][0]}.` : partes[0];
-}
-
 /**
- * Quanto cada pessoa da equipe já tem na pasta do próximo dia útil, contra a
+ * Quanto cada estagiário já tem na pasta do próximo dia útil, contra a
  * meta diária. Mesmos dados que a janela de distribuir usa (novos por dono e
  * por dia), então o número aqui e o aviso de "passa da meta" lá batem.
  */
@@ -70,19 +59,21 @@ export function PastasAmanha({
   rotulo: string;
 }) {
   const linhas = equipe.map((p) => ({ ...p, tem: p.novosPorDia[dia] ?? 0 }));
-  const livres = linhas.reduce((a, l) => a + Math.max(0, META_DIARIA - l.tem), 0);
+  const vagas = contarVagas(linhas.map((l) => l.tem));
   return (
     <div className="w-full rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/20 sm:w-80">
-      <div className="mb-3 flex items-baseline justify-between gap-3 text-sm">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
         <span className="font-semibold">
           Pastas de {rotulo.toLowerCase()} ({diaCurto(dia)})
         </span>
-        <span className="text-white">
-          {livres} de {linhas.length * META_DIARIA} vagas livres
-        </span>
+        {linhas.length > 0 && (
+          <span className="text-white">
+            {vagas.preenchidas} de {vagas.total} vagas preenchidas
+          </span>
+        )}
       </div>
       {linhas.length === 0 ? (
-        <p className="text-sm text-white">Ninguém da equipe recebe credor ainda.</p>
+        <p className="text-sm text-white">{SEM_QUEM_RECEBA}</p>
       ) : (
         <ul className="max-h-40 space-y-2 overflow-y-auto pr-1">
           {linhas.map((l) => (
@@ -90,7 +81,9 @@ export function PastasAmanha({
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-[#2f5fe3]">
                 {iniciais(l.nome)}
               </span>
-              <span className="w-24 truncate">{nomeCurto(l.nome)}</span>
+              <span className="w-24 truncate" title={l.nome}>
+                {nomeCurto(l.nome)}
+              </span>
               <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/20">
                 <span
                   className={cn(

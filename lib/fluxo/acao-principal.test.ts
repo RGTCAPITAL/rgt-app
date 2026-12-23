@@ -75,4 +75,13 @@ describe('blocoAtual', () => {
     expect(blocoAtual([])).toBeNull();
     expect(blocoAtual([{ acao: 'agendar_cartorio', trava: null }])).toBeNull();
   });
+
+  it('"Trocar advogado" nunca é a ação principal', () => {
+    const trocar = { acao: 'trocar_juridico', trava: null } as const;
+    expect(blocoAtual([trocar])).toBeNull();
+    expect(blocoAtual([trocar, { acao: 'devolver_juridico', trava: null }])?.acao).toBe(
+      'devolver_juridico',
+    );
+    expect(d('trocar_juridico')).toBeNull();
+  });
 });

@@ -6,6 +6,7 @@ import { fmtDataBR } from '@/lib/formatters';
 import { SectionHero, KpiTile } from '@/components/ui/section-hero';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { NOME_REGRA, type ChaveRegra } from '@/lib/regras/decidir';
+import { tarefasDaTela } from '@/lib/tarefas/da-tela';
 import { separarLinks } from '@/lib/tarefas/links';
 import { ConcluirRetorno } from './concluir-retorno';
 
@@ -91,18 +92,12 @@ export default async function TarefasPage({
 
   const { data: todasTarefas } = await query.returns<TarefaLinha[]>();
 
-  // Filtra client-side: relevante pra mim
-  const tarefas = (todasTarefas ?? []).filter((t) => {
-    return (
-      t.destinatario_id === user.id ||
-      (t.destinatario_perfil && t.destinatario_perfil === meuSlug) ||
-      // criadas por mim (o join criado_por não traz id, então usamos SELECT extra... simplificando pra RLS)
-      false
-    );
+  const listaFinal = tarefasDaTela({
+    todas: todasTarefas ?? [],
+    userId: user.id,
+    perfil: meuSlug,
+    comFiltro: Boolean(params.status),
   });
-
-  // Fallback: se filtro server-side não encontra, mostra tudo que RLS deixa passar
-  const listaFinal = tarefas.length > 0 || params.status ? tarefas : (todasTarefas ?? []);
 
   const abertas = listaFinal.filter((t) => t.status === 'pendente' || t.status === 'em_andamento');
   const atrasadas = abertas.filter((t) => estaAtrasada(t.prazo, t.status));
@@ -152,7 +147,9 @@ export default async function TarefasPage({
 
       {listaFinal.length === 0 ? (
         <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-sm text-neutral-700">
-          Nenhuma tarefa por aqui. Crie uma dentro da operação, na aba Tarefas.
+          {meuSlug === 'juridico'
+            ? 'Nenhuma tarefa para você agora.'
+            : 'Nenhuma tarefa por aqui. Crie uma dentro da operação, na aba Tarefas.'}
         </div>
       ) : (
         <div className="space-y-3">

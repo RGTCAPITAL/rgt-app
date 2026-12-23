@@ -3,7 +3,8 @@
 import { randomUUID } from 'node:crypto';
 import { after } from 'next/server';
 import { z } from 'zod';
-import { exigirPerfil } from '@/lib/auth/roles';
+import { exigirPerfil, type Role } from '@/lib/auth/roles';
+import { AUTOS_DE_OUTRO, podeNosAutos } from '@/lib/autos/acesso';
 import {
   BUCKET_AUTOS,
   LENDO_VALE_MS,
@@ -22,15 +23,41 @@ import { createServiceClient } from '@/lib/supabase/service';
  * Os autos que o advogado coloca na plataforma (pedido do Renato, 18/12/2026).
  * Ele baixa com o acesso dele e envia o PDF; a IA nunca entra no tribunal. Tudo
  * fica ligado ao número do processo: o que foi lido no Banco aparece na
- * operação. A IA escreve o rascunho; quem aprova é o advogado.
+ * operação. A IA escreve o rascunho; quem decide é o advogado, na operação.
  */
 
-/** Broker, comercial e parceiro não veem os autos. */
+/** Broker, comercial e parceiro não veem os autos. O jurídico, só os dele (ver `semAcesso`). */
 const PODE_VER = ['admin', 'gestao', 'juridico'] as const;
-/** Os mesmos que podem dar o parecer jurídico na operação. */
-const PODE_APROVAR = ['admin', 'juridico'] as const;
+/** Decidir aqui, fora da operação: só o admin. O jurídico dá o parecer dentro da operação. */
+const PODE_APROVAR = ['admin'] as const;
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+/**
+ * Por que esta pessoa não mexe nos autos deste processo (null = pode). As ações
+ * abaixo usam a chave do servidor, então a RLS não segura: para o jurídico, a
+ * conferência é aqui, com o login dele.
+ */
+async function semAcesso(
+  auth: { role: Role; userId: string },
+  numero: string,
+): Promise<string | null> {
+  let minhas: string[] = [];
+  if (auth.role === 'juridico') {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from('operacoes')
+      .select('numero_processo')
+      .eq('juridico_id', auth.userId)
+      .returns<{ numero_processo: string }[]>();
+    if (error) {
+      console.error('[autos] não conferiu o advogado:', error.message);
+      return 'Não deu para conferir este processo. Tente de novo.';
+    }
+    minhas = data.map((o) => o.numero_processo);
+  }
+  return podeNosAutos(auth.role, numero, minhas) ? null : AUTOS_DE_OUTRO;
+}
 
 const envioSchema = z.object({
   numero: z.string().transform(normalizarCnj).pipe(z.string().length(20)),
@@ -59,6 +86,8 @@ export async function prepararEnvio(
         ? 'O número deste processo está incompleto. Corrija antes de enviar os autos.'
         : 'Confira os arquivos: só PDF, dentro do tamanho permitido.',
     };
+  const negado = await semAcesso(auth, lida.data.numero);
+  if (negado) return { ok: false, error: negado };
 
   const sb = createServiceClient();
   const id = randomUUID();
@@ -112,6 +141,17 @@ export async function comecarLeitura(id: string): Promise<Result> {
   const auth = await exigirPerfil(PODE_VER);
   if (!auth.ok) return auth;
   const sb = createServiceClient();
+  const { data: linha, error } = await sb
+    .from('autos_leituras')
+    .select('numero_processo')
+    .eq('id', id)
+    .maybeSingle<{ numero_processo: string }>();
+  if (error || !linha) {
+    if (error) console.error('[autos] não achou a leitura:', error.message);
+    return { ok: false, error: 'Não deu para começar a leitura. Tente de novo.' };
+  }
+  const negado = await semAcesso(auth, linha.numero_processo);
+  if (negado) return { ok: false, error: negado };
   try {
     if (!(await pegarParaLer(sb, id)))
       return { ok: false, error: 'Estes autos já estão em leitura.' };
@@ -145,6 +185,7 @@ export async function autosDoProcesso(
 ): Promise<{ pode: false } | { pode: true; podeAprovar: boolean; autos: AutosDaTela | null }> {
   const auth = await exigirPerfil(PODE_VER);
   if (!auth.ok) return { pode: false };
+  if (await semAcesso(auth, numero)) return { pode: false };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from('autos_leituras')
@@ -196,10 +237,13 @@ export async function abrirAutos(id: string, indice: number): Promise<Result<{ u
   const sb = createServiceClient();
   const { data } = await sb
     .from('autos_leituras')
-    .select('arquivos')
+    .select('numero_processo, arquivos')
     .eq('id', id)
-    .maybeSingle<{ arquivos: ArquivoAutos[] }>();
-  const a = data?.arquivos[indice];
+    .maybeSingle<{ numero_processo: string; arquivos: ArquivoAutos[] }>();
+  if (!data) return { ok: false, error: 'Arquivo não encontrado.' };
+  const negado = await semAcesso(auth, data.numero_processo);
+  if (negado) return { ok: false, error: negado };
+  const a = data.arquivos[indice];
   if (!a) return { ok: false, error: 'Arquivo não encontrado.' };
   const r = await sb.storage.from(BUCKET_AUTOS).createSignedUrl(a.caminho, 120);
   if (r.error) return { ok: false, error: 'Não deu para abrir o arquivo. Tente de novo.' };
@@ -207,7 +251,7 @@ export async function abrirAutos(id: string, indice: number): Promise<Result<{ u
 }
 
 /**
- * O advogado corrigiu e decidiu, ainda no Banco, antes de existir operação.
+ * O admin corrigiu e decidiu, ainda no Banco, antes de existir operação.
  * Parecer dado não muda: para rever, envia os autos de novo.
  */
 export async function revisarParecer(

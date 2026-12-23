@@ -23,7 +23,8 @@ export type Destaque =
 /**
  * Ordem em que o painel escolhe o bloco que mostra (a mesma do painel desde o
  * começo). Ações que não abrem bloco próprio (reprovar, devolver ao
- * estagiário, agendar cartório) ficam de fora: aparecem dentro de outro bloco.
+ * estagiário, agendar cartório, trocar advogado) ficam de fora: aparecem
+ * dentro de outro bloco ou no canto do cartão.
  */
 const ORDEM: readonly Acao[] = [
   'enviar_juridico',

@@ -165,3 +165,63 @@ export function montarPendencias(p: {
     )
     .map((x) => x.item);
 }
+
+/** Com quem está a tarefa que não é de quem vê, na linha resumida. */
+const COM_QUEM: Record<string, string> = {
+  comercial: 'Com o estagiário',
+  gestao: 'Com a gestão',
+  admin: 'Com o admin',
+  broker: 'Com o broker',
+  juridico: 'Com outro advogado',
+};
+
+export type ResumoOutros = { rotulo: string; total: number; atrasadas: number };
+
+/**
+ * As tarefas dos outros em uma linha: "Com o estagiário: 1 · Com a gestão: 1"
+ * (achado 13 de 22/12). Só o jurídico usa: ele precisa saber que algo anda, não
+ * de cada tarefa comercial. `perfilPorId` traz o perfil de quem recebeu a
+ * tarefa pelo nome; quem não está nele (conta desativada) vira "Com outra pessoa".
+ */
+export function resumirOutros(p: {
+  tarefas: TarefaPendencia[];
+  userId: string;
+  perfil: string;
+  hojeIso: string;
+  perfilPorId: ReadonlyMap<string, string>;
+}): ResumoOutros[] {
+  const grupos = new Map<string, ResumoOutros>();
+  for (const t of p.tarefas) {
+    if (ehMinha(t, p.userId, p.perfil)) continue;
+    const perfil = t.destinatario_id ? p.perfilPorId.get(t.destinatario_id) : t.destinatario_perfil;
+    const rotulo =
+      COM_QUEM[perfil ?? ''] ??
+      (t.destinatario_id || t.destinatario_perfil ? 'Com outra pessoa' : 'Sem responsável');
+    const g = grupos.get(rotulo) ?? { rotulo, total: 0, atrasadas: 0 };
+    g.total += 1;
+    if (corDoPrazo(t.prazo, p.hojeIso) === 'vermelho') g.atrasadas += 1;
+    grupos.set(rotulo, g);
+  }
+  // Ordem fixa, para a linha não trocar de lugar a cada tarefa nova.
+  const ordem = [...Object.values(COM_QUEM), 'Com outra pessoa', 'Sem responsável'];
+  return [...grupos.values()].sort((a, b) => ordem.indexOf(a.rotulo) - ordem.indexOf(b.rotulo));
+}
+
+/**
+ * O que o jurídico vê na aba Tarefas: as dele, as que ele criou e a conversa
+ * com o estagiário (pedidos e respostas, também os de um advogado anterior).
+ */
+export function tarefasDoJuridico<
+  T extends Pick<
+    TarefaPendencia,
+    'titulo' | 'destinatario_id' | 'destinatario_perfil' | 'criado_por_id'
+  >,
+>(tarefas: T[], userId: string): T[] {
+  return tarefas.filter(
+    (t) =>
+      ehMinha(t, userId, 'juridico') ||
+      t.criado_por_id === userId ||
+      t.titulo.startsWith(TAREFA.pedidoDoJuridico) ||
+      t.titulo.startsWith(TAREFA.respostaAoJuridico),
+  );
+}

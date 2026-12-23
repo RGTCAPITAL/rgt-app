@@ -17,6 +17,7 @@ import { credores, separarCargo } from '@/lib/crm/pastas';
 import { acimaDaMeta, dividirIgual, META_DIARIA, previa } from '@/lib/prospeccao/distribuir';
 import { cn } from '@/lib/utils';
 import { distribuirProcessos } from './actions';
+import { SEM_QUEM_RECEBA } from './quem-recebe';
 
 export type PessoaEquipe = {
   id: string;
@@ -138,7 +139,7 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
             </div>
             {equipe.length === 0 ? (
               <p className="rounded-lg border border-dashed border-neutral-300 p-5 text-sm text-neutral-700">
-                Ninguém da equipe pode receber credores ainda. Convide em Admin → Usuários.
+                {SEM_QUEM_RECEBA}
               </p>
             ) : (
               <div className="grid max-h-64 grid-cols-2 gap-2 overflow-y-auto pr-1">

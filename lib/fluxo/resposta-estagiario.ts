@@ -11,10 +11,14 @@
  *    jurídico" e "Estagiário respondeu" (fluxo-actions.ts), no formato
  *    "<nome de quem escreveu>: <texto>";
  *  - o arquivo não fica ligado à resposta. Entra pela hora: tudo o que foi
- *    enviado depois do pedido, menos o que o próprio advogado subiu.
+ *    enviado depois do pedido, menos o que os advogados subiram.
  *
  * A caixa só existe enquanto a tarefa "Estagiário respondeu" está aberta. Aprovo,
  * Não aprovo e um novo pedido fecham essa tarefa, e a caixa some sozinha.
+ *
+ * Trocar o advogado também fecha essa tarefa, que era do antigo. O novo ainda
+ * precisa ler a resposta e o pedido: enquanto a tarefa do parecer dele estiver
+ * aberta e ninguém tiver decidido, a caixa continua.
  */
 import { labelTipoDoc } from '@/lib/documentos-checklist';
 import { TAREFA } from './passagens';
@@ -102,12 +106,28 @@ export function montarRespostaEstagiario(
   docs: DocResp[],
   /** Quem está vendo: o pedido aparece como "Seu pedido" para quem o fez. */
   voceId?: string | null,
+  /** O advogado de agora e quando saiu o último parecer jurídico. */
+  op: { juridicoId?: string | null; ultimoParecerEm?: string | null } = {},
 ): RespostaEstagiario | null {
-  const resp = maisRecente(
-    tarefas.filter(
-      (t) => t.titulo.startsWith(TAREFA.respostaAoJuridico) && ABERTA.includes(t.status),
-    ),
-  );
+  const respostas = tarefas.filter((t) => t.titulo.startsWith(TAREFA.respostaAoJuridico));
+  const ultima = maisRecente(respostas);
+  const passouAoNovo =
+    !!ultima &&
+    tarefas.some(
+      (t) =>
+        t.titulo.startsWith(TAREFA.parecerJuridico) &&
+        ABERTA.includes(t.status) &&
+        ms(t.created_at) >= ms(ultima.created_at),
+    ) &&
+    // Pedido feito depois desta resposta e ainda sem retorno: ela já é antiga.
+    !tarefas.some(
+      (t) =>
+        t.titulo.startsWith(TAREFA.pedidoDoJuridico) && ms(t.created_at) > ms(ultima.created_at),
+    ) &&
+    !(op.ultimoParecerEm && ms(op.ultimoParecerEm) >= ms(ultima.created_at));
+  const resp =
+    maisRecente(respostas.filter((t) => ABERTA.includes(t.status))) ??
+    (passouAoNovo ? ultima : undefined);
   if (!resp) return null;
 
   // O pedido certo é o último feito antes desta resposta (com várias idas e
@@ -119,12 +139,14 @@ export function montarRespostaEstagiario(
     ),
   );
 
+  // O que um advogado subiu (quem pediu ou o de agora) não é resposta.
+  const advogados = [ped?.criado_por_id, op.juridicoId];
   const arquivos: ArquivoResposta[] = ped
     ? docs
         .filter(
           (d) =>
             ms(d.uploaded_at) >= ms(ped.created_at) &&
-            (!ped.criado_por_id || d.uploaded_by !== ped.criado_por_id),
+            (!d.uploaded_by || !advogados.includes(d.uploaded_by)),
         )
         .sort((a, b) => ms(a.uploaded_at) - ms(b.uploaded_at))
         .map((d) => ({

@@ -4,7 +4,8 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { carregarContextoFluxo, type OpFluxo } from '@/lib/fluxo/carregar';
 import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
-import { podeFazer, TAREFA, type Acao } from '@/lib/fluxo/passagens';
+import { podeFazer, TAREFA, type Acao, type ContextoFluxo } from '@/lib/fluxo/passagens';
+import { trocaDeAdvogado } from '@/lib/fluxo/trocar-advogado';
 import { erroDataCartorio, instanteCartorio } from '@/lib/fluxo/cartorio';
 import { fecharConclusao } from '@/lib/fluxo/resumo-investimento';
 import { idsAConcluir, type Concluir } from '@/lib/fluxo/concluir-tarefas';
@@ -52,14 +53,15 @@ async function preparar(
   operacaoId: string,
   acao: Acao,
 ): Promise<
-  { ok: true; supabase: Supa; op: OpFluxo; userId: string } | { ok: false; error: string }
+  | { ok: true; supabase: Supa; op: OpFluxo; userId: string; ctx: ContextoFluxo }
+  | { ok: false; error: string }
 > {
   const supabase = await createClient();
   const r = await carregarContextoFluxo(supabase, operacaoId);
   if (!r.ok) return r;
   const pode = podeFazer(r.ctx, acao);
   if (!pode.ok) return pode;
-  return { ok: true, supabase, op: r.op, userId: r.ctx.userId };
+  return { ok: true, supabase, op: r.op, userId: r.ctx.userId, ctx: r.ctx };
 }
 
 async function passar(supabase: Supa, op: OpFluxo, userId: string, p: Passagem): Promise<Result> {
@@ -155,6 +157,12 @@ async function perfilDe(
 
 const limpo = (t: string) => t.trim();
 
+const tarefaDoParecer = (op: OpFluxo, juridicoId: string) => ({
+  titulo: `${TAREFA.parecerJuridico}: ${op.cedente_nome}`,
+  descricao: 'Ler os autos e dar o parecer: aprovo, não aprovo ou devolver com um pedido.',
+  para: juridicoId,
+});
+
 // ---------------------------------------------------------------------------
 // 1. Aceite → DD Jurídica
 
@@ -171,20 +179,37 @@ export async function enviarParaJuridico(operacaoId: string, juridicoId: string)
   return passar(supabase, op, userId, {
     etapa: op.etapa_atual === 'aceite' ? 'due_diligence_juridica' : undefined,
     responsavel: juridicoId,
-    concluir: [],
+    // Enviada de novo (a etapa voltou): as do envio anterior não valem mais.
+    concluir: [TAREFA.parecerJuridico, TAREFA.respostaAoJuridico],
     juridicoId,
     tarefas: [
-      {
-        titulo: `${TAREFA.parecerJuridico}: ${op.cedente_nome}`,
-        descricao: 'Ler os autos e dar o parecer: aprovo, não aprovo ou devolver com um pedido.',
-        para: juridicoId,
-      },
+      tarefaDoParecer(op, juridicoId),
       {
         titulo: `${TAREFA.pedirDocumentos}: ${op.cedente_nome}`,
         descricao: 'Enquanto o jurídico analisa: documentos pessoais e informações do cedente.',
         para: op.dono_id,
       },
     ],
+  });
+}
+
+/**
+ * Passa a DD Jurídica para outro advogado (só admin e gestão). Etapa, aceite e
+ * pareceres ficam como estão; a regra está em lib/fluxo/trocar-advogado.ts.
+ */
+export async function trocarAdvogado(operacaoId: string, novoId: string): Promise<Result> {
+  const pre = await preparar(operacaoId, 'trocar_juridico');
+  if (!pre.ok) return pre;
+  const { supabase, op, userId, ctx } = pre;
+
+  const troca = trocaDeAdvogado(ctx, novoId, await perfilDe(supabase, novoId));
+  if (!troca.ok) return troca;
+
+  return passar(supabase, op, userId, {
+    juridicoId: novoId,
+    responsavel: troca.responsavel,
+    concluir: troca.concluir,
+    tarefas: troca.avisarAgora ? [tarefaDoParecer(op, novoId)] : [],
   });
 }
 
@@ -248,7 +273,9 @@ export async function devolverAoEstagiario(operacaoId: string, pedido: string): 
 
   return passar(supabase, op, userId, {
     responsavel: null,
-    concluir: [TAREFA.respostaAoJuridico],
+    // A tarefa do parecer também sai: a vez não é mais do advogado, e a
+    // resposta do estagiário cria a próxima.
+    concluir: [TAREFA.parecerJuridico, TAREFA.respostaAoJuridico],
     tarefas: [
       {
         titulo: `${TAREFA.pedidoDoJuridico}: ${op.cedente_nome}`,

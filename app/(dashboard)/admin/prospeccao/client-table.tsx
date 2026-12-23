@@ -47,6 +47,7 @@ import { formatarTelefone } from '@/lib/contato/normalizar';
 import { cn } from '@/lib/utils';
 import { enriquecerLoteDjen } from './djen-batch-action';
 import { DistribuirDialog, type DiasDistribuir, type PessoaEquipe } from './distribuir-dialog';
+import { SEM_QUEM_RECEBA } from './quem-recebe';
 import { VirarLeadDialog } from './virar-lead-dialog';
 import { DescartarDialog } from './descartar-dialog';
 import { ProcessoPainel } from './processo-painel';
@@ -107,6 +108,8 @@ type Props = {
   anoAtual: number;
   /** Quem pode receber credores (só vem pra admin e gestão). */
   equipe: PessoaEquipe[];
+  /** Opções do filtro "Distribuído para": mais gente do que recebe hoje. */
+  donosFiltro: { id: string; nome: string }[];
   /** id → nome, pra mostrar "Foi pro CRM · Fulana". */
   nomes: Record<string, string>;
   dias: DiasDistribuir;
@@ -200,6 +203,7 @@ export function ProspeccaoTable({
   ordem,
   anoAtual,
   equipe,
+  donosFiltro,
   nomes,
   dias,
   tribunais,
@@ -232,13 +236,12 @@ export function ProspeccaoTable({
   const qtd = Math.min(Math.max(Number.parseInt(qtdMarcar, 10) || 0, 0), 500);
 
   const canWrite = ['admin', 'gestao', 'broker'].includes(role);
-  // A action de enriquecer também aceita o jurídico, mas no Banco ele só lê
-  // (combinado em 07/12: o Robson consulta, não gasta consulta da Judit por
-  // aqui). Broker também não enriquece. A seleção de linhas só existe pra
-  // alimentar esse lote e o Distribuir, e some junto.
+  // Broker não enriquece. A seleção de linhas só existe pra alimentar esse
+  // lote e o Distribuir, e some junto.
   const canEnriquecer = role === 'admin' || role === 'gestao';
   // Distribuir pra equipe é da gestão (pedido do Renato em 03/12/2026).
   const podeDistribuir = role === 'admin' || role === 'gestao';
+  const semQuemReceba = equipe.length === 0;
   const naFila = filtros.visao === 'fila';
   const naIA = ehVisaoIA(filtros.visao);
   const comTelefone = filtros.visao === 'prontos' || filtros.visao === 'sem-telefone';
@@ -432,7 +435,7 @@ export function ProspeccaoTable({
           ordem={ordem}
           tribunais={tribunais}
           devedores={devedores}
-          donos={equipe.map((p) => ({ id: p.id, nome: p.nome }))}
+          donos={donosFiltro}
           anoAtual={anoAtual}
           semNota={!mostraNota}
         />
@@ -498,6 +501,12 @@ export function ProspeccaoTable({
                 fora
               </span>
             )}
+            {podeDistribuir && semQuemReceba && (
+              <span className="flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-sm text-amber-300">
+                <AlertTriangle className="size-4" />
+                {SEM_QUEM_RECEBA}
+              </span>
+            )}
             {/* "Buscar contato" (consulta paga de telefone) entra aqui, antes do
                 Distribuir, quando a etapa de contato chegar. */}
             {podeDistribuir && (
@@ -510,7 +519,7 @@ export function ProspeccaoTable({
                     daSelecao: true,
                   })
                 }
-                disabled={paraDistribuir.length === 0}
+                disabled={paraDistribuir.length === 0 || semQuemReceba}
                 className="h-9 bg-white px-3 text-neutral-900 hover:bg-neutral-100"
               >
                 <Send className="size-3.5" />
@@ -874,6 +883,7 @@ export function ProspeccaoTable({
           }
           podeEditar={canWrite}
           podeDistribuir={podeDistribuir}
+          semQuemReceba={semQuemReceba}
           travado={dialogoAberto}
           onFechar={() => abrirPainel(null)}
           onAnterior={() => {

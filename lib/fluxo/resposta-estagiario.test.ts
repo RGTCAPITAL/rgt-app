@@ -142,6 +142,77 @@ describe('montarRespostaEstagiario', () => {
   });
 });
 
+describe('montarRespostaEstagiario depois de trocar o advogado', () => {
+  const NOVO = { id: 'adv-2', nome: 'Sicrana Advogada' };
+  const parecer = (created_at: string, status = 'pendente'): TarefaResp => ({
+    titulo: `Parecer jurídico: ${CREDOR}`,
+    descricao: null,
+    status,
+    created_at,
+    criado_por_id: 'gestao-1',
+    criado_por: { nome: 'Ciclano Gestão' },
+  });
+  const ped = pedido('2026-12-22T10:00:00Z', 'Falta a decisão');
+
+  it('trocou com o pedido aberto: o novo vê a resposta e o pedido do antigo', () => {
+    const r = montarRespostaEstagiario(
+      [ped, resposta('2026-12-22T12:00:00Z', 'Anexei')],
+      [doc('decisao', '2026-12-22T11:00:00Z'), doc('do-novo', '2026-12-22T13:00:00Z', NOVO)],
+      NOVO.id,
+      { juridicoId: NOVO.id },
+    );
+    expect(r!.resposta.texto).toBe('Anexei');
+    expect(r!.pedido).toMatchObject({ texto: 'Falta a decisão', autor: ADV.nome, ehSeu: false });
+    expect(r!.arquivos.map((a) => a.id)).toEqual(['decisao']);
+  });
+
+  it('trocou depois da resposta: a tarefa do antigo fechou, mas o novo ainda lê', () => {
+    const tarefas = [
+      parecer('2026-12-22T09:00:00Z', 'concluida'),
+      ped,
+      resposta('2026-12-22T12:00:00Z', 'Anexei', 'concluida'),
+      parecer('2026-12-22T13:00:00Z'),
+    ];
+    expect(montarRespostaEstagiario(tarefas, [], NOVO.id)!.resposta.texto).toBe('Anexei');
+    // Saiu parecer depois da resposta: ela já foi usada, não volta à tela.
+    expect(
+      montarRespostaEstagiario(tarefas, [], NOVO.id, { ultimoParecerEm: '2026-12-22T12:30:00Z' }),
+    ).toBeNull();
+    // Parecer de antes da resposta não conta.
+    expect(
+      montarRespostaEstagiario(tarefas, [], NOVO.id, { ultimoParecerEm: '2026-12-21T12:30:00Z' }),
+    ).not.toBeNull();
+  });
+
+  it('reenvio com um pedido mais novo sem retorno: a resposta velha não volta', () => {
+    expect(
+      montarRespostaEstagiario(
+        [
+          ped,
+          resposta('2026-12-22T12:00:00Z', 'Anexei', 'concluida'),
+          pedido('2026-12-22T14:00:00Z', 'Falta também a certidão'),
+          parecer('2026-12-22T16:00:00Z'),
+        ],
+        [],
+        ADV.id,
+      ),
+    ).toBeNull();
+  });
+
+  it('resposta fechada sem tarefa de parecer mais nova: continua sem caixa', () => {
+    expect(
+      montarRespostaEstagiario(
+        [
+          parecer('2026-12-22T09:00:00Z'),
+          ped,
+          resposta('2026-12-22T12:00:00Z', 'Anexei', 'concluida'),
+        ],
+        [],
+      ),
+    ).toBeNull();
+  });
+});
+
 describe('semAutor', () => {
   it('tira o nome de quem escreveu', () => {
     expect(semAutor('Fulano Estagiário: Anexei', 'Fulano Estagiário')).toBe('Anexei');

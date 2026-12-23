@@ -118,8 +118,8 @@ export const VISOES: Record<
 /**
  * As abas da tela em dois grupos: as de trabalho primeiro e, separadas, as de
  * consulta. Só separa quando a primeira aba do perfil é de trabalho (gestão e
- * broker); o jurídico, que abre em "Todos" e só lê, fica com uma fileira só,
- * na ordem de sempre. A ordem dentro de cada grupo não muda.
+ * broker); quem abre em "Todos" fica com uma fileira só. A ordem dentro de
+ * cada grupo não muda.
  */
 export function gruposDeAbas<T extends { key: VisaoProspeccao }>(
   abas: readonly T[],
@@ -171,7 +171,8 @@ export function statusCabeNaVisao(visao: VisaoProspeccao, status: string): boole
 
 /**
  * As abas de cada perfil, na ordem da tela (no máximo 7). A gestão vê as
- * listas da IA; o broker trabalha na fila; o jurídico só lê e abre em "Todos".
+ * listas da IA; o broker trabalha na fila. A última linha é o padrão para
+ * perfil desconhecido: hoje ninguém mais abre o Banco (VE_BANCO).
  */
 export function visoesDoPerfil(role: string | undefined): VisaoProspeccao[] {
   if (role === 'admin' || role === 'gestao') return [...VISOES_IA, 'distribuidos', 'todos'];
@@ -196,7 +197,7 @@ export function resolverVisao(
   opcoes: { lote?: string } = {},
 ): VisaoProspeccao {
   if (param === 'broker') return 'fila';
-  const leIA = role === 'admin' || role === 'gestao' || role === 'juridico';
+  const leIA = role === 'admin' || role === 'gestao';
   const pedida = param as VisaoProspeccao;
   if (VISOES_VALIDAS.includes(pedida) && (leIA || !ehVisaoIA(pedida))) return pedida;
   if (role === 'broker') return 'fila';

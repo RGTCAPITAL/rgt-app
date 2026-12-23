@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   diasUteis,
+  esperandoParecer,
   inicioDoPeriodo,
   lerPeriodo,
   meiaNoiteSP,
@@ -88,14 +89,23 @@ describe('resumirTrabalho', () => {
 
 describe('montarAtencao', () => {
   const agora = new Date('2026-12-16T12:00:00Z');
-  const op = (id: string, etapa: string, desde: string): OpAberta => ({
+  const op = (
+    id: string,
+    etapa: string,
+    desde: string,
+    resto: Partial<OpAberta> = {},
+  ): OpAberta => ({
     id,
     numero_processo: '0000000-00.2020.8.02.0001',
     cedente_nome: 'Credor de teste',
     etapa_atual: etapa,
     valor_total: '412380.44',
     desde,
-    dono: 'Pessoa A',
+    juridico_id: null,
+    responsavel_atual_id: null,
+    com: 'Pessoa A',
+    comHa: null,
+    ...resto,
   });
 
   it('vazio quando está tudo em dia', () => {
@@ -106,7 +116,12 @@ describe('montarAtencao', () => {
     const itens = montarAtencao(
       [
         op('a', 'aceite', '2026-12-07T12:00:00Z'), // 9 dias
-        op('b', 'due_diligence_juridica', '2026-11-30T12:00:00Z'), // 16 dias
+        op('b', 'due_diligence_juridica', '2026-11-30T12:00:00Z', {
+          juridico_id: 'adv',
+          responsavel_atual_id: 'adv',
+          com: 'Advogada B',
+          comHa: 'há 3 dias',
+        }), // 16 dias
         op('c', 'due_diligence_fiscal', '2026-12-10T12:00:00Z'), // 6 dias: no prazo
         op('d', 'precificacao', '2026-10-01T12:00:00Z'), // sem prazo
       ],
@@ -118,16 +133,54 @@ describe('montarAtencao', () => {
       titulo: 'DD Jurídica parada há',
       destaque: '16 dias',
       valor: 412380.44,
-      acao: { href: '/operacoes/b' },
+      acao: { texto: 'Cobrar jurídico', href: '/operacoes/b' },
       grave: true,
     });
-    expect(itens[1].titulo).toBe('Aceite sem resposta há');
+    // A etapa parou há 16 dias, mas para ela chegou há 3: os dois números aparecem.
+    expect(itens[0].detalhe).toBe(
+      'Credor de teste · 0000000-00.2020.8.02.0001 · com Advogada B há 3 dias',
+    );
+    expect(itens[1]).toMatchObject({
+      titulo: 'Aceite sem resposta há',
+      acao: { texto: 'Pedir retorno', href: '/operacoes/a' },
+      grave: false,
+    });
     expect(itens[2]).toMatchObject({
       titulo: '12 credores sem dono',
       destaque: 'há 2 dias',
       acao: { texto: 'Distribuir', href: '/crm?dono=sem-dono' },
     });
     expect(itens[2].detalhe).toMatch(/R\$\s2\.904\.117,86/);
+  });
+
+  it('cobra quem está com a operação agora', () => {
+    const texto = (etapa: string, resto: Partial<OpAberta>) =>
+      montarAtencao(
+        [op('x', etapa, '2026-11-01T12:00:00Z', resto)],
+        { qtd: 0, valor: 0, maisAntigo: null },
+        agora,
+      )[0].acao.texto;
+    const adv = { juridico_id: 'adv' };
+    expect(texto('due_diligence_juridica', { ...adv, responsavel_atual_id: 'adv' })).toBe(
+      'Cobrar jurídico',
+    );
+    // Devolvida: o banco deixa o responsável vazio (= o dono).
+    expect(texto('due_diligence_juridica', adv)).toBe('Cobrar estagiário');
+    expect(texto('due_diligence_juridica', {})).toBe('Escolher advogado');
+    // Na DD Fiscal o advogado já terminou: quem junta as certidões é o estagiário.
+    expect(texto('due_diligence_fiscal', adv)).toBe('Cobrar estagiário');
+  });
+});
+
+describe('esperandoParecer', () => {
+  const op = (etapa_atual: string, juridico_id: string | null, responsavel: string | null) =>
+    esperandoParecer({ etapa_atual, juridico_id, responsavel_atual_id: responsavel });
+
+  it('só na DD Jurídica e com o advogado', () => {
+    expect(op('due_diligence_juridica', 'adv', 'adv')).toBe(true);
+    expect(op('due_diligence_juridica', 'adv', null)).toBe(false);
+    expect(op('due_diligence_juridica', null, null)).toBe(false);
+    expect(op('due_diligence_fiscal', 'adv', 'adv')).toBe(false);
   });
 });
 

@@ -5,6 +5,8 @@ import {
   ehTarefaDeDocumentos,
   fechaPeloFluxo,
   montarPendencias,
+  resumirOutros,
+  tarefasDoJuridico,
   tarefasProntasParaFechar,
   type TarefaPendencia,
 } from './pendencias';
@@ -288,5 +290,86 @@ describe('montarPendencias', () => {
 
   it('sem tarefas: lista vazia', () => {
     expect(montarPendencias({ ...base, tarefas: [] })).toEqual([]);
+  });
+});
+
+describe('resumirOutros', () => {
+  const perfilPorId = new Map([
+    [ADVOGADO, 'juridico'],
+    ['outro-advogado', 'juridico'],
+    [DONO, 'comercial'],
+    ['gestora', 'gestao'],
+    ['diretor', 'admin'],
+  ]);
+  const resumo = (tarefas: TarefaPendencia[]) =>
+    resumirOutros({ tarefas, userId: ADVOGADO, perfil: 'juridico', hojeIso: HOJE, perfilPorId });
+
+  it('junta por perfil, conta as atrasadas e deixa as dele de fora', () => {
+    expect(
+      resumo([
+        tarefa({ id: 'minha', destinatario_id: ADVOGADO, prazo: '2026-12-01' }),
+        tarefa({ id: 'do-meu-perfil', destinatario_perfil: 'juridico' }),
+        tarefa({ id: 'gestao-perfil', destinatario_perfil: 'gestao' }),
+        tarefa({ id: 'dono-vencida', destinatario_id: DONO, prazo: '2026-12-22' }),
+        tarefa({ id: 'dono-hoje', destinatario_id: DONO, prazo: HOJE }),
+        tarefa({ id: 'gestao-pessoa', destinatario_id: 'gestora' }),
+      ]),
+    ).toEqual([
+      { rotulo: 'Com o estagiário', total: 2, atrasadas: 1 },
+      { rotulo: 'Com a gestão', total: 2, atrasadas: 0 },
+    ]);
+  });
+
+  it('a pessoa vale mais que o perfil escrito na tarefa', () => {
+    expect(
+      resumo([tarefa({ id: 'x', destinatario_id: 'diretor', destinatario_perfil: 'gestao' })]),
+    ).toEqual([{ rotulo: 'Com o admin', total: 1, atrasadas: 0 }]);
+  });
+
+  it('outro advogado, conta desativada e sem responsável', () => {
+    expect(
+      resumo([
+        tarefa({ id: 'ninguem' }),
+        tarefa({ id: 'desativada', destinatario_id: 'conta-que-saiu' }),
+        tarefa({ id: 'colega', destinatario_id: 'outro-advogado' }),
+      ]).map((g) => g.rotulo),
+    ).toEqual(['Com outro advogado', 'Com outra pessoa', 'Sem responsável']);
+  });
+
+  it('só tarefas dele, ou nenhuma: vazio', () => {
+    expect(resumo([tarefa({ id: 'minha', destinatario_id: ADVOGADO })])).toEqual([]);
+    expect(resumo([])).toEqual([]);
+  });
+});
+
+describe('tarefasDoJuridico', () => {
+  it('as dele, as que ele criou e os pedidos e respostas; o resto sai', () => {
+    const ids = tarefasDoJuridico(
+      [
+        tarefa({ id: 'minha', destinatario_id: ADVOGADO }),
+        tarefa({ id: 'do-perfil', destinatario_perfil: 'juridico' }),
+        tarefa({ id: 'criei', destinatario_id: DONO, criado_por_id: ADVOGADO }),
+        tarefa({
+          id: 'pedido-de-outro',
+          titulo: 'Pedido do jurídico: Ana Exemplo',
+          destinatario_id: DONO,
+          criado_por_id: 'outro-advogado',
+        }),
+        tarefa({
+          id: 'resposta-a-outro',
+          titulo: 'Estagiário respondeu: Ana Exemplo',
+          destinatario_id: 'outro-advogado',
+          criado_por_id: DONO,
+        }),
+        tarefa({
+          id: 'certidoes',
+          titulo: 'Certidões e Serasa: Ana Exemplo',
+          destinatario_id: DONO,
+        }),
+        tarefa({ id: 'pagar', destinatario_perfil: 'gestao', criado_por_id: DONO }),
+      ],
+      ADVOGADO,
+    ).map((t) => t.id);
+    expect(ids).toEqual(['minha', 'do-perfil', 'criei', 'pedido-de-outro', 'resposta-a-outro']);
   });
 });

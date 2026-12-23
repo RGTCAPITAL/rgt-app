@@ -84,6 +84,38 @@ describe('DD jurídica: ida e volta estagiário ↔ advogado', () => {
   });
 });
 
+describe('trocar o advogado', () => {
+  const dd = { etapa: 'due_diligence_juridica', juridicoId: ADVOGADO };
+  const pode = (c: Partial<ContextoFluxo>) => podeFazer({ ...BASE, ...c }, 'trocar_juridico').ok;
+
+  it('admin e gestão, com o advogado ou devolvida', () => {
+    for (const perfil of ['admin', 'gestao'] as const) {
+      expect(pode({ ...dd, perfil, userId: 'u-x', responsavelId: ADVOGADO })).toBe(true);
+      expect(pode({ ...dd, perfil, userId: 'u-x', responsavelId: null })).toBe(true);
+    }
+  });
+
+  it('gestão com a operação no advogado: trocar é a única ação', () => {
+    expect(acoes({ ...dd, perfil: 'gestao', userId: 'u-x', responsavelId: ADVOGADO })).toEqual([
+      'trocar_juridico',
+    ]);
+  });
+
+  it('estagiário, broker e o próprio advogado não trocam', () => {
+    for (const responsavelId of [ADVOGADO, null]) {
+      expect(pode({ ...dd, perfil: 'comercial', responsavelId })).toBe(false);
+      expect(pode({ ...dd, perfil: 'broker', responsavelId })).toBe(false);
+      expect(pode({ ...dd, perfil: 'juridico', userId: ADVOGADO, responsavelId })).toBe(false);
+    }
+  });
+
+  it('sem advogado definido, ou fora da DD Jurídica: não há o que trocar', () => {
+    expect(pode({ ...dd, juridicoId: null, perfil: 'gestao' })).toBe(false);
+    for (const etapa of ['aceite', 'due_diligence_fiscal', 'cartorio', 'finalizada'])
+      expect(pode({ ...dd, etapa, perfil: 'admin' })).toBe(false);
+  });
+});
+
 describe('DD fiscal → análise', () => {
   it('trava até cedente e certidões completos', () => {
     const c = { ...BASE, etapa: 'due_diligence_fiscal' };

@@ -9,6 +9,7 @@ import {
   Plus,
   Inbox,
 } from 'lucide-react';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { labelEtapa } from '@/lib/workflow';
 import { hojeEmSaoPaulo } from '@/lib/datas';
@@ -16,9 +17,18 @@ import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { contar } from '@/lib/crm/pastas';
 import { semIdaEVolta } from '@/lib/crm/ida-e-volta';
 import { lerLinhasPastas, pastasDaEquipe } from '@/lib/crm/carregar-pastas';
+import {
+  desdeQuandoEspera,
+  diasNoCalendario,
+  haQuantosDias,
+  montarEquipe,
+  resumirEspera,
+  type TarefaLida,
+} from '@/lib/equipe/medidas';
 import { operacoesPorEtapa, totalAberto } from '@/lib/painel/painel';
 import {
   diasDesde,
+  esperandoParecer,
   inicioDoPeriodo,
   lerPeriodo,
   meiaNoiteSP,
@@ -30,7 +40,6 @@ import {
   quandoCurto,
   reais,
   resumirTrabalho,
-  situacaoPessoa,
   type AtividadeLida,
   type ColetaLida,
   type Movimento,
@@ -46,7 +55,6 @@ import {
   OperacoesAndamento,
   PedeAtencao,
   ReguaDoFluxo,
-  type LinhaEquipe,
   type LinhaOpTabela,
 } from './_painel/painel-dono';
 import { Badge } from '@/components/ui/badge';
@@ -67,7 +75,10 @@ type OpLida = {
   etapa_atual: string;
   valor_total: number | string | null;
   updated_at: string;
+  juridico_id: string | null;
+  responsavel_atual_id: string | null;
   dono: { nome: string | null } | null;
+  responsavel: { nome: string | null } | null;
 };
 
 type OpResumo = {
@@ -79,6 +90,8 @@ type OpResumo = {
   valor_total: number;
   preco_aceito: boolean | null;
   updated_at: string;
+  /** Desde quando espera a pessoa; sem isso, a lista mostra a última mudança. */
+  desde?: string;
   dono: { nome: string | null } | null;
 };
 
@@ -146,39 +159,53 @@ export default async function DashboardPage({
 
   // ===== JURÍDICO =====
   if (perfil === 'juridico') {
-    const { data: ddJuridica } = await supabase
-      .from('operacoes')
-      .select(
-        'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
-      )
-      .eq('etapa_atual', 'due_diligence_juridica')
-      // Só as dele: mostrava as de outro advogado como "aguardando seu parecer".
-      .eq('juridico_id', user.id)
-      .order('updated_at', { ascending: true })
-      .limit(20)
-      .returns<OpResumo[]>();
-
-    const { count: totalDD } = await supabase
-      .from('operacoes')
-      .select('id', { count: 'exact', head: true })
-      .eq('etapa_atual', 'due_diligence_juridica')
-      .eq('juridico_id', user.id);
+    // Só as dele: mostrava as de outro advogado como "aguardando seu parecer".
+    const minhas = await lerTudo<
+      OpResumo & { juridico_id: string | null; responsavel_atual_id: string | null }
+    >('operacoes (parecer)', (de, ate) =>
+      supabase
+        .from('operacoes')
+        .select(
+          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_aceito, updated_at, juridico_id, responsavel_atual_id, dono:usuarios!operacoes_dono_id_fkey(nome)',
+        )
+        .eq('etapa_atual', 'due_diligence_juridica')
+        .eq('juridico_id', user.id)
+        .order('id')
+        .range(de, ate),
+    );
+    // A que ele devolveu está com o estagiário: não espera parecer.
+    const comigo = minhas.filter(esperandoParecer);
+    const devolvidas = minhas.length - comigo.length;
+    const ids = comigo.map((o) => o.id);
+    const [entrouEm, tarefas] = await Promise.all([
+      lerEntradas(supabase, ids),
+      lerTarefasDeParecer(supabase, ids),
+    ]);
+    // A que espera há mais tempo primeiro.
+    const fila = comigo
+      .map((o) => ({ ...o, desde: desdeQuandoEspera(o, entrouEm.get(o.id), tarefas) }))
+      .sort((a, b) => Date.parse(a.desde) - Date.parse(b.desde));
+    const espera = resumirEspera(
+      fila.map((o) => o.desde),
+      new Date(),
+    );
 
     return (
       <div>
         <Header primeiroNome={primeiroNome} perfilLabel={usuario?.perfis?.nome ?? 'Jurídico'} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <KpiTile
-            label="Em DD Jurídica"
-            value={String(totalDD ?? 0)}
-            sub="aguardando seu parecer"
+            label="Esperando seu parecer"
+            value={String(espera.qtd)}
+            sub={espera.espera ?? undefined}
+            subAlerta={espera.atrasada}
             icon={Briefcase}
             tom="violeta"
           />
           <KpiTile
             label="Valor total em análise"
-            value={fmtBRL((ddJuridica ?? []).reduce((a, o) => a + Number(o.valor_total || 0), 0))}
-            sub={`${ddJuridica?.length ?? 0} operações listadas abaixo`}
+            value={fmtBRL(fila.reduce((a, o) => a + Number(o.valor_total || 0), 0))}
+            sub={`${fila.length} ${fila.length === 1 ? 'operação listada' : 'operações listadas'} abaixo`}
             icon={CircleDollarSign}
             tom="verde"
           />
@@ -186,9 +213,14 @@ export default async function DashboardPage({
         <SectionOps
           titulo="Sua fila de due diligence"
           icon={Briefcase}
-          ops={ddJuridica ?? []}
-          vazio="Nenhuma operação aguardando parecer jurídico agora."
+          ops={fila}
+          vazio="Nenhuma operação esperando seu parecer agora."
         />
+        {devolvidas > 0 && (
+          <p className="mt-3 text-sm text-neutral-700 tabular-nums">
+            Com o estagiário: {devolvidas}
+          </p>
+        )}
       </div>
     );
   }
@@ -277,7 +309,7 @@ export default async function DashboardPage({
       supabase
         .from('operacoes')
         .select(
-          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, updated_at, dono:usuarios!operacoes_dono_id_fkey(nome)',
+          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, updated_at, juridico_id, responsavel_atual_id, dono:usuarios!operacoes_dono_id_fkey(nome), responsavel:usuarios!operacoes_responsavel_atual_id_fkey(nome)',
         )
         .not('etapa_atual', 'in', '(finalizada,cancelada)')
         .order('id')
@@ -348,25 +380,25 @@ export default async function DashboardPage({
       .maybeSingle<{ terminado_em: string | null }>(),
   ]);
 
-  // Quando cada operação aberta entrou na etapa em que está (dias na etapa).
-  const idsAbertas = opsAbertas.map((o) => o.id);
-  const entradas = idsAbertas.length
-    ? await lerEmLotes<{ operacao_id: string; entrou_em: string }>(
-        'etapas_operacao (atual)',
-        idsAbertas,
-        (lote, de, ate) =>
-          supabase
-            .from('etapas_operacao')
-            .select('operacao_id, entrou_em')
-            .in('operacao_id', lote)
-            .is('saiu_em', null)
-            .order('id')
-            .range(de, ate),
-      )
-    : [];
-  const entrouEm = new Map(entradas.map((e) => [e.operacao_id, e.entrou_em]));
+  // Quando cada operação aberta entrou na etapa em que está (dias na etapa) e,
+  // das que estão com o advogado, quando chegaram para ele.
+  const comAdvogado = opsAbertas.filter(esperandoParecer);
+  const [entrouEm, tarefasParecer] = await Promise.all([
+    lerEntradas(
+      supabase,
+      opsAbertas.map((o) => o.id),
+    ),
+    lerTarefasDeParecer(
+      supabase,
+      comAdvogado.map((o) => o.id),
+    ),
+  ]);
 
-  const { pastas } = await pastasDaEquipe(supabase, linhasCredores, hoje);
+  const chegouAoAdvogado = new Map(
+    comAdvogado.map((o) => [o.id, desdeQuandoEspera(o, entrouEm.get(o.id), tarefasParecer)]),
+  );
+
+  const { pastas, pessoas } = await pastasDaEquipe(supabase, linhasCredores, hoje);
 
   // ── Régua (agora) ──
   const etapasOps = operacoesPorEtapa(opsAbertas);
@@ -395,15 +427,21 @@ export default async function DashboardPage({
   };
 
   // ── Atenção (agora) ──
-  const ops: OpAberta[] = opsAbertas.map((o) => ({
-    id: o.id,
-    numero_processo: o.numero_processo,
-    cedente_nome: o.cedente_nome,
-    etapa_atual: o.etapa_atual,
-    valor_total: o.valor_total,
-    desde: entrouEm.get(o.id) ?? o.updated_at,
-    dono: o.dono?.nome ?? null,
-  }));
+  const ops: OpAberta[] = opsAbertas.map((o) => {
+    const chegou = chegouAoAdvogado.get(o.id);
+    return {
+      id: o.id,
+      numero_processo: o.numero_processo,
+      cedente_nome: o.cedente_nome,
+      etapa_atual: o.etapa_atual,
+      valor_total: o.valor_total,
+      desde: entrouEm.get(o.id) ?? o.updated_at,
+      juridico_id: o.juridico_id,
+      responsavel_atual_id: o.responsavel_atual_id,
+      com: (o.responsavel ?? o.dono)?.nome ?? null,
+      comHa: chegou ? haQuantosDias(diasNoCalendario(chegou, agora)) : null,
+    };
+  });
   const atencao = montarAtencao(ops, semDono, agora);
   const ultimoRobo = ultimaColeta.data?.terminado_em ?? null;
   const roboAtrasado = !ultimoRobo || diasDesde(ultimoRobo, agora) >= 2;
@@ -452,31 +490,20 @@ export default async function DashboardPage({
   ];
   const noPeriodo = resumirTrabalho(movimentos, inicio);
   const deHoje = resumirTrabalho(movimentos, inicioHoje);
-  const meta = metaDoPeriodo(periodo, hoje);
-  const horaSP = new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    hour: '2-digit',
-    minute: '2-digit',
+  const equipe = montarEquipe({
+    pastas,
+    pessoas,
+    credores: linhasCredores,
+    noPeriodo: noPeriodo.porPessoa,
+    deHoje: deHoje.porPessoa,
+    meta: metaDoPeriodo(periodo, hoje),
+    esperando: comAdvogado.map((o) => ({
+      juridico_id: o.juridico_id,
+      desde: chegouAoAdvogado.get(o.id)!,
+    })),
+    hoje,
+    agora,
   });
-  const equipe: LinhaEquipe[] = pastas
-    .filter((p) => p.chave !== 'todos' && p.chave !== 'sem-dono')
-    .map((p) => {
-      const t = noPeriodo.porPessoa[p.chave];
-      const ultimoHoje = deHoje.porPessoa[p.chave]?.ultimo ?? null;
-      return {
-        id: p.chave,
-        nome: p.nome,
-        naPasta: p.ativos,
-        feitos: t?.credores ?? 0,
-        meta,
-        mensagens: t?.mensagens ?? 0,
-        etapas: t?.etapas ?? 0,
-        situacao: situacaoPessoa(ultimoHoje, agora),
-        ultimoHoje: ultimoHoje ? horaSP.format(new Date(ultimoHoje)) : null,
-      };
-    })
-    // Quem trabalhou mais no período primeiro; pasta vazia por último.
-    .sort((a, b) => b.feitos - a.feitos || b.naPasta - a.naPasta);
 
   const listaPassos = passos.data ?? [];
   const placar = placarDoPeriodo(listaAtividades, listaPassos);
@@ -559,6 +586,41 @@ export default async function DashboardPage({
         </aside>
       </div>
     </div>
+  );
+}
+
+// ───────── Leituras ─────────
+
+/** Quando cada operação entrou na etapa em que está. */
+async function lerEntradas(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+  const linhas = await lerEmLotes<{ operacao_id: string; entrou_em: string }>(
+    'etapas_operacao (atual)',
+    ids,
+    (lote, de, ate) =>
+      supabase
+        .from('etapas_operacao')
+        .select('operacao_id, entrou_em')
+        .in('operacao_id', lote)
+        .is('saiu_em', null)
+        .order('id')
+        .range(de, ate),
+  );
+  return new Map(linhas.map((e) => [e.operacao_id, e.entrou_em]));
+}
+
+/**
+ * As tarefas dessas operações que têm destinatário: as de parecer dizem quando
+ * a operação chegou para o advogado. Lista vazia não consulta o banco.
+ */
+function lerTarefasDeParecer(supabase: SupabaseClient, ids: string[]): Promise<TarefaLida[]> {
+  return lerEmLotes<TarefaLida>('tarefas (parecer)', ids, (lote, de, ate) =>
+    supabase
+      .from('tarefas')
+      .select('operacao_id, destinatario_id, titulo, created_at')
+      .in('operacao_id', lote)
+      .not('destinatario_id', 'is', null)
+      .order('id')
+      .range(de, ate),
   );
 }
 
@@ -660,7 +722,9 @@ function SectionOps({
                   <Badge className={classesEtapa(op.etapa_atual)}>
                     {labelEtapa(op.etapa_atual)}
                   </Badge>
-                  <span className="text-xs text-neutral-500">{fmtRel(op.updated_at)}</span>
+                  <span className="text-xs text-neutral-500">
+                    {fmtRel(op.desde ?? op.updated_at)}
+                  </span>
                 </div>
               </Link>
             ))}

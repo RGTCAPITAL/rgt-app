@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { destinoDaTarefa } from '@/lib/tarefas/destino';
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -34,13 +35,42 @@ export async function criarTarefa(payload: {
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: 'Sessão expirada.' };
 
+  // Tudo com o login de quem cria: só acha a operação quem pode ver.
+  const falhou = { ok: false, error: 'Não deu para criar a tarefa. Tente de novo.' } as const;
+  const { data: contas, error: erroContas } = await supabase
+    .from('usuarios')
+    .select('id, perfil:perfis(slug)')
+    .in('id', [user.id, ...(payload.destinatarioId ? [payload.destinatarioId] : [])])
+    .returns<{ id: string; perfil: { slug: string } | null }[]>();
+  if (erroContas) return falhou;
+  const perfilDe = (id?: string) => contas.find((c) => c.id === id)?.perfil?.slug ?? null;
+  const pessoaPerfil = perfilDe(payload.destinatarioId);
+  let juridicoId: string | null = null;
+  if (payload.destinatarioPerfil === 'juridico' || pessoaPerfil === 'juridico') {
+    const { data: op, error: erroOp } = await supabase
+      .from('operacoes')
+      .select('juridico_id')
+      .eq('id', payload.operacaoId)
+      .maybeSingle<{ juridico_id: string | null }>();
+    if (erroOp || !op) return falhou;
+    juridicoId = op.juridico_id;
+  }
+  const destino = destinoDaTarefa({
+    criador: perfilDe(user.id),
+    perfil: payload.destinatarioPerfil || null,
+    pessoaId: payload.destinatarioId || null,
+    pessoaPerfil,
+    juridicoId,
+  });
+  if (!destino.ok) return destino;
+
   const { error } = await supabase.from('tarefas').insert({
     operacao_id: payload.operacaoId,
     titulo,
     descricao: payload.descricao?.trim() || null,
     criado_por_id: user.id,
-    destinatario_perfil: payload.destinatarioPerfil || null,
-    destinatario_id: payload.destinatarioId || null,
+    destinatario_perfil: destino.destinatario_perfil,
+    destinatario_id: destino.destinatario_id,
     prazo: payload.prazo || null,
   });
 

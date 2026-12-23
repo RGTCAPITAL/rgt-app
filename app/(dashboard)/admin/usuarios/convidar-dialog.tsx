@@ -31,8 +31,16 @@ const PERFIS = [
     label: 'Broker/Parceiro',
     ajuda: 'Parceiro de fora: só os próprios credores e operações, e vê o Banco de processos',
   },
-  { value: 'juridico', label: 'Jurídico', ajuda: 'Due diligence, documentos e consulta Judit' },
-  { value: 'gestao', label: 'Gestão', ajuda: 'Vê tudo, importa planilhas, gerencia pipeline' },
+  {
+    value: 'juridico',
+    label: 'Jurídico',
+    ajuda: 'Advogado: só vê as operações enviadas para ele. Não abre o Banco de processos',
+  },
+  {
+    value: 'gestao',
+    label: 'Gestão',
+    ajuda: 'Vê tudo, importa planilhas e distribui os credores para os estagiários',
+  },
   { value: 'admin', label: 'Admin', ajuda: 'Controle total, incluindo usuários' },
 ] as const;
 

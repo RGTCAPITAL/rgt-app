@@ -25,6 +25,7 @@ import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { cn } from '@/lib/utils';
 import { NOTA_CLS } from './nota-cls';
 import { ObservacaoCelula } from './observacao-celula';
+import { SEM_QUEM_RECEBA } from './quem-recebe';
 import { devedorEValor } from '@/lib/triagem/devedor-e-valor';
 import { ESFERA_TEXTO, type TriagemDaTela } from '@/lib/triagem/schema';
 import { AutosSecao } from '../../_autos/autos-secao';
@@ -47,6 +48,8 @@ type Props = {
   responsavelNome: string | null;
   podeEditar: boolean;
   podeDistribuir: boolean;
+  /** Nenhum estagiário ativo: o Distribuir fica desligado e diz o motivo. */
+  semQuemReceba: boolean;
   /** Com um diálogo aberto por cima (descartar, CRM, distribuir), o Esc é
    *  dele: o painel não pode fechar junto. */
   travado: boolean;
@@ -93,6 +96,7 @@ export function ProcessoPainel({
   responsavelNome,
   podeEditar,
   podeDistribuir,
+  semQuemReceba,
   travado,
   onFechar,
   onAnterior,
@@ -440,6 +444,12 @@ export function ProcessoPainel({
                     : 'Sem nome do credor não dá para distribuir.'}
                 </p>
               )}
+              {podeDistribuir && semQuemReceba && (
+                <p className="mb-3 flex items-center gap-1.5 text-sm text-amber-800">
+                  <AlertTriangle className="size-4 shrink-0" />
+                  {SEM_QUEM_RECEBA}
+                </p>
+              )}
               <div className="flex items-center gap-2">
                 <Button variant="destructive" onClick={onDescartar}>
                   <XCircle className="size-4" />
@@ -460,7 +470,7 @@ export function ProcessoPainel({
                 {podeDistribuir && (
                   <Button
                     onClick={onDistribuir}
-                    disabled={!cedente}
+                    disabled={!cedente || semQuemReceba}
                     title={!cedente ? 'Sem nome do credor não dá pra distribuir' : undefined}
                   >
                     <Send className="size-4" />

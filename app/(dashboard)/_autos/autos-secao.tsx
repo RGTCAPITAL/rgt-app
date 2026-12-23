@@ -35,7 +35,7 @@ const dia = (iso: string) =>
  * parecer. A mesma peça no painel do Banco e na etapa do advogado.
  *
  * `aoUsarRascunho`: na operação, o texto vai para a caixa do parecer da etapa,
- * que já tem os botões de decidir. Sem ele (Banco), a decisão é dada aqui.
+ * que já tem os botões de decidir. Sem ele (Banco), só o admin decide aqui.
  */
 export function AutosSecao({
   numero,
@@ -444,7 +444,7 @@ function Parecer({
           </div>
         </div>
       ) : (
-        <p className="text-neutral-700">O rascunho espera o advogado.</p>
+        <p className="text-neutral-700">O parecer é dado dentro da operação.</p>
       )}
     </>
   );

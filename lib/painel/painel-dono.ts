@@ -166,6 +166,22 @@ export function passouDoPrazo(etapa: string, dias: number): boolean {
   return prazo !== undefined && dias > prazo;
 }
 
+/**
+ * A operação está com o advogado, esperando o parecer? Devolvida ao estagiário
+ * não conta: a vez não é do advogado.
+ */
+export function esperandoParecer(op: {
+  etapa_atual: string;
+  juridico_id: string | null;
+  responsavel_atual_id: string | null;
+}): boolean {
+  return (
+    op.etapa_atual === 'due_diligence_juridica' &&
+    op.juridico_id !== null &&
+    op.responsavel_atual_id === op.juridico_id
+  );
+}
+
 // ───────── Pede sua atenção ─────────
 
 export type OpAberta = {
@@ -176,7 +192,12 @@ export type OpAberta = {
   valor_total: number | string | null;
   /** Quando entrou na etapa atual (etapas_operacao); sem histórico, o updated_at. */
   desde: string;
-  dono: string | null;
+  juridico_id: string | null;
+  responsavel_atual_id: string | null;
+  /** Nome de quem está com ela agora (o responsável; sem ele, o dono). */
+  com: string | null;
+  /** "há 3 dias": há quanto tempo está com o advogado; null fora da vez dele. */
+  comHa: string | null;
 };
 
 export type ItemAtencao = {
@@ -191,6 +212,13 @@ export type ItemAtencao = {
   /** Vermelho (passou muito do prazo) em vez de âmbar. */
   grave: boolean;
 };
+
+/** De quem cobrar a DD parada: de quem está com ela agora. */
+function acaoDaDD(op: OpAberta): string {
+  if (op.etapa_atual !== 'due_diligence_juridica') return 'Cobrar estagiário';
+  if (op.juridico_id === null) return 'Escolher advogado';
+  return esperandoParecer(op) ? 'Cobrar jurídico' : 'Cobrar estagiário';
+}
 
 /**
  * O que pede decisão do dono, o mais parado primeiro: DD travada (> 14 dias),
@@ -213,11 +241,15 @@ export function montarAtencao(
         ? `${op.etapa_atual === 'due_diligence_fiscal' ? 'DD Fiscal' : 'DD Jurídica'} parada há`
         : 'Aceite sem resposta há',
       destaque: `${dias} dias`,
-      detalhe: [op.cedente_nome, op.numero_processo, op.dono ? `com ${op.dono}` : null]
+      detalhe: [
+        op.cedente_nome,
+        op.numero_processo,
+        op.com ? ['com', op.com, op.comHa].filter(Boolean).join(' ') : null,
+      ]
         .filter(Boolean)
         .join(' · '),
       valor: Number(op.valor_total) || 0,
-      acao: { texto: dd ? 'Cobrar jurídico' : 'Pedir retorno', href: `/operacoes/${op.id}` },
+      acao: { texto: dd ? acaoDaDD(op) : 'Pedir retorno', href: `/operacoes/${op.id}` },
       grave: dd,
       dias,
     });

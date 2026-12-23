@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { recebeCredor } from '@/lib/auth/perfis';
 import { contatoAutomaticoLigado, contatoDosBons } from '@/lib/contato/automatico';
 import { autorizarCron } from '@/lib/cron/autorizar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
@@ -88,7 +89,7 @@ async function metaDoDia(sb: SupabaseClient): Promise<number> {
     .eq('ativo', true)
     .returns<{ id: string; ativo: boolean; perfil: { slug: string } | null }[]>();
   if (error) throw new Error(`equipe: ${error.message}`);
-  const estagiarios = data.filter((u) => u.perfil?.slug === 'comercial').length;
+  const estagiarios = data.filter((u) => recebeCredor(u.perfil?.slug)).length;
   return porPessoa * Math.max(1, estagiarios);
 }
 

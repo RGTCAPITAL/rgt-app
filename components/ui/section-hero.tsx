@@ -42,7 +42,15 @@ export function SectionHero({
     >
       {/* Com conteúdo embaixo (ex.: pastas do CRM), o texto ocupa a largura que
           sobra e a ação fica à direita, em vez de descer de linha. */}
-      <div className={cn('flex min-w-0 items-center gap-4', (lado || children) && 'flex-1')}>
+      <div
+        className={cn(
+          'flex min-w-0 items-center gap-4',
+          (lado || children) && 'flex-1',
+          // Sem largura mínima o título encolhia até sumir atrás do bloco do
+          // lado; com ela, em janela estreita o bloco desce de linha.
+          lado && 'basis-72',
+        )}
+      >
         {voltarHref && (
           <Link
             href={voltarHref}

@@ -54,7 +54,7 @@ describe('resolverVisao', () => {
     expect(resolverVisao('todos', 'broker')).toBe('todos');
     expect(resolverVisao('fila', undefined)).toBe('fila');
     expect(resolverVisao('todos', undefined)).toBe('todos');
-    expect(resolverVisao('distribuir', 'juridico')).toBe('distribuir');
+    expect(resolverVisao('distribuir', 'gestao')).toBe('distribuir');
     expect(resolverVisao('noite', 'gestao')).toBe('noite');
     expect(resolverVisao('conferir', 'broker')).toBe('conferir');
     expect(resolverVisao('distribuidos', 'admin')).toBe('distribuidos');
@@ -69,7 +69,6 @@ describe('resolverVisao', () => {
     expect(resolverVisao(undefined, 'broker')).toBe('fila');
     expect(resolverVisao(undefined, 'admin')).toBe('prontos');
     expect(resolverVisao(undefined, 'gestao')).toBe('prontos');
-    expect(resolverVisao(undefined, 'juridico')).toBe('todos');
     expect(resolverVisao(undefined, undefined)).toBe('todos');
   });
 
@@ -83,7 +82,6 @@ describe('resolverVisao', () => {
   it('listas da IA só abrem pra quem lê a análise dela', () => {
     for (const v of VISOES_IA) {
       expect(resolverVisao(v, 'gestao')).toBe(v);
-      expect(resolverVisao(v, 'juridico')).toBe(v);
       expect(resolverVisao(v, 'broker')).toBe('fila');
       expect(resolverVisao(v, undefined)).toBe('todos');
     }
@@ -93,13 +91,13 @@ describe('resolverVisao', () => {
     expect(resolverVisao('qualquer', 'broker')).toBe('fila');
     expect(resolverVisao('', 'broker')).toBe('fila');
     expect(resolverVisao('FILA', 'admin')).toBe('prontos');
-    expect(resolverVisao('FILA', 'juridico')).toBe('todos');
+    expect(resolverVisao('FILA', undefined)).toBe('todos');
   });
 });
 
 describe('visões', () => {
   it('cada perfil tem no máximo 7 abas, e a primeira é a padrão dele', () => {
-    for (const role of ['admin', 'gestao', 'broker', 'juridico']) {
+    for (const role of ['admin', 'gestao', 'broker', undefined]) {
       const abas = visoesDoPerfil(role);
       expect(abas.length).toBeLessThanOrEqual(7);
       expect(abas[0]).toBe(resolverVisao(undefined, role));
@@ -201,8 +199,8 @@ describe('VISOES: rótulos, frase e grupo das abas', () => {
     expect(consulta.map((a) => a.key)).toEqual(['todos']);
   });
 
-  it('jurídico (abre em "Todos"): uma fileira só, sem reordenar', () => {
-    const abas = visoesDoPerfil('juridico').map((key) => ({ key }));
+  it('perfil desconhecido (abre em "Todos"): uma fileira só, sem reordenar', () => {
+    const abas = visoesDoPerfil(undefined).map((key) => ({ key }));
     const { trabalho, consulta } = gruposDeAbas(abas);
     expect(trabalho).toEqual(abas);
     expect(consulta).toEqual([]);

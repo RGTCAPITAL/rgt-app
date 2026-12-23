@@ -8,6 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
 import { avisarPastaNova } from '@/lib/avisos/gravar';
+import { todosRecebem } from './quem-recebe';
 
 /**
  * Payload de UMA prospecção já agregada por CNJ (soma de N RPs do mesmo processo).
@@ -228,6 +229,22 @@ export async function distribuirProcessos(
   if (!auth.ok) return { ok: false, error: auth.error };
 
   const supabase = await createClient();
+  // A função do banco confere se a conta está ativa, mas não o perfil. A
+  // janela pode estar aberta desde antes de alguém mudar de perfil.
+  const { data: contas, error: erroContas } = await supabase
+    .from('usuarios')
+    .select('id, ativo, perfil:perfis(slug)')
+    .in('id', [...new Set(donos)])
+    .returns<{ id: string; ativo: boolean; perfil: { slug: string } | null }[]>();
+  if (erroContas) {
+    console.error('[banco] conferir quem recebe:', erroContas.message);
+    return { ok: false, error: 'Não consegui conferir quem vai receber. Tente de novo.' };
+  }
+  if (!todosRecebem(donos, contas))
+    return {
+      ok: false,
+      error: 'Só estagiário recebe credor na distribuição. Atualize a página.',
+    };
   const { data, error } = await supabase.rpc('distribuir_processos', {
     p_ids: ids,
     p_donos: donos,

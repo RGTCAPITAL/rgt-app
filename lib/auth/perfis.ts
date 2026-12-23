@@ -19,12 +19,24 @@ export function veSoOSeu(role: string | null | undefined): boolean {
 
 /**
  * Quem abre o Banco de processos. O Comercial não: "meu estagiário não vai
- * ter acesso a isso" (Renato, 03/12/2026). O jurídico só lê (Robson).
+ * ter acesso a isso" (Renato, 03/12/2026). O jurídico também não: ele trabalha
+ * dentro das operações que recebe (Mateo, 22/12/2026, achado 1).
  */
-export const VE_BANCO: readonly Role[] = ['admin', 'gestao', 'broker', 'juridico'];
+export const VE_BANCO: readonly Role[] = ['admin', 'gestao', 'broker'];
 
 export function veBanco(role: string | null | undefined): boolean {
   return VE_BANCO.some((r) => r === role);
+}
+
+/**
+ * Quem recebe credor na distribuição: só o estagiário. A gestão escolhe e
+ * manda, não entra na fila (Mateo, 23/12/2026, achado 3; antes, 07/12, a gestão
+ * também recebia). Para passar um credor a outra pessoa existe o campo Dono do CRM.
+ */
+export const RECEBE_CREDOR: readonly Role[] = ['comercial'];
+
+export function recebeCredor(role: string | null | undefined): boolean {
+  return RECEBE_CREDOR.some((r) => r === role);
 }
 
 /** Nome curto na tela. */

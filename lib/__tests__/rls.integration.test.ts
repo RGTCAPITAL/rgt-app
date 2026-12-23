@@ -7,6 +7,7 @@ import {
   MARCA_TESTE,
   motivoSkip,
   podeRodarIntegracao,
+  type PerfilTeste,
 } from './helpers/clientes-teste';
 
 /**
@@ -22,8 +23,12 @@ import {
  * um teste saber onde olhar.
  *
  * Rodam contra o banco real (não há Docker aqui). São seguros porque quase todos
- * verificam BLOQUEIO: se a barreira funciona, nada foi criado. O único que
- * escreve limpa o que criou no afterAll.
+ * verificam BLOQUEIO: se a barreira funciona, nada foi criado. Os que escrevem
+ * limpam o que criaram no afterAll.
+ *
+ * Nenhum teste aqui muda etapa ou aceite, comenta, nem cria tarefa para admin
+ * ou gestão: os gatilhos do sino avisariam gente de verdade. A operação de
+ * teste nasce já na etapa certa.
  */
 
 /**
@@ -57,18 +62,58 @@ function operacaoValida(numero_processo: string, sufixo: string, donoId: string)
  * precisa de uma cria a sua, com a MARCA_TESTE, e o afterAll apaga. O ano 2099
  * no CNJ é pra nunca bater com processo de verdade.
  */
-async function criarOperacaoDeTeste(numero_processo: string, sufixo: string): Promise<void> {
+async function criarOperacaoDeTeste(
+  numero_processo: string,
+  sufixo: string,
+  campos: { dono_id?: string; juridico_id?: string; etapa_atual?: string } = {},
+): Promise<string> {
   const adminId = await idDoUsuario('admin');
-  const { error } = await clienteServico()
+  const { data, error } = await clienteServico()
     .from('operacoes')
-    .insert(operacaoValida(numero_processo, sufixo, adminId));
+    .insert({ ...operacaoValida(numero_processo, sufixo, adminId), ...campos })
+    .select('id')
+    .single<{ id: string }>();
   if (error) throw new Error(`Não consegui criar a operação de teste: ${error.message}`);
+  return data.id;
+}
+
+/** Autos de teste: ficam ligados ao número do processo, só dígitos. */
+const CNJ_AUTOS = {
+  minha: '9999999-99.2099.9.99.0004',
+  deOutro: '9999999-99.2099.9.99.0005',
+} as const;
+const soDigitos = (cnj: string) => cnj.replace(/\D/g, '');
+
+/**
+ * Apaga tudo o que é de teste. Roda antes também: uma rodada interrompida deixa
+ * operação para trás, e a seguinte falharia por número repetido. Falha com erro
+ * em vez de deixar sujeira em produção calada.
+ */
+async function limparTeste(): Promise<void> {
+  const servico = clienteServico();
+  const passos = [
+    await servico.from('prospeccao_precatorios').delete().eq('fonte_lote', MARCA_TESTE),
+    // Documentos e tarefas de teste saem junto com a operação (ON DELETE CASCADE);
+    // os autos são ligados só ao número do processo.
+    await servico.from('operacoes').delete().like('cedente_nome', `${MARCA_TESTE}%`),
+    await servico
+      .from('autos_leituras')
+      .delete()
+      .in('numero_processo', Object.values(CNJ_AUTOS).map(soDigitos)),
+    await servico
+      .from('dd_judit_consultas')
+      .delete()
+      .contains('payload_bruto', { [MARCA_TESTE]: true }),
+  ];
+  const erros = passos.flatMap((r) => (r.error ? [r.error.message] : []));
+  if (erros.length) throw new Error(`Sobrou coisa de teste em produção: ${erros.join(' | ')}`);
 }
 
 if (!podeRodarIntegracao) console.warn(motivoSkip());
 
 describe.skipIf(!podeRodarIntegracao)('RLS e triggers', () => {
   beforeAll(async () => {
+    await limparTeste();
     await autenticarTodos();
   });
 
@@ -154,19 +199,33 @@ describe.skipIf(!podeRodarIntegracao)('RLS e triggers', () => {
 
   describe('dd_judit_consultas', () => {
     it('jurídico não consegue forjar a autoria de uma consulta', async () => {
+      // Na operação em que ele É o advogado: fora dela a migration 072 já
+      // barra, e o teste passaria sem provar nada sobre a autoria.
+      const numero = '9999999-99.2099.9.99.0003';
       const juridico = await clienteComo('juridico');
+      const juridicoId = await idDoUsuario('juridico');
       const outroId = await idDoUsuario('gestao');
-
-      const { error } = await juridico.from('dd_judit_consultas').insert({
-        operacao_id: null,
-        numero_processo: '00011073320175190001',
+      const operacaoId = await criarOperacaoDeTeste(numero, 'autoria judit', {
+        juridico_id: juridicoId,
+        etapa_atual: 'due_diligence_juridica',
+      });
+      const consulta = {
+        operacao_id: operacaoId,
+        numero_processo: soDigitos(numero),
         tipo_consulta: 'processo',
         payload_bruto: { [MARCA_TESTE]: true },
-        status: 'ok',
-        criado_por: outroId, // atribuindo a consulta a outra pessoa
-      });
+        status: 'not_found',
+      };
 
-      expect(error, 'consegiu gravar consulta em nome de outro usuário').toBeTruthy();
+      const { error: emNomeProprio } = await juridico
+        .from('dd_judit_consultas')
+        .insert({ ...consulta, criado_por: juridicoId });
+      expect(emNomeProprio, 'o advogado não registrou consulta na operação dele').toBeNull();
+
+      const { error } = await juridico
+        .from('dd_judit_consultas')
+        .insert({ ...consulta, criado_por: outroId }); // atribuindo a consulta a outra pessoa
+      expect(error, 'conseguiu gravar consulta em nome de outro usuário').toBeTruthy();
     });
 
     it('broker não consegue registrar consulta Judit', async () => {
@@ -288,15 +347,206 @@ describe.skipIf(!podeRodarIntegracao)('RLS e triggers', () => {
     });
   });
 
-  afterAll(async () => {
-    // Rede de segurança: nada acima deveria conseguir escrever, mas se alguma
-    // barreira estiver quebrada o teste falha E o resíduo é removido.
-    const servico = clienteServico();
-    await servico.from('prospeccao_precatorios').delete().eq('fonte_lote', MARCA_TESTE);
-    await servico.from('operacoes').delete().like('cedente_nome', `${MARCA_TESTE}%`);
-    await servico
-      .from('dd_judit_consultas')
-      .delete()
-      .contains('payload_bruto', { [MARCA_TESTE]: true });
+  // ─── Jurídico só no que é dele (migration 072) ────────────────────────────
+  //
+  // Os casos marcados com [072] dependem da migration 072 (aplicada em 23/12/2026). Os outros
+  // passam antes e depois: provam que ela não tirou leitura de quem precisa.
+
+  describe('jurídico só enxerga a operação em que é o advogado', () => {
+    const TABELAS = [
+      { tabela: 'operacoes', coluna: 'id' },
+      { tabela: 'documentos', coluna: 'operacao_id' },
+      { tabela: 'tarefas', coluna: 'operacao_id' },
+      { tabela: 'autos_leituras', coluna: 'numero_processo' },
+    ] as const;
+    type Tabela = (typeof TABELAS)[number];
+
+    const ids = { minha: '', deOutro: '', doBroker: '' };
+
+    /** Quais das duas operações do jurídico este perfil lê, nesta tabela. */
+    async function leDe(perfil: PerfilTeste, { tabela, coluna }: Tabela) {
+      const chave =
+        tabela === 'autos_leituras'
+          ? { minha: soDigitos(CNJ_AUTOS.minha), deOutro: soDigitos(CNJ_AUTOS.deOutro) }
+          : { minha: ids.minha, deOutro: ids.deOutro };
+      const cliente = await clienteComo(perfil);
+      const { data, error } = await cliente
+        .from(tabela)
+        .select(coluna)
+        .in(coluna, [chave.minha, chave.deOutro])
+        .returns<Record<string, string>[]>();
+      expect(error, `${perfil} não consultou ${tabela}: ${error?.message}`).toBeNull();
+      const lidas = (data ?? []).map((l) => l[coluna]);
+      return { minha: lidas.includes(chave.minha), deOutro: lidas.includes(chave.deOutro) };
+    }
+
+    beforeAll(async () => {
+      const servico = clienteServico();
+      const juridicoId = await idDoUsuario('juridico');
+      const adminId = await idDoUsuario('admin');
+      const brokerId = await idDoUsuario('broker');
+
+      ids.minha = await criarOperacaoDeTeste(CNJ_AUTOS.minha, 'jurídico: minha', {
+        juridico_id: juridicoId,
+        etapa_atual: 'due_diligence_juridica',
+      });
+      ids.deOutro = await criarOperacaoDeTeste(CNJ_AUTOS.deOutro, 'jurídico: de outro', {
+        juridico_id: adminId,
+        etapa_atual: 'due_diligence_juridica',
+      });
+      ids.doBroker = await criarOperacaoDeTeste('9999999-99.2099.9.99.0006', 'do broker', {
+        dono_id: brokerId,
+      });
+
+      const pares = [
+        { operacao_id: ids.minha, numero: CNJ_AUTOS.minha },
+        { operacao_id: ids.deOutro, numero: CNJ_AUTOS.deOutro },
+      ];
+      const { error: erroDocs } = await servico.from('documentos').insert(
+        pares.map((p) => ({
+          operacao_id: p.operacao_id,
+          tipo: 'rg',
+          nome_original: `${MARCA_TESTE}.pdf`,
+          storage_path: `${p.operacao_id}/${MARCA_TESTE}.pdf`, // só a linha, sem arquivo
+        })),
+      );
+      if (erroDocs) throw new Error(`Não criei os documentos de teste: ${erroDocs.message}`);
+
+      // Do broker de teste para ele mesmo: o gatilho do sino não avisa ninguém.
+      const { error: erroTarefas } = await servico.from('tarefas').insert(
+        pares.map((p) => ({
+          operacao_id: p.operacao_id,
+          titulo: `${MARCA_TESTE} tarefa`,
+          criado_por_id: brokerId,
+          destinatario_id: brokerId,
+        })),
+      );
+      if (erroTarefas) throw new Error(`Não criei as tarefas de teste: ${erroTarefas.message}`);
+
+      const { error: erroAutos } = await servico.from('autos_leituras').insert(
+        pares.map((p) => ({
+          numero_processo: soDigitos(p.numero),
+          arquivos: [],
+          status: 'erro',
+          erro: MARCA_TESTE,
+        })),
+      );
+      if (erroAutos) throw new Error(`Não criei os autos de teste: ${erroAutos.message}`);
+    });
+
+    it.each(TABELAS)('jurídico lê $tabela da operação dele', async (t) => {
+      expect((await leDe('juridico', t)).minha).toBe(true);
+    });
+
+    it.each(TABELAS)('[072] jurídico não lê $tabela da operação de outro', async (t) => {
+      expect((await leDe('juridico', t)).deOutro).toBe(false);
+    });
+
+    it.each(TABELAS)('gestão continua lendo $tabela de todas', async (t) => {
+      expect(await leDe('gestao', t)).toEqual({ minha: true, deOutro: true });
+    });
+
+    it.each(TABELAS)('broker continua sem ler $tabela de operação que não é dele', async (t) => {
+      expect(await leDe('broker', t)).toEqual({ minha: false, deOutro: false });
+    });
+
+    it('broker continua lendo a operação que é dele', async () => {
+      const broker = await clienteComo('broker');
+      const { data, error } = await broker.from('operacoes').select('id').eq('id', ids.doBroker);
+      expect(error).toBeNull();
+      expect(data).toHaveLength(1);
+    });
+
+    it('[072] jurídico não lê o Banco; gestão e broker continuam lendo', async (ctx) => {
+      // Só leitura: procura um processo que já existe, sem criar nenhum.
+      const { data: alvo } = await clienteServico()
+        .from('prospeccao_precatorios')
+        .select('id')
+        .limit(1)
+        .maybeSingle<{ id: string }>();
+      if (!alvo) return ctx.skip('Banco vazio: não dá para provar o bloqueio');
+
+      const le = async (perfil: PerfilTeste) => {
+        const cliente = await clienteComo(perfil);
+        const { data, error } = await cliente
+          .from('prospeccao_precatorios')
+          .select('id')
+          .eq('id', alvo.id);
+        expect(error).toBeNull();
+        return data?.length ?? 0;
+      };
+      expect(await le('gestao'), 'gestão deixou de ler o Banco').toBe(1);
+      expect(await le('broker'), 'broker deixou de ler o Banco').toBe(1);
+      expect(await le('juridico'), 'jurídico leu o Banco').toBe(0);
+    });
+
+    it('[072] jurídico não lê a triagem da IA; gestão continua, broker continua sem', async (ctx) => {
+      const { data: alvo } = await clienteServico()
+        .from('processo_triagens')
+        .select('id')
+        .limit(1)
+        .maybeSingle<{ id: string }>();
+      if (!alvo) return ctx.skip('Nenhuma triagem no banco: não dá para provar o bloqueio');
+
+      const le = async (perfil: PerfilTeste) => {
+        const cliente = await clienteComo(perfil);
+        const { data, error } = await cliente
+          .from('processo_triagens')
+          .select('id')
+          .eq('id', alvo.id);
+        expect(error).toBeNull();
+        return data?.length ?? 0;
+      };
+      expect(await le('gestao'), 'gestão deixou de ler a triagem').toBe(1);
+      expect(await le('broker'), 'broker leu a triagem').toBe(0);
+      expect(await le('juridico'), 'jurídico leu a triagem').toBe(0);
+    });
+
+    it('[072] jurídico não lê consulta Judit sem operação; gestão e broker continuam lendo', async () => {
+      const { data: consulta, error } = await clienteServico()
+        .from('dd_judit_consultas')
+        .insert({
+          operacao_id: null,
+          numero_processo: soDigitos(CNJ_AUTOS.deOutro),
+          tipo_consulta: 'processo',
+          payload_bruto: { [MARCA_TESTE]: true },
+          status: 'not_found',
+          criado_por: await idDoUsuario('admin'),
+        })
+        .select('id')
+        .single<{ id: string }>();
+      if (error) throw new Error(`Não criei a consulta de teste: ${error.message}`);
+
+      const le = async (perfil: PerfilTeste) => {
+        const cliente = await clienteComo(perfil);
+        const r = await cliente.from('dd_judit_consultas').select('id').eq('id', consulta.id);
+        expect(r.error).toBeNull();
+        return r.data?.length ?? 0;
+      };
+      expect(await le('gestao'), 'gestão deixou de ler a consulta').toBe(1);
+      expect(await le('broker'), 'broker deixou de ler a consulta').toBe(1);
+      expect(await le('juridico'), 'jurídico leu consulta sem operação').toBe(0);
+    });
+
+    it('[072] jurídico não registra consulta Judit fora da operação dele', async () => {
+      const juridico = await clienteComo('juridico');
+      const criado_por = await idDoUsuario('juridico');
+      for (const operacao_id of [null, ids.deOutro]) {
+        const { error } = await juridico.from('dd_judit_consultas').insert({
+          operacao_id,
+          numero_processo: soDigitos(CNJ_AUTOS.deOutro),
+          tipo_consulta: 'processo',
+          payload_bruto: { [MARCA_TESTE]: true },
+          status: 'not_found',
+          criado_por,
+        });
+        const onde = operacao_id ? 'na operação de outro' : 'sem operação';
+        expect(error, `jurídico gravou consulta ${onde}`).toBeTruthy();
+      }
+    });
   });
+
+  // Rede de segurança: nada acima deveria conseguir escrever, mas se alguma
+  // barreira estiver quebrada o teste falha E o resíduo é removido.
+  afterAll(limparTeste);
 });

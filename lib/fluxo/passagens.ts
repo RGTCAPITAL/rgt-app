@@ -22,6 +22,7 @@ export type Acao =
   | 'reprovar_juridico'
   | 'devolver_estagiario'
   | 'devolver_juridico'
+  | 'trocar_juridico'
   | 'enviar_analise'
   | 'aprovar_compra'
   | 'reprovar_compra'
@@ -102,6 +103,7 @@ export function acoesDisponiveis(c: ContextoFluxo): AcaoDisponivel[] {
       } else if (TOCAM_OPERACAO.includes(c.perfil) && (!ehAdvogado || admin)) {
         add('devolver_juridico', c.juridicoId ? null : 'A operação não tem advogado definido.');
       }
+      if (c.juridicoId !== null && (admin || c.perfil === 'gestao')) add('trocar_juridico');
       break;
 
     case 'due_diligence_fiscal':

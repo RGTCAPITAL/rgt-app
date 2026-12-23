@@ -1,12 +1,12 @@
 'use client';
 
-import { startTransition, useState } from 'react';
+import { Fragment, startTransition, useState } from 'react';
 import { toast } from 'sonner';
 import { Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fmtDataBR } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
-import type { CorPrazo, ItemPendencia } from '@/lib/tarefas/pendencias';
+import type { CorPrazo, ItemPendencia, ResumoOutros } from '@/lib/tarefas/pendencias';
 import { atualizarStatusTarefa } from './tarefas-actions';
 
 /** Quantas aparecem no cartão; o resto fica na aba Tarefas. */
@@ -100,6 +100,27 @@ export function ListaPendencias({ itens }: { itens: ItemPendencia[] }) {
         <li className="text-sm text-neutral-700">e mais {itens.length - LIMITE} na aba Tarefas</li>
       )}
     </ul>
+  );
+}
+
+/** As tarefas dos outros em uma linha, para o jurídico (achado 13 de 22/12). */
+export function PendenciasDosOutros({ grupos }: { grupos: ResumoOutros[] }) {
+  if (grupos.length === 0) return null;
+  return (
+    <p className="text-sm text-neutral-700">
+      {grupos.map((g, i) => (
+        <Fragment key={g.rotulo}>
+          {i > 0 && ' · '}
+          {g.rotulo}: {g.total}
+          {g.atrasadas > 0 && (
+            <span className="font-medium text-red-700">
+              {' '}
+              ({g.atrasadas} {g.atrasadas === 1 ? 'atrasada' : 'atrasadas'})
+            </span>
+          )}
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
