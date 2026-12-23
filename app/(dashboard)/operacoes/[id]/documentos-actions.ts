@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { TIPOS_DOCUMENTO, type TipoDocumento } from '@/lib/documentos-checklist';
+import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
+import { ehTarefaDeDocumentos, tarefasProntasParaFechar } from '@/lib/tarefas/pendencias';
 import {
   BUCKET_DOCUMENTOS as BUCKET,
   BYTES_PARA_CONFERIR,
@@ -82,6 +84,60 @@ export async function prepararEnvioDocumento(
     return { ok: false, error: 'Não deu para começar o envio. Tente de novo.' };
   }
   return { ok: true, caminho, token: data.token };
+}
+
+/**
+ * Achado 15 de 22/12: "Pedir os documentos ao credor" e "Certidões e Serasa"
+ * ficavam em Pendências com o checklist já completo, até alguém andar a
+ * etapa. Depois de cada documento registrado, fecha as que ficaram prontas.
+ *
+ * Não exportada: o arquivo é 'use server' e cada export vira uma action.
+ * Nunca derruba o envio: o documento já foi gravado, falha só vai pro log.
+ * A RLS só deixa fechar quem criou a tarefa, a quem ela foi endereçada, ou
+ * admin e gestão; o que ela barrar fica aberto, e a lista de Pendências
+ * mostra "pronta para fechar" com o botão "Marcar feita".
+ */
+async function fecharTarefasDeDocumentos(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  operacaoId: string,
+  userId: string,
+): Promise<void> {
+  try {
+    const { data: abertas, error: erroLeitura } = await supabase
+      .from('tarefas')
+      .select('id, titulo')
+      .eq('operacao_id', operacaoId)
+      .in('status', ['pendente', 'em_andamento'])
+      .returns<{ id: string; titulo: string }[]>();
+    if (erroLeitura) throw erroLeitura;
+    const deDocumentos = (abertas ?? []).filter((t) => ehTarefaDeDocumentos(t.titulo));
+    // Sem tarefa de documentos aberta, nem confere o checklist.
+    if (deDocumentos.length === 0) return;
+
+    const fluxo = await carregarContextoFluxo(supabase, operacaoId);
+    if (!fluxo.ok) return;
+    const ids = tarefasProntasParaFechar(deDocumentos, {
+      cedenteCompleto: fluxo.ctx.cedenteCompleto,
+      certidoesCompletas: fluxo.ctx.certidoesCompletas,
+    });
+    if (ids.length === 0) return;
+
+    const { error } = await supabase
+      .from('tarefas')
+      .update({
+        status: 'concluida',
+        concluida_em: new Date().toISOString(),
+        concluida_por_id: userId,
+      })
+      .in('id', ids);
+    if (error) throw error;
+  } catch (e) {
+    console.error(
+      '[documentos] não fechou a tarefa de documentos',
+      operacaoId,
+      e instanceof Error ? e.message : e,
+    );
+  }
 }
 
 /** Arquivo recusado: tira do Storage. Primeiro como a pessoa (é dela); se não der, pelo servidor. */
@@ -192,7 +248,10 @@ export async function registrarDocumento(
     return { ok: false, error: 'Não deu para registrar o documento. Tente de novo.' };
   }
 
+  await fecharTarefasDeDocumentos(supabase, operacaoId, userId);
+
   revalidatePath(`/operacoes/${operacaoId}`);
+  revalidatePath('/tarefas');
   return { ok: true, id: inserted.id };
 }
 

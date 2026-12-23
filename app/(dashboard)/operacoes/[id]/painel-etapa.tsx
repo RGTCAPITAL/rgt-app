@@ -15,12 +15,31 @@ import {
   Send,
   X,
 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ComoFunciona } from '@/components/ui/como-funciona';
 import { TEXTO } from '@/components/ui/tons';
 import { Spinner } from '@/components/ui/spinner';
+import { cn } from '@/lib/utils';
+import { blocoAtual, destaqueDaEtapa } from '@/lib/fluxo/acao-principal';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
+import {
+  juntarPedido,
+  labelDocumentoPedido,
+  opcoesDocumentoPedido,
+  rotuloSubir,
+  separarPedido,
+} from '@/lib/fluxo/pedido-documento';
 import type { BlocoResumo, Situacao } from '@/lib/fluxo/resumo-investimento';
 import type { RespostaEstagiario } from '@/lib/fluxo/resposta-estagiario';
 import { AutosSecao } from '../../_autos/autos-secao';
@@ -97,11 +116,53 @@ const ESPERA: Record<string, string> = {
   pagamento: 'está cuidando do pagamento ao cedente.',
 };
 
+/** Os documentos que o jurídico pode pedir, um grupo por bloco da tela de documentos. */
+const GRUPOS_DOC = opcoesDocumentoPedido();
+
+const opcoesDoc = GRUPOS_DOC.map((g) => (
+  <optgroup key={g.titulo} label={g.titulo}>
+    {g.itens.map((i) => (
+      <option key={i.tipo} value={i.tipo}>
+        {i.label}
+      </option>
+    ))}
+  </optgroup>
+));
+
 export function PainelEtapa(p: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [texto, setTexto] = useState('');
+  // Na análise de investimento a caixa já abre com o resumo, como rascunho que
+  // o Renato edita (achado 19: o atalho era um link fácil de não ver).
+  const textoInicial =
+    p.acoes.some((a) => a.acao === 'aprovar_compra') && p.resumo ? p.resumo.texto : '';
+  const [texto, setTexto] = useState(textoInicial);
   const [arquivo, setArquivo] = useState<File | null>(null);
+  // "Falta algo para decidir?": caixa e documento próprios, longe da decisão (achado 14).
+  const [pedido, setPedido] = useState('');
+  const [tipoPedido, setTipoPedido] = useState('');
+  // "Não aprovo" / "Não aprovar" encerram a operação: pedem confirmação.
+  const [confirmarNao, setConfirmarNao] = useState<null | 'juridico' | 'compra'>(null);
+  // Pedido do jurídico, na tela do estagiário (achado 16): o documento escolhido
+  // quando o pedido não diz qual é, e o nome do último arquivo subido aqui.
+  const [tipoSubir, setTipoSubir] = useState('');
+  const [subiu, setSubiu] = useState<string | null>(null);
+
+  // Quem fica na página quando a etapa anda (o admin faz várias seguidas): a
+  // caixa recomeça como a etapa nova pede. Um pedido novo do jurídico recomeça
+  // o "Anexado".
+  const [etapaVista, setEtapaVista] = useState(p.etapa);
+  if (etapaVista !== p.etapa) {
+    setEtapaVista(p.etapa);
+    setTexto(textoInicial);
+    setConfirmarNao(null);
+  }
+  const [pedidoVisto, setPedidoVisto] = useState(p.pedidoAberto);
+  if (pedidoVisto !== p.pedidoAberto) {
+    setPedidoVisto(p.pedidoAberto);
+    setSubiu(null);
+    setTipoSubir('');
+  }
   // Começa em branco: vir com o primeiro da lista marcado mandou a operação para
   // o advogado errado no reteste de 21/12 (o botão fica travado até escolher).
   const [advogado, setAdvogado] = useState(p.juridicoAtualId ?? '');
@@ -110,11 +171,30 @@ export function PainelEtapa(p: Props) {
   );
   const [restricao, setRestricao] = useState(false);
   const inputArquivo = useRef<HTMLInputElement>(null);
+  const inputPedido = useRef<HTMLInputElement>(null);
 
   const tem = (a: Acao) => p.acoes.find((x) => x.acao === a);
   const nada = p.acoes.length === 0;
+  const atual = blocoAtual(p.acoes);
+  const ped = separarPedido(p.pedidoAberto);
+  // Uma ação principal em destaque em cada etapa (achado 11).
+  const destaque = destaqueDaEtapa({
+    acao: atual?.acao ?? null,
+    trava: atual?.trava ?? null,
+    advogadoEscolhido: !!advogado,
+    // Sem pedido aberto não há o que subir: o principal já é devolver.
+    subiuArquivo: !!subiu || !p.pedidoAberto,
+    cartorioMarcado: !!p.cartorio?.em,
+  });
 
-  function rodar(fn: () => Promise<{ ok: true } | { ok: false; error: string }>, ok: string) {
+  function rodar(
+    fn: () => Promise<{ ok: true } | { ok: false; error: string }>,
+    ok: string,
+    limpar = () => {
+      setTexto('');
+      setArquivo(null);
+    },
+  ) {
     startTransition(async () => {
       const r = await fn();
       if (!r.ok) {
@@ -122,8 +202,7 @@ export function PainelEtapa(p: Props) {
         return;
       }
       toast.success(ok);
-      setTexto('');
-      setArquivo(null);
+      limpar();
       router.refresh();
     });
   }
@@ -158,16 +237,37 @@ export function PainelEtapa(p: Props) {
     }, ok);
   }
 
-  function anexar(tipo: string, file: File) {
+  /**
+   * "Não aprovo" / "Não aprovar": confere o motivo e abre a confirmação. Na
+   * compra, o resumo intocado não serve de motivo (o estagiário vai repassar
+   * o motivo ao credor).
+   */
+  function pedirNao(qual: 'juridico' | 'compra') {
+    const t = texto.trim();
+    if (!t || (qual === 'compra' && p.resumo && t === p.resumo.texto.trim())) {
+      toast.error('Escreva o motivo.');
+      return;
+    }
+    setConfirmarNao(qual);
+  }
+
+  function anexar(tipo: string, file: File, aviso = 'Arquivo anexado', depois?: () => void) {
     startTransition(async () => {
       const r = await enviarDocumento(file, p.operacaoId, tipo);
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
-      toast.success('Arquivo anexado');
+      toast.success(aviso);
+      depois?.();
       router.refresh();
     });
+  }
+
+  /** Sobe o documento que o jurídico pediu, direto no item certo (achado 16). */
+  function subirPedido(tipo: string, file: File) {
+    const label = labelDocumentoPedido(tipo) ?? 'Documento';
+    anexar(tipo, file, `${label}: arquivo anexado`, () => setSubiu(file.name));
   }
 
   const caixaTexto = (placeholder: string) => (
@@ -199,14 +299,23 @@ export function PainelEtapa(p: Props) {
     </label>
   );
 
-  const selecao = (valor: string, set: (v: string) => void, opcoes: Pessoa[], label: string) => (
+  const selecao = (
+    valor: string,
+    set: (v: string) => void,
+    opcoes: Pessoa[],
+    label: string,
+    destacar = false,
+  ) => (
     <label className="flex flex-col gap-1.5">
       <span className="text-sm font-medium text-neutral-700">{label}</span>
       <select
         value={valor}
         onChange={(e) => set(e.target.value)}
         disabled={pending}
-        className="h-10 rounded-md border border-neutral-200 bg-white px-2 text-sm"
+        className={cn(
+          'h-10 rounded-md border bg-white px-2 text-sm',
+          destacar ? 'border-neutral-900 ring-2 ring-neutral-900/10' : 'border-neutral-200',
+        )}
       >
         {valor === '' && (
           <option value="" disabled>
@@ -240,18 +349,76 @@ export function PainelEtapa(p: Props) {
     </Link>
   );
 
+  // Botão (e não link) para a tela de documentos, quando ir lá é o próximo passo.
+  const verDocsBotao = (
+    <Link
+      href={`/operacoes/${p.operacaoId}/documentos`}
+      className={cn(buttonVariants(), 'h-10 px-4 font-semibold')}
+    >
+      <FolderOpen className="size-4" />
+      Ver documentos
+    </Link>
+  );
+
+  const rotulo = (t: string) => <div className="text-sm font-semibold text-neutral-900">{t}</div>;
+
+  /** Confirmação do "Não aprovo" / "Não aprovar": os dois encerram a operação. */
+  const confirmacaoNao = (
+    qual: 'juridico' | 'compra',
+    titulo: string,
+    botao: string,
+    confirmar: () => void,
+  ) => (
+    <AlertDialog
+      open={confirmarNao === qual}
+      onOpenChange={(aberto) => !aberto && setConfirmarNao(null)}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{titulo}</AlertDialogTitle>
+          <AlertDialogDescription>
+            A operação será encerrada e o estagiário vai avisar o credor. Não dá para desfazer por
+            aqui.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Voltar</AlertDialogCancel>
+          <AlertDialogAction
+            variant="nao"
+            disabled={pending}
+            onClick={() => {
+              setConfirmarNao(null);
+              confirmar();
+            }}
+          >
+            {botao}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
   let corpo: ReactNode = null;
 
-  if (tem('enviar_juridico')) {
+  if (atual?.acao === 'enviar_juridico') {
     corpo = (
       <div className="flex flex-wrap items-end gap-4">
         {/* No Aceite, a frase "O credor aceitou…" já está em cima do cartão. */}
         {p.etapa !== 'aceite' && (
           <p className="w-full text-sm text-neutral-800">Esta operação ainda não tem advogado.</p>
         )}
-        <div className="min-w-60">{selecao(advogado, setAdvogado, p.advogados, 'Advogado')}</div>
+        <div className="min-w-60">
+          {selecao(
+            advogado,
+            setAdvogado,
+            p.advogados,
+            'Advogado',
+            destaque === 'escolher_advogado',
+          )}
+        </div>
         <Button
-          disabled={pending || !advogado || !!tem('enviar_juridico')?.trava}
+          variant={destaque === 'enviar_juridico' ? 'default' : 'outline'}
+          disabled={pending || !advogado || !!atual.trava}
           onClick={() =>
             rodar(() => enviarParaJuridico(p.operacaoId, advogado), 'Enviado para o jurídico')
           }
@@ -262,7 +429,7 @@ export function PainelEtapa(p: Props) {
         </Button>
       </div>
     );
-  } else if (tem('aprovar_juridico')) {
+  } else if (atual?.acao === 'aprovar_juridico') {
     corpo = (
       <div className="space-y-4">
         {p.respostaEstagiario && (
@@ -283,63 +450,171 @@ export function PainelEtapa(p: Props) {
               });
           }}
         />
-        {caixaTexto('Parecer: o que foi analisado e a conclusão')}
-        {campoPdf('Anexar o parecer assinado (PDF, opcional)')}
-        <div className="flex flex-wrap gap-3">
-          <Button
-            disabled={pending}
-            onClick={() =>
-              decidir(decidirJuridico, 'parecer_juridico', 'aprovado', 'Parecer aprovado')
-            }
-            className="h-11 flex-1 font-semibold"
-          >
-            <Check className="size-4" />
-            Aprovo
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={pending}
-            onClick={() =>
-              decidir(decidirJuridico, 'parecer_juridico', 'reprovado', 'Operação encerrada')
-            }
-            className="h-11 flex-1 font-semibold"
-          >
-            <X className="size-4" />
-            Não aprovo
-          </Button>
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() =>
-              rodar(() => devolverAoEstagiario(p.operacaoId, texto), 'Devolvido ao estagiário')
-            }
-            className="h-11"
-          >
-            <ArrowLeftRight className="size-4" />
-            Devolver ao estagiário
-          </Button>
+        {/* Achado 14: a decisão de um lado, o "falta algo" do outro, cada um com
+            a sua caixa. Escrever um pedido e clicar "Não aprovo" por engano
+            encerrava a operação. */}
+        <div className="space-y-3">
+          {rotulo('Sua decisão')}
+          {caixaTexto('Parecer: o que foi analisado e a conclusão')}
+          {campoPdf('Anexar o parecer assinado (PDF, opcional)')}
+          <div className="flex flex-wrap gap-3">
+            <Button
+              variant="sim"
+              disabled={pending}
+              onClick={() =>
+                decidir(decidirJuridico, 'parecer_juridico', 'aprovado', 'Parecer aprovado')
+              }
+              className="h-11 flex-1 font-semibold"
+            >
+              <Check className="size-4" />
+              Aprovo
+            </Button>
+            <Button
+              variant="nao"
+              disabled={pending}
+              onClick={() => pedirNao('juridico')}
+              className="h-11 flex-1 font-semibold"
+            >
+              <X className="size-4" />
+              Não aprovo
+            </Button>
+          </div>
         </div>
-        <ComoFunciona titulo="Como devolver ao estagiário">
-          Escreva na caixa do parecer o que falta (ex.: &quot;falta a decisão da folha 183&quot;) e
-          clique em <strong>Devolver ao estagiário</strong>.
-        </ComoFunciona>
+        <div className="space-y-3 border-t border-neutral-100 pt-5">
+          {rotulo('Falta algo para decidir?')}
+          <textarea
+            value={pedido}
+            onChange={(e) => setPedido(e.target.value)}
+            placeholder="O que falta (ex.: a decisão da folha 183)"
+            rows={3}
+            disabled={pending}
+            className="w-full rounded-md border border-neutral-200 bg-white p-3 text-sm outline-none focus:border-neutral-900"
+          />
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="flex max-w-full min-w-60 flex-col gap-1.5">
+              <span className="text-sm font-medium text-neutral-700">Documento que falta</span>
+              <select
+                value={tipoPedido}
+                onChange={(e) => setTipoPedido(e.target.value)}
+                disabled={pending}
+                className="h-10 max-w-full rounded-md border border-neutral-200 bg-white px-2 text-sm"
+              >
+                <option value="">Nenhum documento específico</option>
+                {opcoesDoc}
+              </select>
+            </label>
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                if (!pedido.trim()) {
+                  toast.error('Diga o que falta pro estagiário resolver.');
+                  return;
+                }
+                rodar(
+                  () =>
+                    devolverAoEstagiario(p.operacaoId, juntarPedido(pedido, tipoPedido || null)),
+                  'Devolvido ao estagiário',
+                  () => {
+                    setPedido('');
+                    setTipoPedido('');
+                  },
+                );
+              }}
+              className="h-10 px-4"
+            >
+              <ArrowLeftRight className="size-4" />
+              Devolver ao estagiário
+            </Button>
+          </div>
+        </div>
+        <ComoFunciona
+          titulo="O que cada botão faz"
+          topicos={[
+            { titulo: 'Aprovo', texto: 'Decisão final. A operação vai para a análise fiscal.' },
+            {
+              titulo: 'Não aprovo',
+              texto: 'Decisão final. A operação é encerrada e o estagiário avisa o credor.',
+            },
+            {
+              titulo: 'Devolver ao estagiário',
+              texto:
+                'Ainda não dá para decidir. O estagiário resolve o que falta e a operação volta para você.',
+            },
+          ]}
+        />
+        {confirmacaoNao('juridico', 'Não aprovar e encerrar a operação?', 'Sim, não aprovo', () =>
+          decidir(decidirJuridico, 'parecer_juridico', 'reprovado', 'Operação encerrada'),
+        )}
       </div>
     );
-  } else if (tem('devolver_juridico')) {
+  } else if (atual?.acao === 'devolver_juridico') {
+    // Achado 16: o jurídico diz qual documento falta e o arquivo sobe direto no
+    // item certo. Pedido sem documento (ou "Outro"): a pessoa escolhe o item.
+    const tipoFixo = ped.tipo && ped.tipo !== 'outro' ? ped.tipo : null;
+    const tipoAlvo = tipoFixo ?? tipoSubir;
     corpo = (
       <div className="space-y-4">
         {p.pedidoAberto && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
             <div className="text-xs font-semibold tracking-wide uppercase">Pedido do jurídico</div>
-            <p className="mt-1 whitespace-pre-wrap">{p.pedidoAberto}</p>
+            {ped.texto && <p className="mt-1 whitespace-pre-wrap">{ped.texto}</p>}
+            {!ped.tipo && ped.label && (
+              <p className="mt-1 font-medium">Documento pedido: {ped.label}</p>
+            )}
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+              {!tipoFixo && (
+                <label className="flex max-w-full flex-col gap-1.5">
+                  <span className="text-sm font-medium text-neutral-800">Que documento é?</span>
+                  <select
+                    value={tipoSubir}
+                    onChange={(e) => setTipoSubir(e.target.value)}
+                    disabled={pending}
+                    className="h-10 max-w-full rounded-md border border-neutral-200 bg-white px-2 text-sm text-neutral-900"
+                  >
+                    <option value="" disabled>
+                      Escolha…
+                    </option>
+                    {opcoesDoc}
+                  </select>
+                </label>
+              )}
+              <Button
+                variant={destaque === 'subir_pedido' ? 'default' : 'outline'}
+                disabled={pending || !tipoAlvo}
+                onClick={() => inputPedido.current?.click()}
+                className="h-10 px-4 font-semibold"
+              >
+                {pending ? <Spinner /> : <FileUp className="size-4" />}
+                {subiu ? 'Subir outro' : tipoFixo ? rotuloSubir(ped.label) : 'Subir documento'}
+              </Button>
+              <input
+                ref={inputPedido}
+                type="file"
+                accept="application/pdf,image/jpeg,image/png"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f && tipoAlvo) subirPedido(tipoAlvo, f);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+            {subiu && (
+              <p className="mt-2 text-sm text-neutral-800">
+                Anexado: <span className="font-medium break-all">{subiu}</span>
+              </p>
+            )}
           </div>
         )}
-        {travado(tem('devolver_juridico'))}
+        {travado(atual)}
         {caixaTexto('O que foi feito (ex.: anexei a decisão da folha 183)')}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {verDocs}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {/* Sem pedido aberto não há botão de subir: o atalho para os documentos fica. */}
+          {!p.pedidoAberto && <div className="mr-auto">{verDocs}</div>}
           <Button
-            disabled={pending || !!tem('devolver_juridico')?.trava}
+            variant={destaque === 'devolver_juridico' ? 'default' : 'outline'}
+            disabled={pending || !!atual.trava}
             onClick={() =>
               rodar(() => devolverAoJuridico(p.operacaoId, texto), 'Devolvido ao jurídico')
             }
@@ -351,8 +626,9 @@ export function PainelEtapa(p: Props) {
         </div>
       </div>
     );
-  } else if (tem('enviar_analise')) {
-    const a = tem('enviar_analise');
+  } else if (atual?.acao === 'enviar_analise') {
+    const a = atual;
+    const irAosDocs = destaque === 'ver_documentos';
     corpo = (
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -393,10 +669,12 @@ export function PainelEtapa(p: Props) {
             <div className="min-w-52">
               {selecao(analista, setAnalista, p.analistas, 'Quem decide a compra')}
             </div>
-            <div className="pb-2">{verDocs}</div>
+            {/* Faltando documento, ir aos documentos é o passo da vez (achado 11). */}
+            {irAosDocs ? verDocsBotao : <div className="pb-2">{verDocs}</div>}
           </div>
           <Button
-            disabled={pending || !!a?.trava || !analista}
+            variant={irAosDocs ? 'outline' : 'default'}
+            disabled={pending || !!a.trava || !analista}
             onClick={() =>
               rodar(
                 () => enviarParaAnalise(p.operacaoId, restricao, texto, analista),
@@ -411,22 +689,16 @@ export function PainelEtapa(p: Props) {
         </div>
       </div>
     );
-  } else if (tem('aprovar_compra')) {
+  } else if (atual?.acao === 'aprovar_compra') {
+    // A caixa já abre com o resumo dos 4 blocos (achado 19): é rascunho, o
+    // Renato corrige e decide.
     corpo = (
       <div className="space-y-4">
-        {p.resumo && !texto.trim() && (
-          <button
-            type="button"
-            onClick={() => setTexto(p.resumo!.texto)}
-            className="text-sm font-medium text-sky-700 hover:underline"
-          >
-            Começar o parecer pelo resumo acima
-          </button>
-        )}
         {caixaTexto('Parecer de investimento: por que comprar (ou não).')}
         {campoPdf('Anexar o parecer de investimento (PDF, opcional)')}
         <div className="flex flex-wrap gap-3">
           <Button
+            variant="sim"
             disabled={pending}
             onClick={() =>
               decidir(decidirCompra, 'parecer_investimento', 'aprovado', 'Compra aprovada')
@@ -437,22 +709,26 @@ export function PainelEtapa(p: Props) {
             Aprovar a compra
           </Button>
           <Button
-            variant="destructive"
+            variant="nao"
             disabled={pending}
-            onClick={() =>
-              decidir(decidirCompra, 'parecer_investimento', 'reprovado', 'Operação encerrada')
-            }
+            onClick={() => pedirNao('compra')}
             className="h-11 flex-1 font-semibold"
           >
             <X className="size-4" />
             Não aprovar
           </Button>
         </div>
+        {confirmacaoNao(
+          'compra',
+          'Não aprovar a compra e encerrar a operação?',
+          'Sim, não aprovar',
+          () => decidir(decidirCompra, 'parecer_investimento', 'reprovado', 'Operação encerrada'),
+        )}
       </div>
     );
-  } else if (tem('enviar_pagamento') || tem('finalizar')) {
-    const pagar = tem('finalizar');
-    const a = pagar ?? tem('enviar_pagamento');
+  } else if (atual?.acao === 'enviar_pagamento' || atual?.acao === 'finalizar') {
+    const a = atual;
+    const pagar = a.acao === 'finalizar';
     const tipo = pagar ? 'comprovante_pagamento' : 'escritura_cessao';
     corpo = (
       <div className="space-y-4">
@@ -461,16 +737,16 @@ export function PainelEtapa(p: Props) {
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Item
-            ok={!a?.trava}
+            ok={!a.trava}
             texto={pagar ? 'Comprovante do pagamento ao cedente' : 'Escritura de cessão assinada'}
           />
           <Button
-            variant="outline"
+            variant={destaque === 'anexar' ? 'default' : 'outline'}
             disabled={pending}
             onClick={() => inputArquivo.current?.click()}
           >
             <FileUp className="size-4" />
-            {a?.trava ? 'Anexar' : 'Anexar outro'}
+            {a.trava ? (pagar ? 'Anexar o comprovante' : 'Anexar a escritura') : 'Anexar outro'}
           </Button>
           <input
             ref={inputArquivo}
@@ -486,7 +762,10 @@ export function PainelEtapa(p: Props) {
         </div>
         <div className="flex justify-end">
           <Button
-            disabled={pending || !!a?.trava}
+            variant={
+              destaque === 'enviar_pagamento' || destaque === 'finalizar' ? 'default' : 'outline'
+            }
+            disabled={pending || !!a.trava}
             onClick={() =>
               rodar(
                 () => (pagar ? finalizarOperacao(p.operacaoId) : enviarParaPagamento(p.operacaoId)),

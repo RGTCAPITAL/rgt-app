@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { montarResumoInvestimento, type DadosResumo } from './resumo-investimento';
+import { fecharConclusao, montarResumoInvestimento, type DadosResumo } from './resumo-investimento';
 
 const BASE: DadosResumo = {
   cedente: 'Fulano de Tal',
@@ -96,5 +96,33 @@ describe('montarResumoInvestimento', () => {
     );
     expect(texto).not.toContain('..');
     expect(texto.trim().endsWith('Conclusão:')).toBe(true);
+  });
+});
+
+describe('fecharConclusao', () => {
+  const { texto } = montarResumoInvestimento(BASE);
+
+  it('rascunho sem conclusão: entra a decisão do botão', () => {
+    expect(fecharConclusao(texto, 'aprovado').endsWith('\nConclusão: compra aprovada.')).toBe(true);
+    expect(fecharConclusao(texto.trim(), 'aprovado')).toBe(fecharConclusao(texto, 'aprovado'));
+    expect(fecharConclusao(texto, 'reprovado').endsWith('\nConclusão: compra não aprovada.')).toBe(
+      true,
+    );
+  });
+
+  it('o resto do parecer não muda', () => {
+    expect(fecharConclusao(texto, 'aprovado').startsWith(texto.trimEnd())).toBe(true);
+  });
+
+  it('conclusão escrita fica como está, na mesma linha ou na de baixo', () => {
+    for (const t of [`${texto}comprar até R$ 45.000,00.`, `${texto}\nComprar.`]) {
+      expect(fecharConclusao(t, 'aprovado')).toBe(t);
+    }
+  });
+
+  it('texto sem a linha de conclusão no fim não ganha uma', () => {
+    for (const t of ['', 'Preço bom.', 'Ver a Conclusão:']) {
+      expect(fecharConclusao(t, 'aprovado')).toBe(t);
+    }
   });
 });

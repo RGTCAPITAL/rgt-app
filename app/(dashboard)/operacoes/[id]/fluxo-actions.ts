@@ -4,7 +4,10 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { carregarContextoFluxo, type OpFluxo } from '@/lib/fluxo/carregar';
 import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
-import { ehTarefaDoFluxo, podeFazer, TAREFA, type Acao } from '@/lib/fluxo/passagens';
+import { podeFazer, TAREFA, type Acao } from '@/lib/fluxo/passagens';
+import { erroDataCartorio, instanteCartorio } from '@/lib/fluxo/cartorio';
+import { fecharConclusao } from '@/lib/fluxo/resumo-investimento';
+import { idsAConcluir, type Concluir } from '@/lib/fluxo/concluir-tarefas';
 
 /**
  * As passagens da operação depois do aceite (regras em lib/fluxo/passagens.ts).
@@ -39,9 +42,10 @@ type Passagem = {
   tarefas?: { titulo: string; descricao?: string; para: string | { perfil: string } }[];
   /**
    * Tarefas do fluxo que esta passagem resolve (pelo começo do título), de
-   * quem quer que sejam. 'todas' = a operação foi encerrada.
+   * quem quer que sejam. 'todas' = a operação foi encerrada; 'tudo' = foi
+   * finalizada e fecha também as tarefas criadas à mão (lib/fluxo/concluir-tarefas.ts).
    */
-  concluir: readonly string[] | 'todas';
+  concluir: Concluir;
 };
 
 async function preparar(
@@ -94,11 +98,7 @@ async function passar(supabase: Supa, op: OpFluxo, userId: string, p: Passagem):
     .select('id, titulo')
     .eq('operacao_id', op.id)
     .in('status', ['pendente', 'em_andamento']);
-  const resolve = (titulo: string) =>
-    p.concluir === 'todas'
-      ? ehTarefaDoFluxo(titulo)
-      : p.concluir.some((prefixo) => titulo.startsWith(prefixo));
-  const concluir = (abertas ?? []).filter((t) => resolve(t.titulo)).map((t) => t.id);
+  const concluir = idsAConcluir(abertas ?? [], p.concluir);
   if (concluir.length) {
     const { error } = await supabase
       .from('tarefas')
@@ -327,7 +327,8 @@ export async function decidirCompra(
   texto: string,
   documentoId: string | null,
 ): Promise<Result> {
-  const t = limpo(texto);
+  // O rascunho termina em "Conclusão:"; em branco, vai a decisão do botão.
+  const t = fecharConclusao(limpo(texto), decisao);
   if (!t) return { ok: false, error: 'Escreva o parecer de investimento.' };
   const pre = await preparar(
     operacaoId,
@@ -389,8 +390,12 @@ export async function agendarCartorio(operacaoId: string, d: DadosCartorio): Pro
   }
   const cartorio = limpo(d.cartorio);
   if (!cartorio) return { ok: false, error: 'Diga qual cartório.' };
-  const quando = new Date(`${d.quando}:00-03:00`);
-  if (Number.isNaN(quando.getTime())) return { ok: false, error: 'Data inválida.' };
+  const quando = instanteCartorio(d.quando);
+  if (!quando) return { ok: false, error: 'Data inválida.' };
+  // Achado 20 do teste de 22/12: aceitava a data de ontem e a tarefa já
+  // nascia vencida. A tela barra antes; aqui vale para quem chamar direto.
+  const passou = erroDataCartorio(d.quando, Date.now());
+  if (passou) return { ok: false, error: passou };
 
   const pre = await preparar(operacaoId, 'agendar_cartorio');
   if (!pre.ok) return pre;
@@ -437,7 +442,9 @@ export async function enviarParaPagamento(operacaoId: string): Promise<Result> {
   return passar(supabase, op, userId, {
     etapa: 'pagamento',
     responsavel: null,
-    concluir: [TAREFA.cartorio],
+    // Achado 20 (22/12): o "Cartório marcado" ficava aberto com o estagiário
+    // depois de a escritura subir. As duas tarefas de cartório fecham aqui.
+    concluir: [TAREFA.cartorio, TAREFA.cartorioMarcado],
     tarefas: [
       {
         titulo: `${TAREFA.pagamento}: ${op.cedente_nome}`,
@@ -456,6 +463,9 @@ export async function finalizarOperacao(operacaoId: string): Promise<Result> {
   return passar(supabase, op, userId, {
     etapa: 'finalizada',
     responsavel: null,
-    concluir: [TAREFA.pagamento],
+    // Achado 20 (22/12): operação paga ficava com pendência aberta. Finalizar
+    // fecha todas as abertas, inclusive as criadas à mão. Quem finaliza é
+    // admin ou gestão, que a RLS deixa fechar qualquer tarefa.
+    concluir: 'tudo',
   });
 }

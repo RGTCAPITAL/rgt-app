@@ -7,6 +7,8 @@ import { CalendarCheck, CalendarClock, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { TEXTO } from '@/components/ui/tons';
+import { hojeEmSaoPaulo } from '@/lib/datas';
+import { erroDataCartorio, minimoDoCampo } from '@/lib/fluxo/cartorio';
 import { agendarCartorio } from './fluxo-actions';
 
 export type CartorioMarcado = {
@@ -52,6 +54,12 @@ export function AgendaCartorio({
   const [pending, startTransition] = useTransition();
 
   function salvar() {
+    // Achado 20 (22/12): data que já passou é recusada antes de ir ao servidor.
+    const erro = erroDataCartorio(quando, Date.now());
+    if (erro) {
+      toast.error(erro);
+      return;
+    }
     startTransition(async () => {
       const r = await agendarCartorio(operacaoId, { quando, cartorio, endereco });
       if (!r.ok) {
@@ -103,6 +111,7 @@ export function AgendaCartorio({
           <span className="text-sm font-medium text-neutral-700">Dia e hora</span>
           <input
             type="datetime-local"
+            min={minimoDoCampo(hojeEmSaoPaulo())}
             value={quando}
             onChange={(e) => setQuando(e.target.value)}
             disabled={pending}

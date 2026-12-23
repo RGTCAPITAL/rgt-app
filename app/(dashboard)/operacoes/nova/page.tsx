@@ -3,11 +3,42 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { createClient } from '@/lib/supabase/server';
-import { NovaOperacaoForm } from './nova-operacao-form';
+import { createServiceClient } from '@/lib/supabase/service';
+import { NovaOperacaoForm, type LeadInicial } from './nova-operacao-form';
 import { iaConfigurada } from '@/lib/ia/client';
+import {
+  dadosDoBanco,
+  escolherProcesso,
+  type ProcessoDoBanco,
+} from '@/lib/operacoes/dados-do-banco';
 import type { Esfera } from '@/lib/tribunais';
 
 type Search = { lead_id?: string };
+
+const COLUNAS_PROCESSO =
+  'numero_processo, tribunal, esfera, ente_devedor_nome, natureza_credito, tipo_requisicao, valor_face, autuacao_data, vencimento_ano, cedente_cpf_provavel';
+
+/**
+ * O processo do Banco ligado a um credor do comercial (estagiário).
+ *
+ * A RLS de `prospeccao_precatorios` não deixa o comercial ler o Banco, então
+ * o processo embutido no lead volta vazio para ele. Aqui ele lê só as colunas
+ * acima, só do processo ligado a este credor, e só depois de o próprio lead
+ * passar pela RLS (o comercial só enxerga os credores dele). Sem a chave do
+ * servidor, segue sem o processo: o formulário usa o que o CRM tem.
+ */
+async function processosDoCredor(leadId: string): Promise<ProcessoDoBanco[]> {
+  try {
+    const { data } = await createServiceClient()
+      .from('prospeccao_precatorios')
+      .select(COLUNAS_PROCESSO)
+      .eq('lead_id', leadId)
+      .returns<ProcessoDoBanco[]>();
+    return data ?? [];
+  } catch {
+    return [];
+  }
+}
 
 export default async function NovaOperacaoPage({
   searchParams,
@@ -41,12 +72,16 @@ export default async function NovaOperacaoPage({
     .order('nome')
     .returns<{ id: string; nome: string; esfera: Esfera; uf: string | null; situacao: string }[]>();
 
-  // Se veio de um lead, pré-preenche cedente
-  let leadInicial: { id: string; nome: string; cpf: string } | null = null;
+  // Se veio de um lead ("Virar operação" no CRM), pré-preenche o cedente e
+  // tudo que o Banco já tem do processo (achado 9 do teste de 22/12).
+  let leadInicial: LeadInicial | null = null;
   if (lead_id) {
     const { data: lead } = await supabase
       .from('leads')
-      .select('id, nome, cpf_cnpj, status, operacao_id')
+      .select(
+        `id, nome, cpf_cnpj, status, operacao_id, numero_processo, valor_processo, ente_devedor,
+         processo:prospeccao_precatorios(${COLUNAS_PROCESSO})`,
+      )
       .eq('id', lead_id)
       .single<{
         id: string;
@@ -54,14 +89,28 @@ export default async function NovaOperacaoPage({
         cpf_cnpj: string | null;
         status: string;
         operacao_id: string | null;
+        numero_processo: string | null;
+        valor_processo: number | string | null;
+        ente_devedor: string | null;
+        processo: ProcessoDoBanco[] | null;
       }>();
 
     // Só permite se lead existe e ainda não virou operação
     if (lead && !lead.operacao_id && lead.status !== 'ganho') {
+      let processos = lead.processo ?? [];
+      if (!processos.length && usuario?.perfil?.slug === 'comercial') {
+        processos = await processosDoCredor(lead.id);
+      }
       leadInicial = {
         id: lead.id,
         nome: lead.nome,
         cpf: (lead.cpf_cnpj ?? '').length === 11 ? (lead.cpf_cnpj ?? '') : '',
+        ...dadosDoBanco({
+          lead,
+          processo: escolherProcesso(processos, lead.numero_processo),
+          entes: entes ?? [],
+          podeMunicipal,
+        }),
       };
     }
   }
@@ -74,7 +123,9 @@ export default async function NovaOperacaoPage({
           {/* Os 3 passos já aparecem logo abaixo; a frase só fica quando veio do CRM. */}
           {leadInicial && (
             <p className="mt-1 text-base text-neutral-700">
-              Dados de “{leadInicial.nome}”, vindos do CRM.
+              {leadInicial.veioDoBanco
+                ? `Dados de “${leadInicial.nome}” vindos do Banco: confira e complete.`
+                : `Dados de “${leadInicial.nome}”, vindos do CRM.`}
             </p>
           )}
         </div>

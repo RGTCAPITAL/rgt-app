@@ -19,7 +19,9 @@ import { PainelEtapa, type ParecerView } from './painel-etapa';
 import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
 import { acoesDisponiveis, comQuem, TAREFA } from '@/lib/fluxo/passagens';
 import { montarResumoInvestimento } from '@/lib/fluxo/resumo-investimento';
-import { montarRespostaEstagiario } from '@/lib/fluxo/resposta-estagiario';
+import { montarRespostaEstagiario, semAutor } from '@/lib/fluxo/resposta-estagiario';
+import { montarPendencias } from '@/lib/tarefas/pendencias';
+import { ListaPendencias } from './lista-pendencias';
 import {
   avaliarProposta,
   COLUNAS_FATOR_LOA,
@@ -305,12 +307,16 @@ export default async function OperacaoDetalhePage({
     autor: x.autor?.nome ?? null,
     documento: x.documento ? { id: x.documento.id, nome: x.documento.nome_original } : null,
   }));
-  const pedidoAberto =
-    (tarefas ?? []).find(
-      (t) =>
-        t.titulo.startsWith(TAREFA.pedidoDoJuridico) &&
-        ['pendente', 'em_andamento'].includes(t.status),
-    )?.descricao ?? null;
+  // O fluxo grava o pedido como "<nome do advogado>: <texto>". Na caixa do
+  // estagiário só o texto interessa (achado 16 de 22/12).
+  const tarefaPedido = (tarefas ?? []).find(
+    (t) =>
+      t.titulo.startsWith(TAREFA.pedidoDoJuridico) &&
+      ['pendente', 'em_andamento'].includes(t.status),
+  );
+  const pedidoAberto = tarefaPedido
+    ? semAutor(tarefaPedido.descricao, tarefaPedido.criado_por?.nome ?? null) || null
+    : null;
   // Volta do estagiário ao jurídico (achado 17 de 22/12): o pedido, a resposta
   // e os arquivos que chegaram desde o pedido, na caixa do advogado. Só monta
   // para quem decide o parecer: para os outros a caixa não aparece, então o
@@ -453,6 +459,18 @@ export default async function OperacaoDetalhePage({
     ['pendente', 'em_andamento'].includes(t.status),
   );
   const hojeIso = hojeEmSaoPaulo();
+  // As minhas primeiro e em destaque, cor pelo prazo, e o aviso "pronta para
+  // fechar" na tarefa de documentos com o checklist completo (achado 15).
+  const pendencias = montarPendencias({
+    tarefas: tarefasAbertas,
+    userId: user.id,
+    perfil: role,
+    hojeIso,
+    docs: {
+      cedenteCompleto: fluxo.ok && fluxo.ctx.cedenteCompleto,
+      certidoesCompletas: fluxo.ok && fluxo.ctx.certidoesCompletas,
+    },
+  });
 
   // Aceite: enquanto o credor não respondeu, a regra da due diligence e os
   // botões do cartão da proposta já dizem o que fazer.
@@ -748,30 +766,7 @@ export default async function OperacaoDetalhePage({
               {tarefasAbertas.length === 0 ? (
                 <p className="text-sm text-neutral-500">Nenhuma tarefa aberta</p>
               ) : (
-                <ul className="space-y-3">
-                  {tarefasAbertas.slice(0, 6).map((t) => {
-                    const atrasada = t.prazo !== null && t.prazo < hojeIso;
-                    return (
-                      <li key={t.id} className="text-sm leading-snug">
-                        <div className="text-neutral-900">{t.titulo}</div>
-                        <div className="mt-0.5 text-xs text-neutral-500">
-                          {t.destinatario?.nome ?? t.destinatario_perfil ?? 'Sem responsável'}
-                          {t.prazo && (
-                            <span className={cn(atrasada && 'font-medium text-red-700')}>
-                              {' '}
-                              · {atrasada ? 'venceu' : 'vence'} {fmtDataBR(t.prazo)}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                  {tarefasAbertas.length > 6 && (
-                    <li className="text-sm text-neutral-700">
-                      e mais {tarefasAbertas.length - 6} na aba Tarefas
-                    </li>
-                  )}
-                </ul>
+                <ListaPendencias itens={pendencias} />
               )}
               <div className="space-y-1 border-t border-neutral-100 pt-3">
                 {blocosDocs.map((b) => {

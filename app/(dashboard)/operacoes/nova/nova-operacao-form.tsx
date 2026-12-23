@@ -27,7 +27,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ComoFunciona } from '@/components/ui/como-funciona';
 import { Spinner } from '@/components/ui/spinner';
+import { ICONE } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
+import type { DadosDoBanco } from '@/lib/operacoes/dados-do-banco';
 import { UploadOficio } from './upload-oficio';
 
 type EnteDevedor = {
@@ -38,12 +40,25 @@ type EnteDevedor = {
   situacao: string;
 };
 
+/**
+ * Credor vindo do CRM ("Virar operação"). `passo1`/`passo2` trazem o que o
+ * Banco (ou o próprio CRM) já sabe do processo: lib/operacoes/dados-do-banco.ts.
+ */
+export type LeadInicial = {
+  id: string;
+  nome: string;
+  cpf: string;
+} & Partial<DadosDoBanco>;
+
 type Props = {
   entesDevedores: EnteDevedor[];
   podeMunicipal: boolean;
-  leadInicial?: { id: string; nome: string; cpf: string } | null;
+  leadInicial?: LeadInicial | null;
   iaConfigurada: boolean;
 };
+
+/** De onde veio um campo já preenchido ao abrir: do Banco ou do CRM. */
+type Origem = 'banco' | 'crm';
 
 type Step1State = {
   cedente_nome: string;
@@ -165,12 +180,19 @@ export function NovaOperacaoForm({
   iaConfigurada,
 }: Props) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [s1, setS1] = useState<Step1State>(
+  const [s1, setS1] = useState<Step1State>(() =>
     leadInicial
-      ? { ...initialStep1, cedente_nome: leadInicial.nome, cedente_cpf: fmtCPF(leadInicial.cpf) }
+      ? {
+          ...initialStep1,
+          cedente_nome: leadInicial.nome,
+          ...leadInicial.passo1,
+          cedente_cpf: fmtCPF(leadInicial.passo1?.cedente_cpf ?? leadInicial.cpf),
+        }
       : initialStep1,
   );
-  const [s2, setS2] = useState<Step2State>(initialStep2);
+  const [s2, setS2] = useState<Step2State>(() =>
+    leadInicial ? { ...initialStep2, ...leadInicial.passo2 } : initialStep2,
+  );
   const [aceite, setAceite] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erroServer, setErroServer] = useState<string | null>(null);
@@ -180,6 +202,20 @@ export function NovaOperacaoForm({
   // humano. A marca é o que separa "eu digitei isso" de "a IA sugeriu isso" na
   // hora de conferir a operação antes de enviar.
   const [origemIA, setOrigemIA] = useState<Set<string>>(new Set());
+  // Campos que já abriram preenchidos com o que o Banco (ou o CRM) sabe do
+  // credor (achado 9 do teste de 22/12). A marca some quando a pessoa edita o
+  // campo ou quando a leitura do ofício o preenche.
+  const [origemBanco, setOrigemBanco] = useState<Set<string>>(
+    () =>
+      new Set([
+        ...Object.keys(leadInicial?.passo1 ?? {}),
+        ...Object.keys(leadInicial?.passo2 ?? {}),
+      ]),
+  );
+  const origemInicial: Origem = leadInicial?.veioDoBanco ? 'banco' : 'crm';
+  /** Marca do campo: só enquanto ele continua com o valor que veio pronto. */
+  const doBanco = (campo: string, valor: string): Origem | undefined =>
+    origemBanco.has(campo) && valor !== '' ? origemInicial : undefined;
 
   useEffect(() => {
     if (rascunhoInicializado.current) return;
@@ -224,6 +260,7 @@ export function NovaOperacaoForm({
     limparRascunho();
     setS1(initialStep1);
     setS2(initialStep2);
+    setOrigemBanco(new Set());
     setStep(1);
     setErros({});
     toast.success('Rascunho descartado. Formulário limpo.');
@@ -255,12 +292,15 @@ export function NovaOperacaoForm({
   }, [s2.valor_principal, s2.valor_juros, s2.valor_selic]);
 
   function esquecerOrigemIA(chaves: string[]) {
-    setOrigemIA((prev) => {
+    const tirar = (prev: Set<string>) => {
       if (!chaves.some((k) => prev.has(k))) return prev;
       const next = new Set(prev);
       for (const k of chaves) next.delete(k);
       return next;
-    });
+    };
+    setOrigemIA(tirar);
+    // Editou à mão: também deixa de ser "do Banco".
+    setOrigemBanco(tirar);
   }
 
   function updateS1<K extends keyof Step1State>(key: K, value: Step1State[K]) {
@@ -317,6 +357,13 @@ export function NovaOperacaoForm({
 
     const chaves = Object.keys(patch);
     setOrigemIA((prev) => new Set([...prev, ...chaves]));
+    // O ofício preencheu: o campo passa a ser "do ofício", não mais "do Banco".
+    setOrigemBanco((prev) => {
+      if (!chaves.some((k) => prev.has(k))) return prev;
+      const next = new Set(prev);
+      for (const k of chaves) next.delete(k);
+      return next;
+    });
     setErros((e) => {
       const next = { ...e };
       for (const k of chaves) next[k] = '';
@@ -356,6 +403,10 @@ export function NovaOperacaoForm({
     }
     setStep(destino);
   }
+
+  // O Banco não separa principal de juros: o valor total entra no principal,
+  // com aviso, e os juros continuam para preencher.
+  const origemValor = doBanco('valor_principal', s2.valor_principal);
 
   function submeter() {
     setErroServer(null);
@@ -419,6 +470,7 @@ export function NovaOperacaoForm({
               placeholder="000.000.000-00"
               error={erros.cedente_cpf}
               daIA={origemIA.has('cedente_cpf')}
+              doBanco={doBanco('cedente_cpf', s1.cedente_cpf)}
               required
             />
             <FieldText
@@ -446,6 +498,7 @@ export function NovaOperacaoForm({
               placeholder="0000000-00.0000.0.00.0000"
               error={erros.numero_processo}
               daIA={origemIA.has('numero_processo')}
+              doBanco={doBanco('numero_processo', s1.numero_processo)}
               required
             />
             <FieldSelect
@@ -455,6 +508,7 @@ export function NovaOperacaoForm({
               options={TIPOS_ATIVO}
               error={erros.tipo}
               daIA={origemIA.has('tipo')}
+              doBanco={doBanco('tipo', s1.tipo)}
               required
             />
             <FieldSelect
@@ -464,6 +518,7 @@ export function NovaOperacaoForm({
               options={NATUREZAS}
               error={erros.natureza}
               daIA={origemIA.has('natureza')}
+              doBanco={doBanco('natureza', s1.natureza)}
               required
             />
             <FieldSelect
@@ -473,6 +528,7 @@ export function NovaOperacaoForm({
               options={esferasVisiveis}
               error={erros.esfera}
               daIA={origemIA.has('esfera')}
+              doBanco={doBanco('esfera', s1.esfera)}
               required
             />
             <FieldSelect
@@ -482,6 +538,7 @@ export function NovaOperacaoForm({
               options={tribunaisDisponiveis.map((t) => ({ value: t, label: t }))}
               error={erros.tribunal}
               daIA={origemIA.has('tribunal')}
+              doBanco={doBanco('tribunal', s1.tribunal)}
               required
               disabled={!s1.esfera}
               hint={!s1.esfera ? 'Selecione a esfera primeiro' : undefined}
@@ -496,6 +553,7 @@ export function NovaOperacaoForm({
               }))}
               error={erros.ente_devedor_id}
               daIA={origemIA.has('ente_devedor_id')}
+              doBanco={doBanco('ente_devedor_id', s1.ente_devedor_id)}
               required
               disabled={!s1.esfera}
               hint={!s1.esfera ? 'Selecione a esfera primeiro' : undefined}
@@ -544,6 +602,7 @@ export function NovaOperacaoForm({
               type="date"
               error={erros.data_autuacao}
               daIA={origemIA.has('data_autuacao')}
+              doBanco={doBanco('data_autuacao', s1.data_autuacao)}
               hint="Do processo originário, não do precatório."
             />
             <FieldText
@@ -562,6 +621,7 @@ export function NovaOperacaoForm({
               placeholder="Ex: 2027"
               error={erros.loa}
               daIA={origemIA.has('loa')}
+              doBanco={doBanco('loa', s1.loa)}
             />
           </CardContent>
         </Card>
@@ -581,6 +641,12 @@ export function NovaOperacaoForm({
                   onChange={(v) => updateS2('valor_principal', v)}
                   error={erros.valor_principal}
                   daIA={origemIA.has('valor_principal')}
+                  doBanco={origemValor}
+                  hint={
+                    origemValor
+                      ? `Valor total no ${origemValor === 'banco' ? 'Banco' : 'CRM'}. Confira com o ofício.`
+                      : undefined
+                  }
                   required
                 />
                 <FieldText
@@ -970,6 +1036,20 @@ function SeloIA() {
   );
 }
 
+/**
+ * Marca que o campo abriu preenchido com o que o Banco (ou o CRM) já sabe do
+ * credor. Some quando a pessoa edita: quem mexeu assumiu o valor.
+ */
+function SeloBanco({ origem }: { origem: Origem }) {
+  return (
+    <span
+      className={`ml-1.5 inline-flex items-center rounded px-1.5 py-0.5 align-middle text-xs font-medium ${origem === 'banco' ? ICONE.banco : ICONE.crm}`}
+    >
+      {origem === 'banco' ? 'do Banco' : 'do CRM'}
+    </span>
+  );
+}
+
 function FieldText({
   label,
   value,
@@ -982,6 +1062,7 @@ function FieldText({
   opcional,
   className,
   daIA,
+  doBanco,
 }: {
   label: string;
   value: string;
@@ -994,6 +1075,7 @@ function FieldText({
   opcional?: boolean;
   className?: string;
   daIA?: boolean;
+  doBanco?: Origem;
 }) {
   const id = useMemo(() => `f-${label.replace(/\W+/g, '-').toLowerCase()}`, [label]);
   return (
@@ -1003,6 +1085,7 @@ function FieldText({
         {required && <span className="text-red-600"> *</span>}
         {opcional && <MarcaOpcional />}
         {daIA && <SeloIA />}
+        {doBanco && <SeloBanco origem={doBanco} />}
       </Label>
       <Input
         id={id}
@@ -1029,6 +1112,7 @@ function FieldSelect({
   opcional,
   disabled,
   daIA,
+  doBanco,
 }: {
   label: string;
   value: string;
@@ -1040,6 +1124,7 @@ function FieldSelect({
   opcional?: boolean;
   disabled?: boolean;
   daIA?: boolean;
+  doBanco?: Origem;
 }) {
   const id = useMemo(() => `s-${label.replace(/\W+/g, '-').toLowerCase()}`, [label]);
   return (
@@ -1049,6 +1134,7 @@ function FieldSelect({
         {required && <span className="text-red-600"> *</span>}
         {opcional && <MarcaOpcional />}
         {daIA && <SeloIA />}
+        {doBanco && <SeloBanco origem={doBanco} />}
       </Label>
       <select
         id={id}

@@ -482,9 +482,9 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
               <AlertDialogHeader>
                 <AlertDialogTitle>Converter em operação?</AlertDialogTitle>
                 <AlertDialogDescription className="text-neutral-700">
-                  Abre o formulário de nova operação já com nome e CPF de
-                  <strong className="text-neutral-900"> {lead.nome}</strong>. Ao salvar, o credor
-                  vira <strong>ganho</strong>.
+                  Abre o formulário de nova operação já com os dados que temos de
+                  <strong className="text-neutral-900"> {lead.nome}</strong> (processo, devedor e
+                  valor). Ao salvar, o credor vira <strong>ganho</strong>.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

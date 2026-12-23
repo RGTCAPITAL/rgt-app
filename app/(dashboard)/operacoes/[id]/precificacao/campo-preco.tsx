@@ -16,6 +16,7 @@ import {
   type PrecoSugerido,
   type SituacaoProposta,
 } from '@/lib/precificacao/desagio';
+import { corDoPreco, dentroDaFaixa } from '@/lib/precificacao/passos-proposta';
 import { salvarPrecoProposto } from './actions';
 
 /**
@@ -61,9 +62,15 @@ export function CampoPreco({
   loa,
   desagio,
   variante = 'pagina',
+  destaque = false,
 }: {
   /** 'painel': cartões e botão grande, no topo da operação (desenho da Lajedo). */
   variante?: 'pagina' | 'painel';
+  /**
+   * No 'painel': "Negociar valores" vira o botão principal (preto). Usado
+   * enquanto não há preço, quando negociar é o passo da vez (achado 11).
+   */
+  destaque?: boolean;
   operacaoId: string;
   precoAtual: number | null;
   justificativaAtual: string | null;
@@ -100,13 +107,9 @@ export function CampoPreco({
   // Dentro da faixa o preço saiu do percentual da LOA (o mínimo, o máximo ou
   // qualquer ponto entre eles): o fator vai junto. Fora dela o preço é de
   // quem digitou, e dizer que veio do percentual seria mentira.
-  const dentroDaFaixa =
-    faixa !== null &&
-    valorDigitado !== null &&
-    valorDigitado >= faixa.precoMin - 0.005 &&
-    valorDigitado <= faixa.precoMax + 0.005;
-  const fatorParaSalvar = sugerido && dentroDaFaixa ? sugerido.fator.id : null;
-  const foraDaFaixa = faixa !== null && valorDigitado !== null && !dentroDaFaixa;
+  const naFaixa = dentroDaFaixa(valorDigitado, faixa) === true;
+  const fatorParaSalvar = sugerido && naFaixa ? sugerido.fator.id : null;
+  const foraDaFaixa = faixa !== null && valorDigitado !== null && !naFaixa;
   // % da base de negociação (líquido ou face), na mesma régua da faixa.
   const pctDaBase =
     sugerido && valorDigitado !== null && sugerido.valorBase > 0
@@ -163,6 +166,15 @@ export function CampoPreco({
         ? `${((v / liquido) * 100).toFixed(2)}% do líquido cedível`
         : undefined;
     const situacao = desagio.situacao;
+    // Achado 10: verde = preço salvo dentro da faixa (ou aceito); vermelho =
+    // fora da faixa (ou recusado). Os outros dois quadros ficam neutros.
+    const cor = corDoPreco({ preco: precoAtual, faixa, aceito: precoAceito });
+    const quadroPagamento =
+      cor === 'verde'
+        ? { caixa: 'bg-green-50', numero: 'text-green-700' }
+        : cor === 'vermelho'
+          ? { caixa: 'bg-red-50', numero: 'text-red-700' }
+          : { caixa: 'border border-neutral-200 bg-neutral-50', numero: 'text-neutral-900' };
     return (
       <div className="space-y-4">
         {situacao.situacao === 'sem_fator' && (
@@ -177,15 +189,15 @@ export function CampoPreco({
           </p>
         )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-xl bg-sky-50 p-4">
+          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
             <div className="text-sm text-neutral-700">Valor líquido cedível</div>
-            <div className="mt-1 text-xl font-semibold text-sky-700 tabular-nums">
+            <div className="mt-1 text-xl font-semibold text-neutral-900 tabular-nums">
               {liquido !== null ? fmtBRL(liquido) : '—'}
             </div>
           </div>
-          <div className="rounded-xl bg-green-50 p-4">
+          <div className={`rounded-xl p-4 ${quadroPagamento.caixa}`}>
             <div className="text-sm text-neutral-700">Pagamento ao cedente</div>
-            <div className="mt-1 text-xl font-semibold text-green-700 tabular-nums">
+            <div className={`mt-1 text-xl font-semibold tabular-nums ${quadroPagamento.numero}`}>
               {precoAtual !== null ? fmtBRL(precoAtual) : '—'}
             </div>
             <div className="mt-1 text-sm text-neutral-600">
@@ -196,9 +208,9 @@ export function CampoPreco({
                   : 'a definir'}
             </div>
           </div>
-          <div className="rounded-xl bg-amber-50 p-4">
+          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
             <div className="text-sm text-neutral-700">Faixa de oferta</div>
-            <div className="mt-1 text-xl font-semibold text-amber-700 tabular-nums">
+            <div className="mt-1 text-xl font-semibold text-neutral-900 tabular-nums">
               {faixa ? `${fmtPercentual(faixa.minPct)} a ${fmtPercentual(faixa.maxPct)}` : '—'}
             </div>
             <div className="mt-1 text-sm text-neutral-600 tabular-nums">
@@ -210,7 +222,7 @@ export function CampoPreco({
         </div>
         {podeEditar && precoAceito !== true && (
           <Button
-            variant="outline"
+            variant={destaque ? 'default' : 'outline'}
             onClick={() => setEditando(true)}
             className="h-12 w-full text-base"
           >
@@ -292,7 +304,13 @@ export function CampoPreco({
   }
 
   const pctAtual = pctDaBase ?? pctDigitado;
-  const corValor = foraDaFaixa ? 'text-amber-700' : 'text-green-700';
+  // Achado 10: vermelho fora da faixa, verde dentro, neutro quando não dá
+  // para julgar (sem faixa cadastrada ou campo vazio).
+  const corValor = foraDaFaixa
+    ? 'text-red-700'
+    : faixa && valorDigitado !== null
+      ? 'text-green-700'
+      : 'text-neutral-900';
 
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-5">
@@ -369,7 +387,7 @@ export function CampoPreco({
           )}
 
           {foraDaFaixa && faixa && (
-            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
               Fora da faixa de oferta ({fmtBRL(faixa.precoMin)} a {fmtBRL(faixa.precoMax)}).{' '}
               {verTeto ? 'Explique o motivo ao lado.' : 'Ajuste pra dentro da faixa.'}
             </p>

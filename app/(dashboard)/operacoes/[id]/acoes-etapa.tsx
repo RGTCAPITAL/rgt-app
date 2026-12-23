@@ -39,6 +39,11 @@ type Props = {
   variante?: 'botao' | 'resposta';
   /** Na variante 'resposta': quem toca a proposta (o jurídico só lê). */
   podeResponder?: boolean;
+  /**
+   * Na precificação: "Enviei a proposta ao credor" como botão principal
+   * (preto) ou secundário (contorno), conforme o passo da vez (achado 11).
+   */
+  destaque?: boolean;
 };
 
 function fmtBRL(v: number): string {
@@ -53,6 +58,7 @@ export function AcoesEtapa({
   precoProposto,
   variante = 'botao',
   podeResponder = true,
+  destaque = true,
 }: Props) {
   const [modalOpen, setModalOpen] = useState(false);
   const [novaEtapa, setNovaEtapa] = useState<Etapa | ''>('');
@@ -139,6 +145,7 @@ export function AcoesEtapa({
           <p className="text-center text-sm text-neutral-700">Defina o preço primeiro.</p>
         )}
         <Button
+          variant={destaque ? 'default' : 'outline'}
           disabled={pending || !temPreco}
           onClick={marcarEnviada}
           className="h-12 w-full text-base font-semibold"
@@ -159,6 +166,7 @@ export function AcoesEtapa({
         {!temPreco && (
           <p className="text-center text-sm text-neutral-700">Defina o preço primeiro.</p>
         )}
+        {/* Sim em verde, não em vermelho (achado 10 do teste de 22/12). */}
         <div className="grid grid-cols-2 gap-3">
           {/* Aceitar confirma o valor que já está salvo. */}
           <AlertDialog>
@@ -167,7 +175,10 @@ export function AcoesEtapa({
               render={
                 <button
                   type="button"
-                  className={cn(buttonVariants(), 'h-12 text-base disabled:opacity-40')}
+                  className={cn(
+                    buttonVariants({ variant: 'sim' }),
+                    'h-12 text-base disabled:opacity-40',
+                  )}
                 />
               }
             >
@@ -187,7 +198,9 @@ export function AcoesEtapa({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                <AlertDialogAction onClick={aceitarValorAtual}>Confirmar aceite</AlertDialogAction>
+                <AlertDialogAction variant="sim" onClick={aceitarValorAtual}>
+                  Confirmar aceite
+                </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
@@ -200,7 +213,7 @@ export function AcoesEtapa({
                 <button
                   type="button"
                   className={cn(
-                    buttonVariants({ variant: 'destructive' }),
+                    buttonVariants({ variant: 'nao' }),
                     'h-12 text-base disabled:opacity-40',
                   )}
                 />
@@ -219,7 +232,7 @@ export function AcoesEtapa({
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Voltar</AlertDialogCancel>
-                <AlertDialogAction variant="destructive" onClick={registrarRecusa}>
+                <AlertDialogAction variant="nao" onClick={registrarRecusa}>
                   Sim, registrar recusa
                 </AlertDialogAction>
               </AlertDialogFooter>

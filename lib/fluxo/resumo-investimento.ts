@@ -140,3 +140,15 @@ export function montarResumoInvestimento(d: DadosResumo): {
 
   return { blocos, texto };
 }
+
+/**
+ * O rascunho termina em "Conclusão:" para o Renato completar. Se ele decide
+ * sem escrever nada ali, a conclusão é o botão que ele clicou: sem isso o
+ * parecer ficava gravado com a conclusão em branco (teste de 23/12/2026).
+ * Conclusão escrita, ou texto sem essa linha no fim, volta como veio.
+ */
+export function fecharConclusao(texto: string, decisao: 'aprovado' | 'reprovado'): string {
+  const t = texto.trimEnd();
+  if (!/(^|\n)Conclusão:$/.test(t)) return texto;
+  return `${t} ${decisao === 'aprovado' ? 'compra aprovada.' : 'compra não aprovada.'}`;
+}

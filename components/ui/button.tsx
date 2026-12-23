@@ -18,6 +18,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        // Botões de sim/não (achado 10 do teste de 22/12): verde e vermelho comuns.
+        sim: "bg-green-700 text-white hover:bg-green-800 focus-visible:border-green-700 focus-visible:ring-green-700/30",
+        nao: "bg-red-700 text-white hover:bg-red-800 focus-visible:border-red-700 focus-visible:ring-red-700/30",
       },
       size: {
         default:
