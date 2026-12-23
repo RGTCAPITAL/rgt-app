@@ -216,7 +216,7 @@ function TabDetalhes({
         <h3 className="mb-3 text-base font-semibold text-neutral-900">
           Na data-base ({fmtData(op.data_base)})
         </h3>
-        <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
           <Tile
             label="Valor principal"
             value={fmtBRL(op.valor_principal)}
@@ -234,7 +234,7 @@ function TabDetalhes({
           />
           <Tile label="Valor total do crédito" value={fmtBRL(totalBase)} cor="azul" />
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
           <Tile
             label="Meses RRA"
             canto={`IR: ${op.rra_ativo ? 'Sim' : 'Não'}`}
@@ -267,7 +267,7 @@ function TabDetalhes({
           </p>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
               <Tile
                 label="Valor principal"
                 value={fmtBRL(hoje(op.valor_principal))}
@@ -288,7 +288,7 @@ function TabDetalhes({
               />
               <Tile label="Valor total do crédito" value={fmtBRL(a.total)} cor="verde" />
             </div>
-            <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-3 grid grid-cols-1 gap-3 min-[440px]:grid-cols-2">
               <Tile
                 label="Valor de honorários"
                 value={fmtBRL(a.honorarios)}

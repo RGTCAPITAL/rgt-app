@@ -32,6 +32,7 @@ import { TEXTO } from '@/components/ui/tons';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { blocoAtual, destaqueDaEtapa } from '@/lib/fluxo/acao-principal';
+import { analistaPadrao } from '@/lib/fluxo/mudar-etapa';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import {
   juntarPedido,
@@ -179,9 +180,7 @@ export function PainelEtapa(p: Props) {
     setJuridicoVisto(p.juridicoAtualId);
     setAdvogado(p.juridicoAtualId ?? '');
   }
-  const [analista, setAnalista] = useState(
-    p.analistas.find((a) => /renato/i.test(a.nome))?.id ?? p.analistas[0]?.id ?? '',
-  );
+  const [analista, setAnalista] = useState(analistaPadrao(p.analistas) ?? '');
   const [restricao, setRestricao] = useState(false);
   const inputArquivo = useRef<HTMLInputElement>(null);
   const inputPedido = useRef<HTMLInputElement>(null);

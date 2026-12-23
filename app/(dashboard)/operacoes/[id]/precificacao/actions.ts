@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
+import { reabreResposta } from '@/lib/precificacao/passos-proposta';
 import {
   COLUNAS_FATOR_LOA,
   fatorDaLinha,
@@ -30,7 +31,8 @@ type Result = { ok: true } | { ok: false; error: string };
  * a não guardar o número.
  *
  * Aqui só o preço é gravado. A resposta do credor continua sendo assunto de
- * `registrarAceite`, na etapa certa.
+ * `registrarAceite`, na etapa certa. A exceção é a recusa: um valor diferente é
+ * outra proposta, e a resposta dele volta a ficar em aberto.
  */
 
 /** Etapas em que faz sentido definir ou revisar preço. */
@@ -83,12 +85,13 @@ export async function salvarPrecoProposto(
 
   const { data: op } = await supabase
     .from('operacoes')
-    .select(`etapa_atual, preco_aceito, percentual_aquisicao, ${COLUNAS_CALCULO}`)
+    .select(`etapa_atual, preco_aceito, preco_proposto, percentual_aquisicao, ${COLUNAS_CALCULO}`)
     .eq('id', operacaoId)
     .single<
       OperacaoParaCalculo & {
         etapa_atual: string;
         preco_aceito: boolean | null;
+        preco_proposto: number | null;
         percentual_aquisicao: number | null;
       }
     >();
@@ -190,6 +193,9 @@ export async function salvarPrecoProposto(
     preco_proposto_por: preco === null ? null : user.id,
     preco_justificativa: justificativa?.trim() || null,
     fator_loa_id: preco === null ? null : fatorLoaId,
+    ...(reabreResposta({ aceito: op.preco_aceito, antes: op.preco_proposto, novo: preco }) && {
+      preco_aceito: null,
+    }),
   });
   if (!gravou.ok) return { ok: false, error: 'Não consegui salvar o preço. Tente de novo.' };
 

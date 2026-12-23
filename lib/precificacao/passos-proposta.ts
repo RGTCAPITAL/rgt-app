@@ -44,6 +44,24 @@ export function corDoPreco({
   return dentro ? 'verde' : 'vermelho';
 }
 
+/**
+ * O credor recusou e o preço salvo é outro: é uma proposta nova, e a resposta
+ * dele volta a ficar em aberto. Antes a operação travava na recusa (achado 22
+ * do teste de 23/12). Salvar o mesmo valor (só o motivo mudou) não reabre.
+ */
+export function reabreResposta({
+  aceito,
+  antes,
+  novo,
+}: {
+  aceito: boolean | null;
+  antes: number | null;
+  novo: number | null;
+}): boolean {
+  if (aceito !== false || novo === null) return false;
+  return antes === null || Math.abs(novo - antes) > TOLERANCIA;
+}
+
 export type PassoProposta = 1 | 2 | 3;
 
 /** Sem preço: passo 1. Com preço e sem proposta gerada: 2. Gerada: 3. */

@@ -16,7 +16,7 @@ import {
   type PrecoSugerido,
   type SituacaoProposta,
 } from '@/lib/precificacao/desagio';
-import { corDoPreco, dentroDaFaixa } from '@/lib/precificacao/passos-proposta';
+import { corDoPreco, dentroDaFaixa, reabreResposta } from '@/lib/precificacao/passos-proposta';
 import { salvarPrecoProposto } from './actions';
 
 /**
@@ -68,7 +68,8 @@ export function CampoPreco({
   variante?: 'pagina' | 'painel';
   /**
    * No 'painel': "Negociar valores" vira o botão principal (preto). Usado
-   * enquanto não há preço, quando negociar é o passo da vez (achado 11).
+   * enquanto não há preço (achado 11) ou depois da recusa (achado 22), quando
+   * negociar é o passo da vez.
    */
   destaque?: boolean;
   operacaoId: string;
@@ -146,7 +147,13 @@ export function CampoPreco({
         toast.error(res.error);
         return;
       }
-      toast.success(valorDigitado === null ? 'Preço removido' : 'Preço salvo');
+      toast.success(
+        valorDigitado === null
+          ? 'Preço removido'
+          : reabreResposta({ aceito: precoAceito, antes: precoAtual, novo: valorDigitado })
+            ? 'Preço novo salvo. Mande a proposta ao credor.'
+            : 'Preço salvo',
+      );
       setEditando(false);
       router.refresh();
     });

@@ -79,7 +79,7 @@ export function PainelProposta({
       loa={loa}
       desagio={desagio}
       variante="painel"
-      destaque={comPassos && preco.atual === null}
+      destaque={(comPassos && preco.atual === null) || preco.aceito === false}
     />
   );
 

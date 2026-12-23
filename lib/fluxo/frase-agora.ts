@@ -61,6 +61,8 @@ export function fraseAgora(s: SituacaoAgora): string | null {
       return 'Há um pedido com o estagiário. Volta para você quando ele responder.';
   }
   if (s.perfil === 'juridico') return nada;
+  if (s.etapa === 'aceite' && s.precoAceito === false)
+    return 'O credor recusou este preço. Negocie outro valor e mande uma proposta nova.';
 
   if (s.perfil === 'comercial') {
     if (ddJuridica && s.comAdvogado)

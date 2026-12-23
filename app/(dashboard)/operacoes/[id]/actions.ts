@@ -2,9 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { indiceEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
+import { indiceEtapa, labelEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
 import { veSoOSeu } from '@/lib/auth/perfis';
 import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
+import { idsAConcluir } from '@/lib/fluxo/concluir-tarefas';
+import { analistaPadrao, comQuemFica, tarefasQueFecham } from '@/lib/fluxo/mudar-etapa';
+import { TAREFA } from '@/lib/fluxo/passagens';
 
 type ChangeEtapaResult = { ok: true } | { ok: false; error: string };
 
@@ -34,9 +37,18 @@ export async function mudarEtapa(
 
   const { data: op, error: opError } = await supabase
     .from('operacoes')
-    .select('etapa_atual, preco_aceito, preco_proposto')
+    .select(
+      'etapa_atual, preco_aceito, preco_proposto, cedente_nome, juridico_id, juridico:usuarios!operacoes_juridico_id_fkey(ativo)',
+    )
     .eq('id', operacaoId)
-    .single<{ etapa_atual: string; preco_aceito: boolean | null; preco_proposto: number | null }>();
+    .single<{
+      etapa_atual: string;
+      preco_aceito: boolean | null;
+      preco_proposto: number | null;
+      cedente_nome: string;
+      juridico_id: string | null;
+      juridico: { ativo: boolean } | null;
+    }>();
 
   if (opError || !op) return { ok: false, error: 'Operação não encontrada.' };
 
@@ -69,11 +81,22 @@ export async function mudarEtapa(
   // proposto fica, pra servir de ponto de partida.
   const voltando =
     indiceEtapa(novaEtapa) >= 0 && indiceEtapa(novaEtapa) < indiceEtapa(op.etapa_atual);
-  const update: Record<string, unknown> = { etapa_atual: novaEtapa };
+  // A etapa nova diz com quem a operação fica (achado 21 de 23/12).
+  // Advogado com a conta desativada não recebe: a tela pede para escolher outro.
+  const advogado = op.juridico?.ativo ? op.juridico_id : null;
+  const fica = comQuemFica(novaEtapa, {
+    juridicoId: advogado,
+    analistaId:
+      novaEtapa === 'analise_investimento' ? await quemDecideACompra(supabase, operacaoId) : null,
+  });
+  const update: Record<string, unknown> = {
+    etapa_atual: novaEtapa,
+    responsavel_atual_id: fica.responsavel,
+  };
   if (voltando && (novaEtapa === 'precificacao' || novaEtapa === 'aceite')) {
     update.preco_aceito = null;
-    update.responsavel_atual_id = null;
   }
+  if (novaEtapa === 'due_diligence_juridica') update.juridico_id = advogado;
 
   const { error: updateError } = await supabase
     .from('operacoes')
@@ -94,9 +117,72 @@ export async function mudarEtapa(
     }
   }
 
+  // A etapa já mudou: daqui para baixo falha só vai para o log.
+  const { data: tarefas } = await supabase
+    .from('tarefas')
+    .select('id, titulo, destinatario_id')
+    .eq('operacao_id', operacaoId)
+    .in('status', ['pendente', 'em_andamento'])
+    .returns<{ id: string; titulo: string; destinatario_id: string | null }[]>();
+  const abertas = tarefas ?? [];
+  const fechar = idsAConcluir(abertas, tarefasQueFecham(op.etapa_atual, novaEtapa));
+  if (fechar.length) {
+    const { error } = await supabase
+      .from('tarefas')
+      .update({
+        status: 'concluida',
+        concluida_em: new Date().toISOString(),
+        concluida_por_id: user.id,
+      })
+      .in('id', fechar);
+    if (error) console.error('[etapa] falha ao concluir tarefas:', error.message);
+  }
+
+  // Advogado e analista sabem pela tarefa (o banco avisa no sino).
+  const jaTem = abertas.some(
+    (t) => t.destinatario_id === fica.responsavel && t.titulo.startsWith(`${fica.tarefa}:`),
+  );
+  if (fica.tarefa && !jaTem) {
+    const { error } = await supabase.from('tarefas').insert({
+      operacao_id: operacaoId,
+      titulo: `${fica.tarefa}: ${op.cedente_nome}`,
+      descricao: obsTrim || `A operação foi movida para ${labelEtapa(novaEtapa)}.`,
+      criado_por_id: user.id,
+      destinatario_id: fica.responsavel,
+    });
+    if (error) console.error('[etapa] falha ao criar a tarefa:', error.message);
+  }
+
   revalidatePath(`/operacoes/${operacaoId}`);
   revalidatePath('/operacoes');
+  revalidatePath('/tarefas');
   return { ok: true };
+}
+
+/** Quem recebeu a última análise desta operação; sem ele, o padrão da tela. */
+async function quemDecideACompra(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  operacaoId: string,
+): Promise<string | null> {
+  const [{ data: ultima }, { data: admins }] = await Promise.all([
+    supabase
+      .from('tarefas')
+      .select('destinatario_id')
+      .eq('operacao_id', operacaoId)
+      .like('titulo', `${TAREFA.analise}:%`)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle<{ destinatario_id: string | null }>(),
+    supabase
+      .from('usuarios')
+      .select('id, nome, perfil:perfis!inner(slug)')
+      .eq('ativo', true)
+      .eq('perfil.slug', 'admin')
+      .order('nome')
+      .returns<{ id: string; nome: string | null }[]>(),
+  ]);
+  const ativos = admins ?? [];
+  return ativos.find((a) => a.id === ultima?.destinatario_id)?.id ?? analistaPadrao(ativos);
 }
 
 export async function registrarAceite(
@@ -133,17 +219,16 @@ export async function registrarAceite(
   }
 
   // O preço é definido no painel da proposta (salvarPrecoProposto), que confere
-  // a faixa de oferta da LOA. Aqui o broker só confirma o que já está salvo:
-  // mandar outro número por este caminho pularia a faixa.
+  // a faixa de oferta da LOA. Aqui só se confirma o que já está salvo: outro
+  // número (tela aberta antes de uma nova negociação) pularia a faixa.
   if (
-    veSoOSeu(role) &&
     precoProposto !== null &&
     op.preco_proposto !== null &&
     Math.abs(precoProposto - op.preco_proposto) > 0.005
   ) {
     return {
       ok: false,
-      error: 'Ajuste o preço no painel da proposta antes de registrar o aceite.',
+      error: 'O preço mudou desde que a tela foi aberta. Atualize a página e confira.',
     };
   }
   if (veSoOSeu(role) && op.preco_proposto === null && aceitou) {

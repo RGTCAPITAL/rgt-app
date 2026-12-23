@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { corDoPreco, dentroDaFaixa, gerouParaEstePreco, passoDaProposta } from './passos-proposta';
+import {
+  corDoPreco,
+  dentroDaFaixa,
+  gerouParaEstePreco,
+  passoDaProposta,
+  reabreResposta,
+} from './passos-proposta';
 
 /** Faixa fictícia: de R$ 300.000,00 a R$ 350.000,50. */
 const FAIXA = { precoMin: 300000, precoMax: 350000.5 };
@@ -103,5 +109,23 @@ describe('gerouParaEstePreco', () => {
     expect(gerouParaEstePreco('', 0)).toBe(false);
     expect(gerouParaEstePreco('   ', 0)).toBe(false);
     expect(gerouParaEstePreco('abc', 320000)).toBe(false);
+  });
+});
+
+describe('reabreResposta', () => {
+  it('recusado e com outro valor: volta a esperar o credor', () => {
+    expect(reabreResposta({ aceito: false, antes: 300000, novo: 305000 })).toBe(true);
+    expect(reabreResposta({ aceito: false, antes: 300000, novo: 300000.01 })).toBe(true);
+    expect(reabreResposta({ aceito: false, antes: null, novo: 300000 })).toBe(true);
+  });
+
+  it('mesmo valor, ou apagar o valor, não apaga a recusa', () => {
+    expect(reabreResposta({ aceito: false, antes: 300000, novo: 300000 })).toBe(false);
+    expect(reabreResposta({ aceito: false, antes: 300000, novo: null })).toBe(false);
+  });
+
+  it('sem recusa não há o que reabrir', () => {
+    expect(reabreResposta({ aceito: null, antes: 300000, novo: 305000 })).toBe(false);
+    expect(reabreResposta({ aceito: true, antes: 300000, novo: 305000 })).toBe(false);
   });
 });

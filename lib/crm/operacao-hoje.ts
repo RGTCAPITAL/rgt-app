@@ -59,12 +59,10 @@ export function esperaDaOperacao(op: OperacaoLida, pessoaId: string): EsperaOper
           titulo: 'Enviar para o jurídico',
           detalhe: 'O credor aceitou. Escolha o advogado.',
         };
-      // Recusou: a operação não deixa registrar outra resposta até a gestão
-      // voltar a etapa para refazer a proposta.
       if (op.preco_aceito === false)
         return {
           titulo: 'Proposta recusada',
-          detalhe: 'O credor recusou o preço. Combine com a gestão se vale mandar outra proposta.',
+          detalhe: 'O credor recusou o preço. Negocie outro valor e mande uma proposta nova.',
         };
       return {
         titulo: 'Registrar a resposta',

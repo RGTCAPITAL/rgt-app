@@ -110,7 +110,7 @@ export function AcoesEtapa({
   function registrarRecusa() {
     setErro(null);
     startTransition(async () => {
-      const res = await registrarAceite(operacaoId, false, null);
+      const res = await registrarAceite(operacaoId, false, precoProposto);
       if (!res.ok) {
         setErro(res.error);
         toast.error(res.error);
@@ -158,16 +158,18 @@ export function AcoesEtapa({
     );
   }
 
-  // Resposta do credor: dentro do cartão da proposta, só enquanto ninguém respondeu.
+  // Resposta do credor: dentro do cartão da proposta, até ele aceitar. Depois
+  // da recusa sobra o aceite, para quando ele volta atrás no mesmo valor.
   if (variante === 'resposta') {
-    if (!podeResponder || !emAceite || precoAceito !== null) return null;
+    if (!podeResponder || !emAceite || precoAceito === true) return null;
+    const recusou = precoAceito === false;
     return (
       <div className="space-y-2">
         {!temPreco && (
           <p className="text-center text-sm text-neutral-700">Defina o preço primeiro.</p>
         )}
         {/* Sim em verde, não em vermelho (achado 10 do teste de 22/12). */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className={cn('grid gap-3', !recusou && 'grid-cols-2')}>
           {/* Aceitar confirma o valor que já está salvo. */}
           <AlertDialog>
             <AlertDialogTrigger
@@ -176,14 +178,14 @@ export function AcoesEtapa({
                 <button
                   type="button"
                   className={cn(
-                    buttonVariants({ variant: 'sim' }),
+                    buttonVariants({ variant: recusou ? 'outline' : 'sim' }),
                     'h-12 text-base disabled:opacity-40',
                   )}
                 />
               }
             >
               {pending ? <Spinner /> : <Check className="size-5" />}
-              Aceitar proposta
+              {recusou ? 'O credor voltou atrás e aceitou' : 'Aceitar proposta'}
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
@@ -205,39 +207,40 @@ export function AcoesEtapa({
             </AlertDialogContent>
           </AlertDialog>
 
-          {/* Recusa não tem desfazer pela tela: pede confirmação. */}
-          <AlertDialog>
-            <AlertDialogTrigger
-              disabled={pending}
-              render={
-                <button
-                  type="button"
-                  className={cn(
-                    buttonVariants({ variant: 'nao' }),
-                    'h-12 text-base disabled:opacity-40',
-                  )}
-                />
-              }
-            >
-              {pending ? <Spinner /> : <X className="size-5" />}
-              Recusar proposta
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Registrar recusa do credor?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  A operação fica marcada como <strong>recusada pelo credor</strong>. Não dá para
-                  desfazer por aqui.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Voltar</AlertDialogCancel>
-                <AlertDialogAction variant="nao" onClick={registrarRecusa}>
-                  Sim, registrar recusa
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          {!recusou && (
+            <AlertDialog>
+              <AlertDialogTrigger
+                disabled={pending}
+                render={
+                  <button
+                    type="button"
+                    className={cn(
+                      buttonVariants({ variant: 'nao' }),
+                      'h-12 text-base disabled:opacity-40',
+                    )}
+                  />
+                }
+              >
+                {pending ? <Spinner /> : <X className="size-5" />}
+                Recusar proposta
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Registrar recusa do credor?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    A operação fica marcada como <strong>recusada pelo credor</strong>. Depois você
+                    pode negociar outro valor.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Voltar</AlertDialogCancel>
+                  <AlertDialogAction variant="nao" onClick={registrarRecusa}>
+                    Sim, registrar recusa
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </div>
         {erro && <div className="text-sm text-red-700">{erro}</div>}
       </div>

@@ -62,6 +62,16 @@ describe('fraseAgora: broker', () => {
               ).toBe(DE_SEMPRE[etapa]);
   });
 
+  it('credor recusou: quem toca a proposta lê o que fazer (achado 22)', () => {
+    for (const perfil of ['comercial', 'gestao', 'admin'])
+      expect(f({ perfil, etapa: 'aceite', precoAceito: false }), perfil).toMatch(
+        /^O credor recusou este preço\. Negocie/,
+      );
+    expect(f({ perfil: 'juridico', etapa: 'aceite', precoAceito: false })).toBe(
+      'Nada para você agora.',
+    );
+  });
+
   it('Aceite sem resposta do credor (ou recusado): sem frase', () => {
     expect(f({ perfil: 'broker', etapa: 'aceite', precoAceito: null })).toBeNull();
     expect(f({ perfil: 'broker', etapa: 'aceite', precoAceito: false })).toBeNull();
