@@ -2,6 +2,10 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
+import { createServiceClient } from '@/lib/supabase/service';
+import { buscarDepois } from '@/lib/certidoes/buscar-depois';
+import { certidoesDaOperacao } from '@/lib/certidoes/carregar';
+import { travaDaEspera, travaDaRestricao } from '@/lib/certidoes/situacao';
 import { carregarContextoFluxo, type OpFluxo } from '@/lib/fluxo/carregar';
 import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
 import { podeFazer, TAREFA, type Acao, type ContextoFluxo } from '@/lib/fluxo/passagens';
@@ -327,6 +331,23 @@ export async function enviarParaAnalise(
   if (!analista || analista.perfil !== 'admin') {
     return { ok: false, error: 'A análise de investimento é de um admin.' };
   }
+  // Certidão com pendência não passa como "Sem restrição", nem com a tela
+  // desatualizada. Pelo servidor: a regra vale para quem quer que envie.
+  const certidoes = await certidoesDaOperacao(createServiceClient(), operacaoId);
+  // O parceiro externo não vê as respostas dos órgãos: a explicação dele não
+  // libera nada, e a frase não conta o que veio.
+  const broker = pre.ctx.perfil === 'broker';
+  if (certidoes.ok) {
+    if (travaDaEspera(certidoes.certidoes)) buscarDepois(operacaoId);
+    const trava = travaDaRestricao(certidoes.certidoes, comRestricao, broker ? '' : t);
+    if (trava)
+      return {
+        ok: false,
+        error: broker ? 'A gestão precisa conferir as certidões antes de enviar.' : trava,
+      };
+  } else if (!certidoes.semTabela) {
+    return { ok: false, error: 'Não deu para conferir as certidões. Tente de novo.' };
+  }
   const resumo = comRestricao ? `Com restrição: ${t}` : `Sem restrição${t ? `: ${t}` : '.'}`;
 
   return passar(supabase, op, userId, {
@@ -465,6 +486,21 @@ export async function enviarParaPagamento(operacaoId: string): Promise<Result> {
   const pre = await preparar(operacaoId, 'enviar_pagamento');
   if (!pre.ok) return pre;
   const { supabase, op, userId } = pre;
+  // Certidão puxada de novo para o cartório: a resposta pode mudar a compra.
+  const certidoes = await certidoesDaOperacao(createServiceClient(), operacaoId);
+  const espera = certidoes.ok ? travaDaEspera(certidoes.certidoes) : null;
+  if (espera) {
+    buscarDepois(operacaoId);
+    return {
+      ok: false,
+      error:
+        pre.ctx.perfil === 'broker'
+          ? 'Ainda tem documento chegando. Tente de novo em alguns minutos.'
+          : espera,
+    };
+  }
+  if (!certidoes.ok && !certidoes.semTabela)
+    return { ok: false, error: 'Não deu para conferir as certidões. Tente de novo.' };
 
   return passar(supabase, op, userId, {
     etapa: 'pagamento',

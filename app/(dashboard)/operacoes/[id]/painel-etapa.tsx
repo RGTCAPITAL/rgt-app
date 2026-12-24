@@ -32,6 +32,13 @@ import { TEXTO } from '@/components/ui/tons';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { blocoAtual, destaqueDaEtapa } from '@/lib/fluxo/acao-principal';
+import {
+  faltaPuxar,
+  juntarRascunho,
+  rascunhoRestricao,
+  travaDaEspera,
+  travaDaRestricao,
+} from '@/lib/certidoes/situacao';
 import { analistaPadrao } from '@/lib/fluxo/mudar-etapa';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import {
@@ -49,6 +56,7 @@ import { enviarDocumento } from './enviar-documento';
 import { AgendaCartorio, type CartorioMarcado } from './agenda-cartorio';
 import { CaixaRespostaEstagiario } from './caixa-resposta-estagiario';
 import { CartaoAnaliseBanco } from './cartao-analise-banco';
+import { AcompanharCertidoes, PuxarCertidoes, type CertidoesView } from './puxar-certidoes';
 import { TrocarAdvogado } from './trocar-advogado';
 import {
   decidirCompra,
@@ -98,7 +106,17 @@ type Props = {
   respostaEstagiario?: RespostaEstagiario | null;
   /** O que a IA viu no Banco, acima dos autos de quem dá o parecer. */
   analise?: AnaliseBanco | null;
-  documentos: { cedenteCompleto: boolean; certidoesCompletas: boolean };
+  documentos: { cedenteCompleto: boolean; certidoesCompletas: boolean; certidoesFaltando: number };
+  /** O que a plataforma puxou dos órgãos (null = ainda não dá para puxar). */
+  certidoes?: CertidoesView | null;
+  /** Cartório e Pagamento: o que piorou depois da compra e o que não vale no dia marcado. */
+  certidoesDepoisDaCompra?: {
+    compraAprovada: boolean;
+    novidades: string[];
+    puxando: string[];
+    refazer: string[];
+    esperar: string[];
+  } | null;
   /** Só na análise de investimento: o resumo pronto da operação. */
   resumo?: { blocos: BlocoResumo[]; texto: string } | null;
   /** Etapa Cartório: o que já foi marcado. */
@@ -142,9 +160,13 @@ export function PainelEtapa(p: Props) {
   const [pending, startTransition] = useTransition();
   // Na análise de investimento a caixa já abre com o resumo, como rascunho que
   // o Renato edita (achado 19: o atalho era um link fácil de não ver).
+  // Na DD fiscal, já abre com a pendência que o órgão respondeu.
+  const rascunho =
+    p.etapa === 'due_diligence_fiscal' ? rascunhoRestricao(p.certidoes?.lista ?? []) : '';
   const textoInicial =
-    p.acoes.some((a) => a.acao === 'aprovar_compra') && p.resumo ? p.resumo.texto : '';
+    p.acoes.some((a) => a.acao === 'aprovar_compra') && p.resumo ? p.resumo.texto : rascunho;
   const [texto, setTexto] = useState(textoInicial);
+  const [restricao, setRestricao] = useState(rascunho !== '');
   const [arquivo, setArquivo] = useState<File | null>(null);
   // "Falta algo para decidir?": caixa e documento próprios, longe da decisão (achado 14).
   const [pedido, setPedido] = useState('');
@@ -156,6 +178,16 @@ export function PainelEtapa(p: Props) {
   const [tipoSubir, setTipoSubir] = useState('');
   const [subiu, setSubiu] = useState<string | null>(null);
 
+  // As certidões chegam com a tela aberta: a pendência marca "Com restrição" e
+  // se escreve sozinha, sem apagar o que a pessoa já digitou.
+  const [rascunhoVisto, setRascunhoVisto] = useState(rascunho);
+  if (rascunhoVisto !== rascunho) {
+    setRascunhoVisto(rascunho);
+    const intocado = !texto.trim() || texto.trim() === rascunhoVisto.trim();
+    setTexto(intocado ? rascunho : juntarRascunho(texto, rascunho, rascunhoVisto));
+    if (rascunho || intocado) setRestricao(rascunho !== '');
+  }
+
   // Quem fica na página quando a etapa anda (o admin faz várias seguidas): a
   // caixa recomeça como a etapa nova pede. Um pedido novo do jurídico recomeça
   // o "Anexado".
@@ -163,6 +195,7 @@ export function PainelEtapa(p: Props) {
   if (etapaVista !== p.etapa) {
     setEtapaVista(p.etapa);
     setTexto(textoInicial);
+    setRestricao(rascunho !== '');
     setConfirmarNao(null);
   }
   const [pedidoVisto, setPedidoVisto] = useState(p.pedidoAberto);
@@ -181,7 +214,6 @@ export function PainelEtapa(p: Props) {
     setAdvogado(p.juridicoAtualId ?? '');
   }
   const [analista, setAnalista] = useState(analistaPadrao(p.analistas) ?? '');
-  const [restricao, setRestricao] = useState(false);
   const inputArquivo = useRef<HTMLInputElement>(null);
   const inputPedido = useRef<HTMLInputElement>(null);
 
@@ -199,6 +231,11 @@ export function PainelEtapa(p: Props) {
     // Sem pedido aberto não há o que subir: o principal já é devolver.
     subiuArquivo: !!subiu || !p.pedidoAberto,
     cartorioMarcado: !!p.cartorio?.em,
+    temCertidaoPraPuxar:
+      !!p.certidoes?.podePuxar &&
+      !p.certidoes.impede &&
+      !p.certidoes.lista.some((c) => c.estado === 'puxando') &&
+      faltaPuxar(p.certidoes.lista, p.certidoes.uf).length > 0,
   });
 
   function rodar(
@@ -213,6 +250,8 @@ export function PainelEtapa(p: Props) {
       const r = await fn();
       if (!r.ok) {
         toast.error(r.error);
+        // A tela podia estar velha: mostra o que mudou, sem perder o que foi escrito.
+        router.refresh();
         return;
       }
       toast.success(ok);
@@ -644,12 +683,25 @@ export function PainelEtapa(p: Props) {
   } else if (atual?.acao === 'enviar_analise') {
     const a = atual;
     const irAosDocs = destaque === 'ver_documentos';
+    // Certidão com pendência não segue como "Sem restrição" (o servidor confere igual).
+    const travaRestricao = travaDaRestricao(p.certidoes?.lista ?? [], restricao, texto);
     corpo = (
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Item ok={p.documentos.cedenteCompleto} texto="Documentos do cedente" />
-          <Item ok={p.documentos.certidoesCompletas} texto="Certidões e Serasa" />
+          <Item
+            ok={p.documentos.certidoesCompletas}
+            texto="Certidões e Serasa"
+            faltam={p.documentos.certidoesFaltando}
+          />
         </div>
+        {p.certidoes && (
+          <PuxarCertidoes
+            operacaoId={p.operacaoId}
+            certidoes={p.certidoes}
+            destaque={destaque === 'puxar_certidoes'}
+          />
+        )}
         {travado(a)}
         <div className="flex gap-2">
           {(
@@ -677,10 +729,13 @@ export function PainelEtapa(p: Props) {
         {caixaTexto(
           restricao
             ? 'Qual restrição (ex.: Serasa com dívida no banco X)'
-            : 'Observação (opcional).',
+            : travaRestricao && !a.trava && !travaDaEspera(p.certidoes?.lista ?? [])
+              ? 'O que você conferiu.'
+              : 'Observação (opcional).',
         )}
+        {!a.trava && travaRestricao && travado({ acao: a.acao, trava: travaRestricao })}
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="flex items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-52">
               {selecao(analista, setAnalista, p.analistas, 'Quem decide a compra')}
             </div>
@@ -688,8 +743,8 @@ export function PainelEtapa(p: Props) {
             {irAosDocs ? verDocsBotao : <div className="pb-2">{verDocs}</div>}
           </div>
           <Button
-            variant={irAosDocs ? 'outline' : 'default'}
-            disabled={pending || !!a.trava || !analista}
+            variant={destaque === 'enviar_analise' ? 'default' : 'outline'}
+            disabled={pending || !!a.trava || !!travaRestricao || !analista}
             onClick={() =>
               rodar(
                 () => enviarParaAnalise(p.operacaoId, restricao, texto, analista),
@@ -745,10 +800,47 @@ export function PainelEtapa(p: Props) {
     const a = atual;
     const pagar = a.acao === 'finalizar';
     const tipo = pagar ? 'comprovante_pagamento' : 'escritura_cessao';
+    const c = p.certidoesDepoisDaCompra;
+    const avisosDoCartorio = [
+      !!c?.puxando.length && `Puxando de novo: ${c.puxando.join(', ')}. Espere chegar.`,
+      !!c?.refazer.length &&
+        `No dia do cartório não vale mais: ${c.refazer.join(', ')}. Puxe de novo em Documentos.`,
+      !!c?.esperar.length &&
+        `Vence antes do cartório. Puxe de novo mais perto do dia: ${c.esperar.join('; ')}.`,
+    ].filter((x): x is string => !!x);
+    const chegando = c?.puxando.length ?? 0;
     corpo = (
       <div className="space-y-4">
+        <AcompanharCertidoes operacaoId={p.operacaoId} puxando={chegando} />
         {tem('agendar_cartorio') && (
           <AgendaCartorio operacaoId={p.operacaoId} atual={p.cartorio ?? null} />
+        )}
+        {!!c?.novidades.length && (
+          <div className="space-y-2 rounded-lg bg-red-50 p-4 text-sm text-red-800">
+            <p className="flex items-start gap-2 font-semibold">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" />
+              {c.compraAprovada
+                ? 'Mudou depois da compra aprovada. Fale com quem aprovou antes de pagar.'
+                : 'Tem certidão com pendência. Fale com quem decide a compra antes de pagar.'}
+            </p>
+            <ul className="space-y-1 pl-6">
+              {c.novidades.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+            <div className="pl-6">{verDocs}</div>
+          </div>
+        )}
+        {avisosDoCartorio.length > 0 && (
+          <div className="space-y-2 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+            {avisosDoCartorio.map((aviso) => (
+              <p key={aviso} className="flex items-start gap-2">
+                <CircleAlert className="mt-0.5 size-4 shrink-0" />
+                <span>{aviso}</span>
+              </p>
+            ))}
+            <div className="pl-6">{verDocs}</div>
+          </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Item
@@ -778,9 +870,11 @@ export function PainelEtapa(p: Props) {
         <div className="flex justify-end">
           <Button
             variant={
-              destaque === 'enviar_pagamento' || destaque === 'finalizar' ? 'default' : 'outline'
+              !chegando && (destaque === 'enviar_pagamento' || destaque === 'finalizar')
+                ? 'default'
+                : 'outline'
             }
-            disabled={pending || !!a.trava}
+            disabled={pending || !!a.trava || chegando > 0}
             onClick={() =>
               rodar(
                 () => (pagar ? finalizarOperacao(p.operacaoId) : enviarParaPagamento(p.operacaoId)),
@@ -874,7 +968,7 @@ const ROTULO_PARECER: Record<ParecerView['tipo'], Record<ParecerView['decisao'],
   investimento: { aprovado: 'Compra aprovada', reprovado: 'Compra não aprovada' },
 };
 
-function Item({ ok, texto }: { ok: boolean; texto: string }) {
+function Item({ ok, texto, faltam }: { ok: boolean; texto: string; faltam?: number }) {
   return (
     <div className="flex items-center gap-2 text-sm">
       {ok ? (
@@ -884,7 +978,7 @@ function Item({ ok, texto }: { ok: boolean; texto: string }) {
       )}
       <span className="text-neutral-900">{texto}</span>
       <span className={`text-xs ${ok ? 'text-green-700' : 'text-amber-700'}`}>
-        {ok ? 'completo' : 'faltando'}
+        {ok ? 'completo' : faltam ? (faltam === 1 ? 'falta 1' : `faltam ${faltam}`) : 'faltando'}
       </span>
     </div>
   );

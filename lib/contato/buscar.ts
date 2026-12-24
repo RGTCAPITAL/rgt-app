@@ -108,7 +108,7 @@ export function mesmoNome(a: string | null | undefined, b: string | null | undef
   return x.every((n) => y.includes(n));
 }
 
-function cpfValido(c: string): boolean {
+export function cpfValido(c: string): boolean {
   if (!/^\d{11}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
   const dv = (n: number) => {
     let s = 0;

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { avisarOperacaoNova, avisarPastaNova } from './gravar';
+import { avisarCertidoesProntas, avisarOperacaoNova, avisarPastaNova } from './gravar';
 
 /**
  * Cliente falso: cada tabela devolve uma resposta fixa, e o insert em
@@ -134,5 +134,64 @@ describe('avisarOperacaoNova', () => {
     const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(avisarOperacaoNova(op)).resolves.toBeUndefined();
     expect(aviso).toHaveBeenCalledOnce();
+  });
+});
+
+describe('avisarCertidoesProntas', () => {
+  const clique = {
+    operacaoId: 'op-1',
+    lote: '1a2b3c4d-1111-4111-8111-111111111111',
+    credor: 'Joana Pereira Lima',
+    destinatarios: ['estagiario', 'renato'],
+    limpas: 4,
+    pendencias: 1,
+    conferir: 0,
+    falhas: 0,
+  };
+
+  it('o mesmo aviso para cada pessoa, com link para as certidões', async () => {
+    const { sb, inseridos } = clienteFalso({});
+    expect(await avisarCertidoesProntas(clique, sb)).toBe(true);
+    const aviso = {
+      tipo: 'certidoes_prontas',
+      titulo: 'Joana Pereira Lima: certidões prontas, 1 com pendência',
+      descricao: '4 limpas',
+      link: '/operacoes/op-1/documentos?bloco=certidoes&aviso=1a2b3c4d',
+    };
+    expect(inseridos).toEqual([
+      { destinatario: 'estagiario', ...aviso },
+      { destinatario: 'renato', ...aviso },
+    ]);
+  });
+
+  it('outro clique na mesma operação: o link muda, para o "Abrir" funcionar de novo', async () => {
+    const { sb, inseridos } = clienteFalso({});
+    await avisarCertidoesProntas(clique, sb);
+    await avisarCertidoesProntas({ ...clique, lote: '5e6f7a8b-1111-4111-8111-111111111111' }, sb);
+    expect(new Set(inseridos.map((l) => l.link)).size).toBe(2);
+  });
+
+  it('ninguém para avisar: não grava nada, e não há o que tentar de novo', async () => {
+    const { sb, inseridos } = clienteFalso({});
+    expect(await avisarCertidoesProntas({ ...clique, destinatarios: [] }, sb)).toBe(true);
+    expect(inseridos).toEqual([]);
+  });
+
+  // Quem chama desfaz o "avisado" e tenta de novo (lib/certidoes/puxar.ts).
+  it.each<[string, () => SupabaseClient]>([
+    ['o banco recusou', () => clienteFalso({}, { message: 'rede caiu' }).sb],
+    [
+      'a conexão caiu',
+      () =>
+        ({
+          from: () => {
+            throw new Error('rede caiu');
+          },
+        }) as unknown as SupabaseClient,
+    ],
+  ])('%s: não lança, põe no log e diz que não gravou', async (_nome, cliente) => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await avisarCertidoesProntas(clique, cliente())).toBe(false);
+    expect(aviso).toHaveBeenCalledWith('[avisos] certidoes_prontas não gravado:', 'rede caiu');
   });
 });

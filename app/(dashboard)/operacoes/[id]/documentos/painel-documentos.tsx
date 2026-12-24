@@ -3,14 +3,33 @@
 import { useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { CheckCircle2, Circle, Download, FileText, ListChecks, Trash2, Upload } from 'lucide-react';
+import {
+  CheckCircle2,
+  Circle,
+  CircleAlert,
+  Download,
+  FileText,
+  ListChecks,
+  RefreshCw,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ComoFunciona, type TopicoAjuda } from '@/components/ui/como-funciona';
 import { TEXTO } from '@/components/ui/tons';
 import { Spinner } from '@/components/ui/spinner';
+import {
+  dataBR,
+  documentosSemPapel,
+  precisaDeGente,
+  type SituacaoCertidao,
+} from '@/lib/certidoes/situacao';
+import { consultaDoDocumento } from '@/lib/certidoes/tipos';
+import { hojeEmSaoPaulo } from '@/lib/datas';
 import type { BlocoDocumentos, ItemDocumento, SituacaoBloco } from '@/lib/documentos/blocos';
 import { deletarDocumento, getSignedUrl } from '../documentos-actions';
 import { enviarDocumento } from '../enviar-documento';
+import { PuxarCertidoes, usePuxar, type CertidoesView } from '../puxar-certidoes';
 import { EnviarVarios } from './enviar-varios';
 
 export type ArquivoDoc = {
@@ -58,6 +77,20 @@ const DICAS: Record<BlocoDocumentos, TopicoAjuda[]> = {
   ],
 };
 
+/** Com a busca ligada, a dica diz o que o botão faz. */
+const DICA_PUXAR: TopicoAjuda = {
+  titulo: 'Puxar certidões',
+  texto: 'Federais, trabalhista e impostos vêm sozinhas. As dos TJs e o Serasa são à mão.',
+};
+
+/** Linhas que nenhum botão preenche (o "diversos" é livre, não conta). */
+const A_MAO = new Set([
+  'certidao_civel_tj_estadual',
+  'certidao_fiscal_tj',
+  'certidao_criminal_tj',
+  'serasa',
+]);
+
 /** Vale para as três etapas. */
 const DICA_DEVOLUCAO: TopicoAjuda = {
   titulo: 'Devolução',
@@ -72,6 +105,9 @@ export function PainelDocumentos({
   blocos,
   blocoInicial,
   documentos,
+  certidoes,
+  naDdFiscal,
+  certidoesSemLer,
   usuarioAtualId,
   isAdmin,
   formularioCedente,
@@ -81,6 +117,11 @@ export function PainelDocumentos({
   blocos: BlocoView[];
   blocoInicial: BlocoDocumentos;
   documentos: ArquivoDoc[];
+  /** O que os órgãos responderam (null = a busca ainda não existe no banco). */
+  certidoes: CertidoesView | null;
+  /** Deu erro ao ler as respostas: as linhas não podem parecer em ordem. */
+  certidoesSemLer: boolean;
+  naDdFiscal: boolean;
   usuarioAtualId: string;
   isAdmin: boolean;
   /** Formulário "Informações do cedente", mostrado no bloco 2. */
@@ -92,6 +133,15 @@ export function PainelDocumentos({
   const bloco = blocos.find((b) => b.key === atual)!;
   const porTipo = (tipo: string) => documentos.filter((d) => d.tipo === tipo);
   const tiposComArquivo = new Set(documentos.map((d) => d.tipo));
+  const { puxar, pending: pedindo, pergunta } = usePuxar(operacaoId, certidoes?.uf ?? null);
+  const certidaoDe = (tipo: string) => {
+    const consulta = consultaDoDocumento(tipo);
+    return certidoes?.lista.find((c) => c.consulta === consulta) ?? null;
+  };
+  const comPendencia = (certidoes?.lista ?? []).some((c) => c.estado === 'pendencia');
+  // O órgão recusou e não deu papel: não há o que anexar nesta linha.
+  const semPapel = new Set(documentosSemPapel(certidoes?.lista ?? []));
+  const aConferir = certidoesSemLer || (certidoes?.lista ?? []).some(precisaDeGente);
 
   async function baixar(doc: ArquivoDoc) {
     const r = await getSignedUrl(doc.storage_path);
@@ -119,7 +169,9 @@ export function PainelDocumentos({
         <div className="grid gap-4 md:grid-cols-3">
           {blocos.map((b) => {
             const selecionado = b.key === atual;
-            const completo = b.situacao.completo;
+            // Arquivo no lugar não basta: sem a resposta em ordem a etapa não fica verde.
+            const falta = b.key === 'certidoes' && aConferir;
+            const completo = b.situacao.completo && !falta;
             return (
               <button
                 key={b.key}
@@ -149,9 +201,15 @@ export function PainelDocumentos({
                   <div className="truncate text-sm text-neutral-700">{b.titulo}</div>
                 </div>
                 <span
-                  className={`text-sm font-medium ${completo ? 'text-green-700' : 'text-neutral-500'}`}
+                  className={`shrink-0 text-right text-sm font-medium ${completo ? 'text-green-700' : 'text-neutral-500'}`}
                 >
                   {completo ? 'Concluída' : `${b.situacao.enviados}/${b.situacao.total}`}
+                  {falta &&
+                    (comPendencia ? (
+                      <span className="block text-red-700">Tem pendência</span>
+                    ) : (
+                      <span className="block text-amber-800">Conferir</span>
+                    ))}
                 </span>
               </button>
             );
@@ -160,7 +218,7 @@ export function PainelDocumentos({
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -187,6 +245,16 @@ export function PainelDocumentos({
 
           {atual === 'cedente' && formularioCedente}
 
+          {atual === 'certidoes' && certidoesSemLer && (
+            <p className="flex items-center gap-2 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
+              <CircleAlert className="size-4 shrink-0" />
+              Não deu para ler as respostas das certidões. Atualize a página.
+            </p>
+          )}
+          {atual === 'certidoes' && certidoes && (
+            <PuxarCertidoes operacaoId={operacaoId} certidoes={certidoes} destaque />
+          )}
+
           <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
             {bloco.itens.map((item) => (
               <LinhaDocumento
@@ -196,11 +264,17 @@ export function PainelDocumentos({
                 arquivos={porTipo(item.tipo)}
                 podeApagar={(d) => isAdmin || d.uploaded_by === usuarioAtualId}
                 onBaixar={baixar}
+                certidao={certidaoDe(item.tipo)}
+                aMao={certidoes?.podePuxar === true && A_MAO.has(item.tipo)}
+                semPapel={semPapel.has(item.tipo)}
+                naDdFiscal={naDdFiscal}
+                onPuxar={certidoes?.podePuxar && !certidoes.impede && !pedindo ? puxar : undefined}
               />
             ))}
             {/* Antes num cartão "Avisos importantes" ao lado (limpeza visual, 22/12). */}
             <p className="pt-1 text-sm text-neutral-600">PDF, JPG ou PNG, até 20 MB</p>
           </div>
+          {pergunta}
 
           {atual === 'certidoes' && rodapeCertidoes}
         </div>
@@ -223,16 +297,21 @@ export function PainelDocumentos({
             <ul className="mt-4 space-y-2.5 text-sm">
               {bloco.itens.map((i) => {
                 const ok = porTipo(i.tipo).length > 0;
+                const c = certidaoDe(i.tipo);
                 return (
                   <li key={i.tipo} className="flex items-start gap-2">
-                    {ok ? (
+                    {c && precisaDeGente(c) ? (
+                      <CircleAlert
+                        className={`mt-0.5 size-4 shrink-0 ${c.estado === 'pendencia' ? 'text-red-600' : 'text-amber-600'}`}
+                      />
+                    ) : ok ? (
                       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
                     ) : (
                       <Circle className="mt-0.5 size-4 shrink-0 text-neutral-500" />
                     )}
                     <span className="text-neutral-800">
                       {i.label}
-                      {i.obrigatorio && !ok && (
+                      {i.obrigatorio && !ok && !semPapel.has(i.tipo) && (
                         <span className="ml-1.5 text-xs font-medium text-red-700">Obrigatório</span>
                       )}
                     </span>
@@ -247,7 +326,12 @@ export function PainelDocumentos({
           <ComoFunciona
             titulo={`Dicas da etapa ${bloco.numero}`}
             className="px-1"
-            topicos={[...DICAS[atual], DICA_DEVOLUCAO]}
+            topicos={[
+              ...(atual === 'certidoes' && certidoes?.podePuxar
+                ? [DICA_PUXAR, ...DICAS[atual].slice(1)]
+                : DICAS[atual]),
+              DICA_DEVOLUCAO,
+            ]}
           />
         </aside>
       </div>
@@ -261,17 +345,32 @@ function LinhaDocumento({
   arquivos,
   podeApagar,
   onBaixar,
+  certidao,
+  aMao,
+  semPapel,
+  naDdFiscal,
+  onPuxar,
 }: {
   operacaoId: string;
   item: ItemDocumento;
   arquivos: ArquivoDoc[];
   podeApagar: (d: ArquivoDoc) => boolean;
   onBaixar: (d: ArquivoDoc) => void;
+  /** A certidão puxada que preenche esta linha (null = linha comum). */
+  certidao: SituacaoCertidao | null;
+  /** Só sai no site do órgão: diz isso antes de a pessoa procurar o botão. */
+  aMao: boolean;
+  /** O órgão recusou a certidão: não cobra arquivo. */
+  semPapel: boolean;
+  naDdFiscal: boolean;
+  onPuxar?: (consulta: string) => void;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   const enviado = arquivos.length > 0;
+  const selo = certidao ? seloDa(certidao) : null;
+  const cor = selo?.cor ?? (enviado ? 'verde' : 'nenhuma');
 
   function enviar(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -304,29 +403,67 @@ function LinhaDocumento({
   }
 
   return (
-    <div
-      className={`rounded-lg border p-4 ${enviado ? 'border-green-200 bg-green-50/40' : 'border-neutral-200'}`}
-    >
+    <div className={`rounded-lg border p-4 ${COR_LINHA[cor].caixa}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          {enviado ? (
+        <div className="flex min-w-64 flex-1 items-start gap-3">
+          {cor === 'verde' ? (
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-green-600" />
-          ) : (
+          ) : certidao?.estado === 'puxando' ? (
+            <Spinner size={5} className="mt-0.5 shrink-0 text-amber-600" />
+          ) : cor === 'nenhuma' ? (
             <Circle className="mt-0.5 size-5 shrink-0 text-neutral-500" />
+          ) : (
+            <CircleAlert className={`mt-0.5 size-5 shrink-0 ${COR_LINHA[cor].icone}`} />
           )}
           <div className="min-w-0">
             <div className="text-base font-medium text-neutral-900">{item.label}</div>
             <div className="mt-0.5 text-sm text-neutral-700">{item.descricao}</div>
+            {selo?.texto && (
+              <p className={`mt-1.5 text-sm font-medium ${COR_LINHA[selo.cor].texto}`}>
+                {selo.texto}
+              </p>
+            )}
+            {semPapel && !enviado && (
+              <p className="mt-1 text-sm text-neutral-800">
+                Não precisa anexar.
+                {naDdFiscal && ' Marque “Com restrição” ao enviar para análise.'}
+              </p>
+            )}
+            {certidao && selo && cor !== 'verde' && certidao.detalhes.length > 0 && (
+              <ul className="mt-1.5 space-y-1 text-sm text-neutral-800">
+                {certidao.detalhes.map((d, i) => (
+                  <li key={i}>{d}</li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {item.obrigatorio && !enviado && (
+          {aMao && !enviado && (
+            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-700">
+              À mão
+            </span>
+          )}
+          {selo && (
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${COR_LINHA[selo.cor].selo}`}
+            >
+              {selo.rotulo}
+            </span>
+          )}
+          {selo?.puxarDeNovo && certidao && onPuxar && (
+            <Button size="sm" variant="outline" onClick={() => onPuxar(certidao.consulta)}>
+              <RefreshCw className="size-4" />
+              {selo.puxarDeNovo}
+            </Button>
+          )}
+          {item.obrigatorio && !enviado && !selo && (
             <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
               Obrigatório
             </span>
           )}
           {/* Sem selo "Pendente": o círculo vazio e o botão Enviar já dizem isso. */}
-          {enviado && (
+          {enviado && !selo && (
             <span className="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700">
               Enviado
             </span>
@@ -401,4 +538,95 @@ function LinhaDocumento({
       )}
     </div>
   );
+}
+
+type Cor = 'verde' | 'ambar' | 'vermelha' | 'nenhuma';
+
+const COR_LINHA: Record<Cor, { caixa: string; icone: string; texto: string; selo: string }> = {
+  verde: {
+    caixa: 'border-green-200 bg-green-50/40',
+    icone: 'text-green-600',
+    texto: 'text-green-700',
+    selo: 'bg-green-100 text-green-700',
+  },
+  ambar: {
+    caixa: 'border-amber-200 bg-amber-50/40',
+    icone: 'text-amber-600',
+    texto: 'text-amber-800',
+    selo: 'bg-amber-100 text-amber-800',
+  },
+  vermelha: {
+    caixa: 'border-red-200 bg-red-50/40',
+    icone: 'text-red-600',
+    texto: 'text-red-700',
+    selo: 'bg-red-100 text-red-700',
+  },
+  nenhuma: { caixa: 'border-neutral-200', icone: '', texto: '', selo: '' },
+};
+
+/** O selo da linha pela resposta do órgão. null = linha comum (à mão ou vazia). */
+function seloDa(c: SituacaoCertidao): {
+  cor: Exclude<Cor, 'nenhuma'>;
+  rotulo: string;
+  texto: string | null;
+  puxarDeNovo?: string;
+} | null {
+  // A tentativa que falhou não esconde o que o órgão já tinha respondido.
+  const comFalha = (texto: string | null) =>
+    [texto, c.falha && `A última tentativa não veio. ${c.falha}`].filter(Boolean).join(' ') || null;
+  switch (c.estado) {
+    case 'puxando':
+      return { cor: 'ambar', rotulo: 'Puxando', texto: null };
+    case 'limpa':
+      return {
+        cor: 'verde',
+        rotulo: 'Nada consta',
+        texto: c.validaAte ? `Vale até ${dataBR(c.validaAte)}` : null,
+      };
+    case 'pendencia':
+      return {
+        cor: 'vermelha',
+        rotulo: 'Tem pendência',
+        texto: comFalha(c.motivo),
+        puxarDeNovo: 'Puxar de novo',
+      };
+    case 'conferir':
+      return {
+        cor: 'ambar',
+        rotulo: 'Conferir',
+        texto: comFalha(c.motivo),
+        puxarDeNovo: 'Puxar de novo',
+      };
+    case 'outro_estado':
+      return {
+        cor: 'ambar',
+        rotulo: 'Outro estado',
+        texto: comFalha(c.motivo),
+        puxarDeNovo: 'Puxar de novo',
+      };
+    case 'vencida': {
+      // Ainda vale hoje, mas não no dia marcado no cartório.
+      const antesDoCartorio = !!c.validaAte && c.validaAte >= hojeEmSaoPaulo();
+      return {
+        cor: 'ambar',
+        rotulo: antesDoCartorio ? 'Vence antes do cartório' : 'Venceu',
+        texto: comFalha(
+          [
+            c.validaAte && `${antesDoCartorio ? 'Vale' : 'Valeu'} até ${dataBR(c.validaAte)}.`,
+            c.puxarDesde && `Puxe de novo a partir de ${dataBR(c.puxarDesde)}.`,
+            c.motivo,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        ),
+        puxarDeNovo: c.esperar ? undefined : 'Puxar de novo',
+      };
+    }
+    case 'vazia':
+      return c.falha
+        ? { cor: 'ambar', rotulo: 'Não veio', texto: c.falha, puxarDeNovo: 'Tentar de novo' }
+        : null;
+    case 'anexada':
+      return null;
+  }
 }

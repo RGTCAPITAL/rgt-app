@@ -20,6 +20,14 @@ import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
 import { estaComGestao, fraseAgora } from '@/lib/fluxo/frase-agora';
 import { acoesDisponiveis, comAdvogado, comQuem, TAREFA } from '@/lib/fluxo/passagens';
 import { montarResumoInvestimento } from '@/lib/fluxo/resumo-investimento';
+import { dadosParaPuxar } from '@/lib/certidoes/carregar';
+import {
+  certidoesParaOCartorio,
+  documentosSemPapel,
+  novidadesDepoisDe,
+  precisaDeGente,
+} from '@/lib/certidoes/situacao';
+import type { CertidoesView } from './puxar-certidoes';
 import { montarRespostaEstagiario, semAutor } from '@/lib/fluxo/resposta-estagiario';
 import { montarPendencias, resumirOutros, tarefasDoJuridico } from '@/lib/tarefas/pendencias';
 import { desdeQuandoEspera, diasNoCalendario, haQuantosDias } from '@/lib/equipe/medidas';
@@ -344,6 +352,33 @@ export default async function OperacaoDetalhePage({
     : null;
   // O que a IA viu no Banco, para quem dá o parecer. Quem pode ver é conferido lá.
   const analise = fluxo.ok ? await analiseDoBanco(fluxo.ctx, op.numero_processo) : null;
+  // Certidões do credor puxadas pela plataforma: o botão na DD fiscal, as
+  // respostas no resumo do Renato, e no cartório o que não vale mais no dia
+  // marcado ou piorou depois da compra aprovada.
+  const certidoes = fluxo.ok ? fluxo.certidoes : null;
+  let certidoesView: CertidoesView | null = null;
+  if (certidoes?.ok && op.etapa_atual === 'due_diligence_fiscal') {
+    const dados = await dadosParaPuxar(supabase, id);
+    certidoesView = {
+      lista: certidoes.certidoes,
+      podePuxar: acoesFluxo.some((a) => a.acao === 'puxar_certidoes'),
+      uf: dados.uf,
+      impede: dados.impede,
+      euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
+    };
+  }
+  const compraAprovadaEm =
+    pareceresView.findLast((x) => x.tipo === 'investimento')?.created_at ?? null;
+  const depoisDaCompra =
+    certidoes?.ok && ['cartorio', 'pagamento'].includes(op.etapa_atual)
+      ? {
+          compraAprovada: compraAprovadaEm !== null,
+          novidades: novidadesDepoisDe(certidoes.certidoes, compraAprovadaEm),
+          ...(op.etapa_atual === 'cartorio'
+            ? certidoesParaOCartorio(certidoes.certidoes)
+            : { puxando: [], refazer: [], esperar: [] }),
+        }
+      : null;
   // Resumo pronto pra análise de investimento (orçamento, jurídico, fiscal,
   // valores) — o "parecer final juntando tudo" que o Renato pediu em 03/12.
   const resumoInvestimento =
@@ -371,6 +406,8 @@ export default async function OperacaoDetalhePage({
           })),
           cedenteCompleto: fluxo.ctx.cedenteCompleto,
           certidoesCompletas: fluxo.ctx.certidoesCompletas,
+          certidoes: certidoes?.ok ? certidoes.certidoes : undefined,
+          certidoesSemLer: certidoes?.ok === false && !certidoes.semTabela,
         })
       : null;
 
@@ -477,7 +514,12 @@ export default async function OperacaoDetalhePage({
   const posAceite = !['precificacao', 'aceite'].includes(op.etapa_atual) && !terminal;
 
   // Pendências: tarefas abertas + blocos de documento que já são cobrados.
-  const tiposComArquivo = new Set((documentos ?? []).map((d) => d.tipo));
+  // O que o órgão recusou não tem papel: conta como respondido, igual a Documentos.
+  const respostas = certidoes?.ok ? certidoes.certidoes : [];
+  const tiposComArquivo = new Set([
+    ...(documentos ?? []).map((d) => d.tipo),
+    ...documentosSemPapel(respostas),
+  ]);
   const ctxDocs = {
     tipoAtivo: op.tipo,
     estadoCivil: op.cedente_estado_civil,
@@ -487,6 +529,7 @@ export default async function OperacaoDetalhePage({
   const blocosDocs = BLOCOS.map((b) => ({
     ...b,
     sit: situacaoBloco(itensDoBloco(b.key, ctxDocs), tiposComArquivo),
+    aConferir: b.key === 'certidoes' && respostas.some(precisaDeGente),
   }));
   const tarefasAbertas = (tarefas ?? []).filter((t) =>
     ['pendente', 'em_andamento'].includes(t.status),
@@ -750,7 +793,11 @@ export default async function OperacaoDetalhePage({
                   documentos={{
                     cedenteCompleto: fluxo.ctx.cedenteCompleto,
                     certidoesCompletas: fluxo.ctx.certidoesCompletas,
+                    // O parceiro externo segue vendo o que via antes.
+                    certidoesFaltando: role === 'broker' ? 0 : fluxo.certidoesFaltando,
                   }}
+                  certidoes={certidoesView}
+                  certidoesDepoisDaCompra={depoisDaCompra}
                 />
               )}
               {/* Na vez do parecer ela fica dentro do painel, acima dos autos. */}
@@ -839,7 +886,7 @@ export default async function OperacaoDetalhePage({
                       className="-mx-2 flex items-center justify-between gap-2 rounded-md px-2 py-2 text-sm hover:bg-neutral-50"
                     >
                       <span className="flex items-center gap-2 text-neutral-800">
-                        {b.sit.completo ? (
+                        {b.sit.completo && !b.aConferir ? (
                           <CircleCheck className="size-4 text-green-600" />
                         ) : (
                           <Circle

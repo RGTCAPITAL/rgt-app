@@ -5,8 +5,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { TIPOS_DOCUMENTO, type TipoDocumento } from '@/lib/documentos-checklist';
-import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
-import { ehTarefaDeDocumentos, tarefasProntasParaFechar } from '@/lib/tarefas/pendencias';
+import { fecharTarefasDeDocumentos } from '@/lib/documentos/completos';
 import {
   BUCKET_DOCUMENTOS as BUCKET,
   BYTES_PARA_CONFERIR,
@@ -86,62 +85,8 @@ export async function prepararEnvioDocumento(
   return { ok: true, caminho, token: data.token };
 }
 
-/**
- * Achado 15 de 22/12: "Pedir os documentos ao credor" e "Certidões e Serasa"
- * ficavam em Pendências com o checklist já completo, até alguém andar a
- * etapa. Depois de cada documento registrado, fecha as que ficaram prontas.
- *
- * Não exportada: o arquivo é 'use server' e cada export vira uma action.
- * Nunca derruba o envio: o documento já foi gravado, falha só vai pro log.
- * A RLS só deixa fechar quem criou a tarefa, a quem ela foi endereçada, ou
- * admin e gestão; o que ela barrar fica aberto, e a lista de Pendências
- * mostra "pronta para fechar" com o botão "Marcar feita".
- */
-async function fecharTarefasDeDocumentos(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  operacaoId: string,
-  userId: string,
-): Promise<void> {
-  try {
-    const { data: abertas, error: erroLeitura } = await supabase
-      .from('tarefas')
-      .select('id, titulo')
-      .eq('operacao_id', operacaoId)
-      .in('status', ['pendente', 'em_andamento'])
-      .returns<{ id: string; titulo: string }[]>();
-    if (erroLeitura) throw erroLeitura;
-    const deDocumentos = (abertas ?? []).filter((t) => ehTarefaDeDocumentos(t.titulo));
-    // Sem tarefa de documentos aberta, nem confere o checklist.
-    if (deDocumentos.length === 0) return;
-
-    const fluxo = await carregarContextoFluxo(supabase, operacaoId);
-    if (!fluxo.ok) return;
-    const ids = tarefasProntasParaFechar(deDocumentos, {
-      cedenteCompleto: fluxo.ctx.cedenteCompleto,
-      certidoesCompletas: fluxo.ctx.certidoesCompletas,
-    });
-    if (ids.length === 0) return;
-
-    const { error } = await supabase
-      .from('tarefas')
-      .update({
-        status: 'concluida',
-        concluida_em: new Date().toISOString(),
-        concluida_por_id: userId,
-      })
-      .in('id', ids);
-    if (error) throw error;
-  } catch (e) {
-    console.error(
-      '[documentos] não fechou a tarefa de documentos',
-      operacaoId,
-      e instanceof Error ? e.message : e,
-    );
-  }
-}
-
-/** Arquivo recusado: tira do Storage. Primeiro como a pessoa (é dela); se não der, pelo servidor. */
-async function apagarRecusado(
+/** Tira do Storage. Primeiro como a pessoa (é dela); se não der, pelo servidor. */
+async function apagarDoStorage(
   supabase: Awaited<ReturnType<typeof createClient>>,
   caminho: string,
 ): Promise<void> {
@@ -149,10 +94,9 @@ async function apagarRecusado(
   if (data && data.length > 0) return;
   try {
     const { error } = await createServiceClient().storage.from(BUCKET).remove([caminho]);
-    if (error)
-      console.error('[documentos] arquivo recusado ficou no Storage:', caminho, error.message);
+    if (error) console.error('[documentos] o arquivo ficou no Storage:', caminho, error.message);
   } catch (e) {
-    console.error('[documentos] arquivo recusado ficou no Storage:', caminho, e);
+    console.error('[documentos] o arquivo ficou no Storage:', caminho, e);
   }
 }
 
@@ -208,7 +152,7 @@ export async function registrarDocumento(
   }
   const mime = tipoPelosBytes(inicio);
   if (!mime) {
-    await apagarRecusado(supabase, caminho);
+    await apagarDoStorage(supabase, caminho);
     return { ok: false, error: ERRO_TIPO };
   }
 
@@ -222,7 +166,7 @@ export async function registrarDocumento(
   }
   const tamanho = tamanhoNoStorage ?? lida.data.bytes;
   if (tamanho > MAX_BYTES_DOCUMENTO) {
-    await apagarRecusado(supabase, caminho);
+    await apagarDoStorage(supabase, caminho);
     return { ok: false, error: erroDeTamanho(tamanho) ?? 'Arquivo grande demais.' };
   }
 
@@ -244,7 +188,7 @@ export async function registrarDocumento(
     // Dois registros do mesmo arquivo ao mesmo tempo: o outro já gravou, não apaga.
     if (dbErr.code === '23505') return { ok: false, error: 'Este arquivo já foi registrado.' };
     console.error('[documentos] não gravou o documento:', dbErr.message);
-    await apagarRecusado(supabase, caminho);
+    await apagarDoStorage(supabase, caminho);
     return { ok: false, error: 'Não deu para registrar o documento. Tente de novo.' };
   }
 
@@ -295,11 +239,9 @@ export async function deletarDocumento(operacaoId: string, documentoId: string):
       error: 'Sem permissão pra apagar este documento (só o uploader ou admin).',
     };
 
-  const { error: delStorageErr } = await supabase.storage.from(BUCKET).remove([doc.storage_path]);
-  if (delStorageErr) {
-    // Metadata já foi deletada — arquivo órfão no storage. Admin pode limpar depois.
-    console.error('Metadata deletada mas arquivo ficou órfão:', delStorageErr.message);
-  }
+  // A certidão puxada foi guardada pelo servidor e não tem dono no Storage: a
+  // política de DELETE não apaga e nem avisa. Quem decidiu se podia foi a RLS acima.
+  await apagarDoStorage(supabase, doc.storage_path);
 
   revalidatePath(`/operacoes/${operacaoId}`);
   return { ok: true };

@@ -128,6 +128,41 @@ describe('DD fiscal → análise', () => {
   });
 });
 
+describe('puxar as certidões do credor', () => {
+  const pode = (etapa: string, perfil: ContextoFluxo['perfil'], c: Partial<ContextoFluxo> = {}) =>
+    podeFazer({ ...BASE, ...c, etapa, perfil }, 'puxar_certidoes').ok;
+
+  it.each([
+    ['admin', true],
+    ['gestao', true],
+    ['comercial', true],
+    // Parceiro externo anexa à mão; o jurídico não conduz essas etapas.
+    ['broker', false],
+    ['juridico', false],
+  ] as const)('%s na DD fiscal e no cartório: %s', (perfil, sim) => {
+    expect(pode('due_diligence_fiscal', perfil)).toBe(sim);
+    expect(pode('cartorio', perfil)).toBe(sim);
+  });
+
+  it('nas outras etapas ninguém puxa, nem o admin', () => {
+    for (const etapa of [
+      'aceite',
+      'due_diligence_juridica',
+      'analise_investimento',
+      'pagamento',
+      'finalizada',
+    ])
+      expect(pode(etapa, 'admin', { juridicoId: ADVOGADO })).toBe(false);
+  });
+
+  it('documento faltando não trava o botão, só o envio para análise', () => {
+    expect(acoes({ etapa: 'due_diligence_fiscal', perfil: 'comercial' })).toEqual([
+      'enviar_analise (travado)',
+      'puxar_certidoes',
+    ]);
+  });
+});
+
 describe('análise, cartório e pagamento', () => {
   it('só admin aprova a compra', () => {
     expect(acoes({ etapa: 'analise_investimento' })).toEqual([]);

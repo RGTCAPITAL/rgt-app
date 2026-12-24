@@ -7,6 +7,7 @@ import { Building2, ChevronDown, Save, User, UserRound } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { TEXTO } from '@/components/ui/tons';
+import { UFS } from '@/lib/certidoes/tipos';
 import { salvarCedente, type DadosCedente } from './actions';
 
 /**
@@ -202,7 +203,11 @@ export function FormCedente({
               })}
               {campo('bairro', 'Bairro')}
               {campo('cidade', 'Cidade')}
-              {campo('uf', 'UF', { placeholder: 'AL' })}
+              {selecao(
+                'uf',
+                'UF',
+                UFS.map((u) => [u, u]),
+              )}
             </div>
           </Secao>
 

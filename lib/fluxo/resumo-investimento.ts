@@ -8,6 +8,8 @@
  * texto-base que o Renato pode usar no parecer dele e editar.
  */
 
+import { linhasDoResumo, precisaDeGente, type SituacaoCertidao } from '@/lib/certidoes/situacao';
+
 export type ParecerResumo = {
   tipo: 'juridico' | 'fiscal' | 'investimento';
   decisao: 'aprovado' | 'reprovado';
@@ -34,6 +36,10 @@ export type DadosResumo = {
   pareceres: ParecerResumo[];
   cedenteCompleto: boolean;
   certidoesCompletas: boolean;
+  /** O que os órgãos responderam nas certidões puxadas pela plataforma. */
+  certidoes?: SituacaoCertidao[];
+  /** Deu erro ao ler as respostas: o bloco não pode parecer em ordem. */
+  certidoesSemLer?: boolean;
 };
 
 export type Situacao = 'ok' | 'atencao' | 'falta';
@@ -95,12 +101,25 @@ export function montarResumoInvestimento(d: DadosResumo): {
     d.cedenteCompleto ? 'documentos do cedente completos' : 'faltam documentos do cedente',
     d.certidoesCompletas ? 'certidões e Serasa anexados' : 'faltam certidões ou Serasa',
   ];
+  const puxadas = d.certidoes ?? [];
+  const respostas = d.certidoesSemLer
+    ? ['Não deu para ler as respostas das certidões. Atualize a página']
+    : linhasDoResumo(puxadas);
+  // O que ainda precisa de gente nunca aparece "em ordem" para o Renato.
+  const emOrdem = !d.certidoesSemLer && !puxadas.some(precisaDeGente);
   const fiscal: BlocoResumo = pf
     ? {
         titulo: 'Fiscal',
         situacao:
-          pf.decisao === 'aprovado' && d.cedenteCompleto && d.certidoesCompletas ? 'ok' : 'atencao',
-        linhas: [pf.texto, `${docs[0][0].toUpperCase()}${docs[0].slice(1)}; ${docs[1]}`],
+          pf.decisao === 'aprovado' && d.cedenteCompleto && d.certidoesCompletas && emOrdem
+            ? 'ok'
+            : 'atencao',
+        linhas: [
+          pf.texto,
+          `${docs[0][0].toUpperCase()}${docs[0].slice(1)}; ${docs[1]}`,
+          // O parecer já costuma trazer a pendência por escrito: não repete.
+          ...respostas.filter((r) => !pf.texto.includes(r)),
+        ],
       }
     : {
         titulo: 'Fiscal',
@@ -108,6 +127,7 @@ export function montarResumoInvestimento(d: DadosResumo): {
         linhas: [
           'Sem análise fiscal registrada',
           `${docs[0][0].toUpperCase()}${docs[0].slice(1)}; ${docs[1]}`,
+          ...respostas,
         ],
       };
 

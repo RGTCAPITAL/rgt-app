@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { createServiceClient } from '@/lib/supabase/service';
-import { avisoOperacaoNova, avisoPastaNova, contarPorDono } from './textos';
+import { avisoCertidoes, avisoOperacaoNova, avisoPastaNova, contarPorDono } from './textos';
 
 /**
  * Grava no sino os avisos que nascem no app (achado 7 do teste de 22/12/2026).
@@ -105,5 +105,38 @@ export async function avisarOperacaoNova(
     if (error) avisarFalha('operacao_nova', error);
   } catch (e) {
     avisarFalha('operacao_nova', e);
+  }
+}
+
+/** As certidões do clique terminaram: avisa com link para Documentos. false = não gravou. */
+export async function avisarCertidoesProntas(
+  p: {
+    operacaoId: string;
+    /** O clique: deixa o endereço diferente a cada aviso, para o "Abrir" sempre abrir. */
+    lote: string;
+    credor: string;
+    destinatarios: string[];
+    limpas: number;
+    pendencias: number;
+    conferir: number;
+    falhas: number;
+  },
+  sb: SupabaseClient,
+): Promise<boolean> {
+  try {
+    if (p.destinatarios.length === 0) return true;
+    const { error } = await sb.from('notificacoes').insert(
+      p.destinatarios.map((destinatario) => ({
+        destinatario,
+        tipo: 'certidoes_prontas',
+        ...avisoCertidoes(p.credor, p),
+        link: `/operacoes/${p.operacaoId}/documentos?bloco=certidoes&aviso=${p.lote.slice(0, 8)}`,
+      })),
+    );
+    if (error) avisarFalha('certidoes_prontas', error);
+    return !error;
+  } catch (e) {
+    avisarFalha('certidoes_prontas', e);
+    return false;
   }
 }

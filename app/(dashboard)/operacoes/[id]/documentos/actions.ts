@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
+import { ehUf } from '@/lib/certidoes/tipos';
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -58,6 +59,10 @@ export async function salvarCedente(operacaoId: string, d: DadosCedente): Promis
     return { ok: false, error: 'E-mail inválido.' };
   }
 
+  // O estado decide de qual órgão saem as certidões.
+  const uf = vazioVira(d.uf)?.toUpperCase() ?? null;
+  if (uf && !ehUf(uf)) return { ok: false, error: 'Escolha a UF na lista.' };
+
   const supabase = await createClient();
 
   const { error: opErr } = await supabase
@@ -89,7 +94,8 @@ export async function salvarCedente(operacaoId: string, d: DadosCedente): Promis
       complemento: vazioVira(d.complemento),
       bairro: vazioVira(d.bairro),
       cidade: vazioVira(d.cidade),
-      uf: vazioVira(d.uf)?.toUpperCase() ?? null,
+      // Em branco não apaga: o "Puxar certidões" pode ter preenchido com esta tela aberta.
+      ...(uf ? { uf } : {}),
       banco: vazioVira(d.banco),
       agencia: vazioVira(d.agencia),
       conta: vazioVira(d.conta),

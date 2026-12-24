@@ -14,6 +14,7 @@ export type Destaque =
   | 'enviar_juridico'
   | 'subir_pedido'
   | 'devolver_juridico'
+  | 'puxar_certidoes'
   | 'ver_documentos'
   | 'enviar_analise'
   | 'anexar'
@@ -23,8 +24,8 @@ export type Destaque =
 /**
  * Ordem em que o painel escolhe o bloco que mostra (a mesma do painel desde o
  * começo). Ações que não abrem bloco próprio (reprovar, devolver ao
- * estagiário, agendar cartório, trocar advogado) ficam de fora: aparecem
- * dentro de outro bloco ou no canto do cartão.
+ * estagiário, agendar cartório, trocar advogado, puxar certidões) ficam de
+ * fora: aparecem dentro de outro bloco ou no canto do cartão.
  */
 const ORDEM: readonly Acao[] = [
   'enviar_juridico',
@@ -52,6 +53,8 @@ export function destaqueDaEtapa(i: {
   /** Já subiu nesta visita o que o jurídico pediu (ou não há pedido para subir). */
   subiuArquivo: boolean;
   cartorioMarcado: boolean;
+  /** Há certidão que o botão "Puxar certidões" ainda pode buscar. */
+  temCertidaoPraPuxar?: boolean;
 }): Destaque | null {
   switch (i.acao) {
     case 'enviar_juridico':
@@ -59,6 +62,8 @@ export function destaqueDaEtapa(i: {
     case 'devolver_juridico':
       return i.subiuArquivo ? 'devolver_juridico' : 'subir_pedido';
     case 'enviar_analise':
+      // Falta, venceu ou saiu para outro estado: puxar é o passo da vez.
+      if (i.temCertidaoPraPuxar) return 'puxar_certidoes';
       return i.trava ? 'ver_documentos' : 'enviar_analise';
     case 'enviar_pagamento':
       // Sem cartório marcado, o "Marcar cartório" da agenda já é o principal.

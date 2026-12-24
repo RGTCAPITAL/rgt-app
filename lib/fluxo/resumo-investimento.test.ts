@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SituacaoCertidao } from '@/lib/certidoes/situacao';
 import { fecharConclusao, montarResumoInvestimento, type DadosResumo } from './resumo-investimento';
 
 const BASE: DadosResumo = {
@@ -96,6 +97,82 @@ describe('montarResumoInvestimento', () => {
     );
     expect(texto).not.toContain('..');
     expect(texto.trim().endsWith('Conclusão:')).toBe(true);
+  });
+});
+
+describe('bloco Fiscal com as certidões puxadas', () => {
+  const certidao = (c: Partial<SituacaoCertidao>): SituacaoCertidao => ({
+    consulta: 'trabalhista',
+    nome: 'Trabalhista',
+    uf: 'AL',
+    estado: 'limpa',
+    motivo: 'Nada consta.',
+    detalhes: [],
+    validaAte: '2027-06-22',
+    falha: null,
+    tinhaPendencia: false,
+    noLugar: true,
+    esperar: false,
+    puxarDesde: null,
+    problema: false,
+    pedidaPor: null,
+    desde: '2026-12-02T09:00:00Z',
+    ...c,
+  });
+  const PENDENTE = certidao({ estado: 'pendencia', motivo: 'Consta 1 processo contra o credor.' });
+  const fiscal = (d: Partial<DadosResumo>) => montarResumoInvestimento({ ...BASE, ...d }).blocos[2];
+
+  it('todas limpas: em ordem, com o que respondeu e até quando vale', () => {
+    const b = fiscal({ certidoes: [certidao({})] });
+    expect(b.situacao).toBe('ok');
+    expect(b.linhas.slice(2)).toEqual([
+      'Nada consta em Trabalhista',
+      'A primeira a vencer vale até 22/06/2027',
+    ]);
+  });
+
+  it.each(['pendencia', 'conferir', 'vencida', 'outro_estado'] as const)(
+    '%s nunca aparece em ordem, mesmo com o parecer aprovado',
+    (estado) => {
+      const b = fiscal({ certidoes: [certidao({}), certidao({ estado })] });
+      expect(b.situacao).toBe('atencao');
+    },
+  );
+
+  it('vencida que era para conferir: mostra a data e o motivo', () => {
+    const motivo = 'A certidão saiu com outro nome.';
+    const b = fiscal({
+      certidoes: [certidao({ estado: 'vencida', validaAte: '2026-12-01', motivo })],
+    });
+    expect(b.linhas).toContain('Trabalhista: Venceu em 01/12/2026. A certidão saiu com outro nome');
+  });
+
+  it('só anexadas à mão: nada muda', () => {
+    expect(fiscal({ certidoes: [certidao({ estado: 'anexada' })] })).toEqual(fiscal({}));
+  });
+
+  it('a pendência que o parecer já conta não se repete', () => {
+    const [juridico, parecer] = BASE.pareceres;
+    const texto = 'Com restrição: Trabalhista: Consta 1 processo contra o credor.';
+    const jaConta = [juridico, { ...parecer, texto }];
+    expect(fiscal({ certidoes: [PENDENTE], pareceres: jaConta }).linhas).toHaveLength(2);
+    expect(fiscal({ certidoes: [PENDENTE] }).linhas).toContain(
+      'Trabalhista: Consta 1 processo contra o credor',
+    );
+  });
+
+  it('sem parecer fiscal, a resposta do órgão aparece do mesmo jeito', () => {
+    const b = fiscal({ certidoes: [PENDENTE], pareceres: [] });
+    expect(b.situacao).toBe('falta');
+    expect(b.linhas).toContain('Trabalhista: Consta 1 processo contra o credor');
+  });
+
+  it('não deu para ler as respostas: atenção, e diz isso no texto-base', () => {
+    const d = { ...BASE, certidoesSemLer: true };
+    expect(fiscal(d).situacao).toBe('atencao');
+    expect(montarResumoInvestimento(d).texto).toContain(
+      'Não deu para ler as respostas das certidões. Atualize a página.',
+    );
   });
 });
 

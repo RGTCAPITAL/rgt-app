@@ -23,6 +23,7 @@ export type Acao =
   | 'devolver_estagiario'
   | 'devolver_juridico'
   | 'trocar_juridico'
+  | 'puxar_certidoes'
   | 'enviar_analise'
   | 'aprovar_compra'
   | 'reprovar_compra'
@@ -68,6 +69,9 @@ export function comAdvogado(c: ContextoFluxo): boolean {
  * advogado (teste de 21/12: ele via e podia clicar Aceite, Fiscal e Cartório).
  */
 const TOCAM_OPERACAO: readonly Perfil[] = ['admin', 'gestao', 'broker', 'comercial'];
+
+/** Quem manda puxar as certidões do credor. O parceiro externo segue anexando à mão. */
+const PUXAM_CERTIDAO: readonly Perfil[] = ['admin', 'gestao', 'comercial'];
 
 /**
  * Ações que a pessoa logada vê no painel da etapa. Admin vê tudo (é a saída
@@ -117,6 +121,7 @@ export function acoesDisponiveis(c: ContextoFluxo): AcaoDisponivel[] {
           faltando.length ? `Faltam os obrigatórios: ${faltando.join(' e ')}.` : null,
         );
       }
+      if (PUXAM_CERTIDAO.includes(c.perfil)) add('puxar_certidoes');
       break;
 
     case 'analise_investimento':
@@ -131,6 +136,8 @@ export function acoesDisponiveis(c: ContextoFluxo): AcaoDisponivel[] {
         add('agendar_cartorio');
         add('enviar_pagamento', c.temEscritura ? null : 'Anexe a escritura de cessão assinada.');
       }
+      // A que venceu até o dia do cartório precisa sair de novo.
+      if (PUXAM_CERTIDAO.includes(c.perfil)) add('puxar_certidoes');
       break;
 
     case 'pagamento':

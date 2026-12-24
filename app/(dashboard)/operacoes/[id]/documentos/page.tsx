@@ -5,6 +5,10 @@ import { createClient } from '@/lib/supabase/server';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { juditConfigurada } from '@/lib/judit/client';
 import type { RedFlag } from '@/lib/judit/types';
+import { dadosParaPuxar, ufValida } from '@/lib/certidoes/carregar';
+import { documentosSemPapel } from '@/lib/certidoes/situacao';
+import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
+import { podeFazer } from '@/lib/fluxo/passagens';
 import { BLOCOS, itensDoBloco, situacaoBloco, type BlocoDocumentos } from '@/lib/documentos/blocos';
 import { JuditCard } from '../judit-card';
 import { FormCedente } from './form-cedente';
@@ -31,6 +35,9 @@ type Op = {
 
 type Cedente = Omit<DadosCedente, 'data_nascimento' | 'estado_civil'>;
 
+/** As certidões continuam chegando depois da resposta, dentro deste prazo. */
+export const maxDuration = 300;
+
 /** Bloco que abre primeiro, conforme a etapa da operação. */
 function blocoDaEtapa(etapa: string): BlocoDocumentos {
   if (etapa === 'precificacao') return 'processo';
@@ -48,7 +55,7 @@ export default async function DocumentosPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ bloco?: string }>;
+  searchParams: Promise<{ bloco?: string; aviso?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -68,30 +75,37 @@ export default async function DocumentosPage({
     .single<Op>();
   if (!op) notFound();
 
-  const [{ data: docs }, { data: cedente }, { data: lead }, { data: usuario }] = await Promise.all([
-    supabase
-      .from('documentos')
-      .select('id, tipo, nome_original, storage_path, uploaded_at, uploaded_by')
-      .eq('operacao_id', id)
-      .order('uploaded_at')
-      .returns<ArquivoDoc[]>(),
-    supabase.from('operacao_cedente').select('*').eq('operacao_id', id).maybeSingle<Cedente>(),
-    supabase
-      .from('leads')
-      .select('telefone, email')
-      .eq('operacao_id', id)
-      .limit(1)
-      .maybeSingle<{ telefone: string | null; email: string | null }>(),
-    supabase
-      .from('usuarios')
-      .select('perfil:perfis(slug)')
-      .eq('id', user.id)
-      .single<{ perfil: { slug: string } | null }>(),
-  ]);
+  const [{ data: docs }, { data: cedente }, { data: lead }, { data: usuario }, dados, fluxo] =
+    await Promise.all([
+      supabase
+        .from('documentos')
+        .select('id, tipo, nome_original, storage_path, uploaded_at, uploaded_by')
+        .eq('operacao_id', id)
+        .order('uploaded_at')
+        .returns<ArquivoDoc[]>(),
+      supabase.from('operacao_cedente').select('*').eq('operacao_id', id).maybeSingle<Cedente>(),
+      supabase
+        .from('leads')
+        .select('telefone, email')
+        .eq('operacao_id', id)
+        .limit(1)
+        .maybeSingle<{ telefone: string | null; email: string | null }>(),
+      supabase
+        .from('usuarios')
+        .select('perfil:perfis(slug)')
+        .eq('id', user.id)
+        .single<{ perfil: { slug: string } | null }>(),
+      dadosParaPuxar(supabase, id),
+      carregarContextoFluxo(supabase, id),
+    ]);
 
   const role = usuario?.perfil?.slug ?? '';
+  const certidoes = fluxo.ok ? fluxo.certidoes : null;
   const documentos = docs ?? [];
-  const tipos = new Set(documentos.map((d) => d.tipo));
+  // O que o órgão recusou não tem papel para anexar: conta como respondido, igual
+  // à página da operação.
+  const semPapel = certidoes?.ok ? documentosSemPapel(certidoes.certidoes) : [];
+  const tipos = new Set([...documentos.map((d) => d.tipo), ...semPapel]);
   const ctx = {
     tipoAtivo: op.tipo,
     estadoCivil: op.cedente_estado_civil,
@@ -130,7 +144,7 @@ export default async function DocumentosPage({
     complemento: cedente?.complemento ?? '',
     bairro: cedente?.bairro ?? '',
     cidade: cedente?.cidade ?? '',
-    uf: cedente?.uf ?? '',
+    uf: ufValida(cedente?.uf) ?? '',
     banco: cedente?.banco ?? '',
     agencia: cedente?.agencia ?? '',
     conta: cedente?.conta ?? '',
@@ -154,10 +168,25 @@ export default async function DocumentosPage({
       </p>
 
       <PainelDocumentos
+        // O "Abrir" do aviso leva à etapa certa mesmo com esta tela já aberta.
+        key={`${sp.bloco ?? ''}:${sp.aviso ?? ''}`}
         operacaoId={op.id}
         blocos={blocos}
         blocoInicial={blocoInicial}
         documentos={documentos}
+        naDdFiscal={op.etapa_atual === 'due_diligence_fiscal'}
+        certidoesSemLer={certidoes?.ok === false && !certidoes.semTabela}
+        certidoes={
+          fluxo.ok && certidoes?.ok
+            ? {
+                lista: certidoes.certidoes,
+                podePuxar: podeFazer(fluxo.ctx, 'puxar_certidoes').ok,
+                uf: dados.uf,
+                impede: dados.impede,
+                euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
+              }
+            : null
+        }
         usuarioAtualId={user.id}
         isAdmin={role === 'admin'}
         formularioCedente={

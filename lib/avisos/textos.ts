@@ -3,7 +3,8 @@
  * perfil de 22/12/2026): quem recebe trabalho fica sabendo na hora.
  *
  *  - "pasta_nova": a gestão distribuiu credores para a pessoa;
- *  - "operacao_nova": alguém criou uma operação (avisa admin e gestão).
+ *  - "operacao_nova": alguém criou uma operação (avisa admin e gestão);
+ *  - "certidoes_prontas": terminaram as certidões que a pessoa mandou puxar.
  *
  * Puro: recebe números e nomes e devolve título e descrição. Quem grava é
  * lib/avisos/gravar.ts. Os avisos de tarefa, etapa, aceite e comentário são
@@ -92,5 +93,29 @@ export function avisoOperacaoNova(
   return {
     titulo: partes.length ? `Operação nova: ${partes.join(' · ')}` : 'Operação nova',
     descricao: nome ? `Criada por ${nome}` : 'Criada por alguém da equipe',
+  };
+}
+
+/**
+ * Aviso para quem mandou puxar as certidões. O que precisa de gente vem antes:
+ * "Joana Lima: certidões prontas, 1 com pendência" / "4 limpas · 1 não veio".
+ */
+export function avisoCertidoes(
+  credor: string,
+  n: { limpas: number; pendencias: number; conferir: number; falhas: number },
+): TextoAviso {
+  const nome = credor.trim() || 'Operação';
+  const prontas = n.limpas + n.pendencias + n.conferir;
+  const partes = [
+    n.limpas ? `${n.limpas} ${n.limpas === 1 ? 'limpa' : 'limpas'}` : '',
+    n.conferir ? `${n.conferir} para conferir` : '',
+    n.falhas ? `${n.falhas} ${n.falhas === 1 ? 'não veio' : 'não vieram'}: tente de novo` : '',
+  ].filter(Boolean);
+  return {
+    titulo:
+      prontas === 0
+        ? `${nome}: as certidões não vieram`
+        : `${nome}: certidões prontas${n.pendencias ? `, ${n.pendencias} com pendência` : ''}`,
+    descricao: partes.join(' · ') || 'Abra os documentos para ver.',
   };
 }

@@ -30,6 +30,21 @@ describe('destaqueDaEtapa', () => {
     expect(d('enviar_analise')).toBe('enviar_analise');
   });
 
+  it('DD Fiscal — com certidão para puxar, o botão "Puxar certidões" vem antes', () => {
+    const falta = { trava: 'Faltam os obrigatórios: certidões.', temCertidaoPraPuxar: true };
+    expect(d('enviar_analise', falta)).toBe('puxar_certidoes');
+    expect(d('enviar_analise', { ...falta, temCertidaoPraPuxar: false })).toBe('ver_documentos');
+    // Checklist completo, mas uma venceu ou saiu para outro estado: puxar primeiro.
+    expect(d('enviar_analise', { temCertidaoPraPuxar: true })).toBe('puxar_certidoes');
+    expect(d('enviar_analise', { temCertidaoPraPuxar: false })).toBe('enviar_analise');
+  });
+
+  it('certidão para puxar só muda o destaque da DD Fiscal', () => {
+    const tem = { temCertidaoPraPuxar: true };
+    expect(d('enviar_pagamento', { ...tem, cartorioMarcado: true })).toBe('enviar_pagamento');
+    expect(d('finalizar', tem)).toBe('finalizar');
+  });
+
   it('Cartório — sem data marcada, nenhum destaque extra (a agenda é o principal)', () => {
     expect(d('enviar_pagamento')).toBeNull();
     expect(d('enviar_pagamento', { trava: 'Anexe a escritura.' })).toBeNull();
@@ -83,5 +98,13 @@ describe('blocoAtual', () => {
       'devolver_juridico',
     );
     expect(d('trocar_juridico')).toBeNull();
+  });
+
+  it('"Puxar certidões" não abre bloco: aparece dentro do da etapa', () => {
+    const puxar = { acao: 'puxar_certidoes', trava: null } as const;
+    expect(blocoAtual([puxar])).toBeNull();
+    expect(blocoAtual([puxar, { acao: 'enviar_analise', trava: 'Faltam.' }])?.acao).toBe(
+      'enviar_analise',
+    );
   });
 });

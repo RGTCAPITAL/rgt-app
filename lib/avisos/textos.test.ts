@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { TAREFA } from '@/lib/fluxo/passagens';
-import { avisoOperacaoNova, avisoPastaNova, contarPorDono, nomeCurto, qualPasta } from './textos';
+import {
+  avisoCertidoes,
+  avisoOperacaoNova,
+  avisoPastaNova,
+  contarPorDono,
+  nomeCurto,
+  qualPasta,
+} from './textos';
 
 // Terça-feira, 22/12/2026 (dia do teste). Quarta 23; sexta 25; segunda 28.
 const HOJE = '2026-12-22';
@@ -120,6 +127,27 @@ describe('avisoOperacaoNova', () => {
     expect(avisoOperacaoNova('Joana', 0, 'Ana').titulo).toBe('Operação nova: Joana');
     expect(avisoOperacaoNova('Joana', Number.NaN, 'Ana').titulo).toBe('Operação nova: Joana');
     expect(avisoOperacaoNova(null, null, 'Ana').titulo).toBe('Operação nova');
+  });
+});
+
+describe('avisoCertidoes', () => {
+  const nada = { limpas: 0, pendencias: 0, conferir: 0, falhas: 0 };
+
+  it.each([
+    [{ limpas: 5 }, 'Joana: certidões prontas', '5 limpas'],
+    [
+      { limpas: 1, pendencias: 2, conferir: 1, falhas: 1 },
+      'Joana: certidões prontas, 2 com pendência',
+      '1 limpa · 1 para conferir · 1 não veio: tente de novo',
+    ],
+    [
+      { pendencias: 1 },
+      'Joana: certidões prontas, 1 com pendência',
+      'Abra os documentos para ver.',
+    ],
+    [{ falhas: 2 }, 'Joana: as certidões não vieram', '2 não vieram: tente de novo'],
+  ])('%j', (n, titulo, descricao) => {
+    expect(avisoCertidoes('Joana', { ...nada, ...n })).toEqual({ titulo, descricao });
   });
 });
 

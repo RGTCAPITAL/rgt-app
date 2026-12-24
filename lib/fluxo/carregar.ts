@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { hojeEmSaoPaulo } from '@/lib/datas';
-import { itensDoBloco, situacaoBloco } from '@/lib/documentos/blocos';
+import { certidoesDaOperacao, type CertidoesLidas } from '@/lib/certidoes/carregar';
+import { documentosSemPapel } from '@/lib/certidoes/situacao';
+import { checklists } from '@/lib/documentos/completos';
 import type { ContextoFluxo, Perfil } from './passagens';
 
 export type OpFluxo = {
@@ -24,13 +25,22 @@ export type OpFluxo = {
 export async function carregarContextoFluxo(
   supabase: SupabaseClient,
   operacaoId: string,
-): Promise<{ ok: true; ctx: ContextoFluxo; op: OpFluxo } | { ok: false; error: string }> {
+): Promise<
+  | {
+      ok: true;
+      ctx: ContextoFluxo;
+      op: OpFluxo;
+      certidoesFaltando: number;
+      certidoes: CertidoesLidas;
+    }
+  | { ok: false; error: string }
+> {
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: 'Sessão expirada.' };
 
-  const [{ data: op }, { data: usuario }, { data: docs }] = await Promise.all([
+  const [{ data: op }, { data: usuario }, { data: docs }, certidoes] = await Promise.all([
     supabase
       .from('operacoes')
       .select(
@@ -45,22 +55,26 @@ export async function carregarContextoFluxo(
       .eq('id', user.id)
       .single<{ ativo: boolean; perfil: { slug: string } | null }>(),
     supabase.from('documentos').select('tipo').eq('operacao_id', operacaoId),
+    certidoesDaOperacao(supabase, operacaoId),
   ]);
 
   if (!op) return { ok: false, error: 'Operação não encontrada.' };
   if (!usuario?.ativo || !usuario.perfil) return { ok: false, error: 'Usuário inativo.' };
 
   const tipos = new Set((docs ?? []).map((d: { tipo: string }) => d.tipo));
-  const docCtx = {
-    tipoAtivo: op.tipo,
-    estadoCivil: op.cedente_estado_civil,
-    dataNascimento: op.cedente_data_nascimento,
-    hojeIso: hojeEmSaoPaulo(),
-  };
+  // O órgão respondeu que tem pendência e não deu papel: não há o que anexar, e
+  // exigir um arquivo faria a pessoa anexar qualquer coisa para sair da etapa.
+  const respondidos = new Set([
+    ...tipos,
+    ...(certidoes.ok ? documentosSemPapel(certidoes.certidoes) : []),
+  ]);
+  const { cedenteCompleto, certidoesCompletas, certidoesFaltando } = checklists(op, respondidos);
 
   return {
     ok: true,
     op,
+    certidoesFaltando,
+    certidoes,
     ctx: {
       etapa: op.etapa_atual,
       precoAceito: op.preco_aceito,
@@ -69,8 +83,8 @@ export async function carregarContextoFluxo(
       donoId: op.dono_id,
       juridicoId: op.juridico_id,
       responsavelId: op.responsavel_atual_id,
-      cedenteCompleto: situacaoBloco(itensDoBloco('cedente', docCtx), tipos).completo,
-      certidoesCompletas: situacaoBloco(itensDoBloco('certidoes', docCtx), tipos).completo,
+      cedenteCompleto,
+      certidoesCompletas,
       temEscritura: tipos.has('escritura_cessao'),
       temComprovantePagamento: tipos.has('comprovante_pagamento'),
     },
