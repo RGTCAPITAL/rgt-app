@@ -8,7 +8,7 @@ import { consultarTribunal, juditSemSaldo } from '@/lib/triagem/tribunal';
 import { consolidar } from './consolidar';
 import { lerCredilink } from './credilink';
 import { DIRECTDATA_ENDPOINT_PLUS, DIRECTDATA_PRECO_PLUS, lerDirectData } from './directdata';
-import { cpfDe } from './normalizar';
+import { cpfDe, cpfValido } from './normalizar';
 import { NOME_FONTE, type ContatoConsolidado, type Fonte, type ResultadoFonte } from './tipos';
 
 /**
@@ -106,17 +106,6 @@ export function mesmoNome(a: string | null | undefined, b: string | null | undef
   const [x, y] = [pedacos(a ?? ''), pedacos(b ?? '')].sort((m, n) => m.length - n.length);
   if (x.length < 2 || x[0] !== y[0]) return false;
   return x.every((n) => y.includes(n));
-}
-
-export function cpfValido(c: string): boolean {
-  if (!/^\d{11}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
-  const dv = (n: number) => {
-    let s = 0;
-    for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i);
-    const r = (s * 10) % 11;
-    return r === 10 ? 0 : r;
-  };
-  return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
 }
 
 /** Entre o nome do credor e o CPF: se aparece isto, o CPF já é de outra pessoa. */

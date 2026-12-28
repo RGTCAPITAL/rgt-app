@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { cpfValido } from '@/lib/contato/buscar';
+import { cpfValido } from '@/lib/contato/normalizar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import type { DadosDoCredor } from './directdata';
 import { situacaoDasCertidoes, type SituacaoCertidao } from './situacao';

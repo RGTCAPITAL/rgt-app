@@ -69,6 +69,7 @@ export function AcoesEtapa({
   const opcoes = transicoesPermitidas(etapaAtual);
   const terminal = opcoes.length === 0;
   const emAceite = etapaAtual === 'aceite';
+  const cancelando = novaEtapa === 'cancelada';
 
   function abrir() {
     setNovaEtapa(opcoes[0] ?? '');
@@ -89,7 +90,7 @@ export function AcoesEtapa({
         return;
       }
       setModalOpen(false);
-      toast.success(`Operação movida para ${destino}`);
+      toast.success(cancelando ? 'Operação cancelada' : `Operação movida para ${destino}`);
     });
   }
 
@@ -291,16 +292,27 @@ export function AcoesEtapa({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="observacao">Observação para o histórico (opcional)</Label>
+              <Label htmlFor="observacao">
+                {cancelando ? 'Motivo do cancelamento *' : 'Observação para o histórico (opcional)'}
+              </Label>
               <textarea
                 id="observacao"
                 value={observacao}
                 onChange={(e) => setObservacao(e.target.value)}
                 rows={3}
                 disabled={pending}
-                placeholder="Ex: cliente aprovou por telefone, aguardar assinatura"
+                placeholder={
+                  cancelando
+                    ? 'Ex.: o credor desistiu da venda'
+                    : 'Ex.: cliente aprovou por telefone, aguardar assinatura'
+                }
                 className="rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-neutral-900"
               />
+              {cancelando && (
+                <p className="text-sm text-neutral-700">
+                  A operação é encerrada. Depois, só um admin consegue reabrir.
+                </p>
+              )}
             </div>
 
             {erro && (
@@ -312,11 +324,15 @@ export function AcoesEtapa({
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setModalOpen(false)} disabled={pending}>
-              Cancelar
+              {cancelando ? 'Voltar' : 'Cancelar'}
             </Button>
-            <Button onClick={confirmar} disabled={pending || !novaEtapa}>
+            <Button
+              variant={cancelando ? 'nao' : 'default'}
+              onClick={confirmar}
+              disabled={pending || !novaEtapa || (cancelando && !observacao.trim())}
+            >
               {pending && <Spinner />}
-              {pending ? 'Salvando…' : 'Confirmar mudança'}
+              {pending ? 'Salvando…' : cancelando ? 'Cancelar operação' : 'Confirmar mudança'}
             </Button>
           </DialogFooter>
         </DialogContent>

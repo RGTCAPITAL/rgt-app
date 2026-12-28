@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { ArrowLeft, ArrowRight, Check, Info, Send, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { criarOperacao } from './actions';
+import { limparRascunho, RASCUNHO_KEY } from './rascunho';
 import {
   ESFERAS,
   ESPECIES,
@@ -14,6 +15,7 @@ import {
   step1Schema,
   step2Schema,
   step3Schema,
+  erroNoCpf,
 } from './schemas';
 import { TRIBUNAIS_POR_ESFERA, type Esfera } from '@/lib/tribunais';
 import { maskCPF as fmtCPF, maskCNJ } from '@/lib/masks';
@@ -55,6 +57,8 @@ type Props = {
   podeMunicipal: boolean;
   leadInicial?: LeadInicial | null;
   iaConfigurada: boolean;
+  /** Recusa CPF digitado errado. O parceiro externo segue só com os 11 números. */
+  conferirCpf: boolean;
 };
 
 /** De onde veio um campo já preenchido ao abrir: do Banco ou do CRM. */
@@ -131,7 +135,6 @@ function parseNumero(v: string): number {
   return parseDinheiroBR(v) ?? 0;
 }
 
-const RASCUNHO_KEY = 'rgt:draft:nova-operacao';
 const RASCUNHO_DEBOUNCE_MS = 800;
 
 type RascunhoStorage = {
@@ -154,15 +157,6 @@ function lerRascunho(): RascunhoStorage | null {
   }
 }
 
-function limparRascunho() {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(RASCUNHO_KEY);
-  } catch {
-    // ignore
-  }
-}
-
 function fmtRascunhoIdade(savedAt: number): string {
   const mins = Math.floor((Date.now() - savedAt) / 60000);
   if (mins < 1) return 'agora';
@@ -178,6 +172,7 @@ export function NovaOperacaoForm({
   podeMunicipal,
   leadInicial,
   iaConfigurada,
+  conferirCpf,
 }: Props) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [s1, setS1] = useState<Step1State>(() =>
@@ -378,9 +373,10 @@ export function NovaOperacaoForm({
       if (step === 1) {
         const cpfDigits = s1.cedente_cpf.replace(/\D/g, '');
         const parsed = step1Schema.safeParse({ ...s1, cedente_cpf: cpfDigits });
-        if (!parsed.success) {
-          const errs: Record<string, string> = {};
-          for (const iss of parsed.error.issues) {
+        const cpfErrado = conferirCpf ? erroNoCpf(cpfDigits) : null;
+        if (!parsed.success || cpfErrado) {
+          const errs: Record<string, string> = cpfErrado ? { cedente_cpf: cpfErrado } : {};
+          for (const iss of parsed.error?.issues ?? []) {
             const k = iss.path[0];
             if (typeof k === 'string') errs[k] = iss.message;
           }
@@ -427,9 +423,9 @@ export function NovaOperacaoForm({
       if (res && !res.ok) {
         setErroServer(res.error);
         setStep(1);
-        return;
       }
-      limparRascunho();
+      // Deu certo: o servidor já abriu a operação criada, e nada roda daqui para
+      // baixo. Quem apaga o rascunho é o ToastNovaOperacao, lá.
     });
   }
 

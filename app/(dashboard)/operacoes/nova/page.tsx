@@ -143,6 +143,7 @@ export default async function NovaOperacaoPage({
         podeMunicipal={podeMunicipal}
         leadInicial={leadInicial}
         iaConfigurada={iaConfigurada()}
+        conferirCpf={usuario?.perfil?.slug !== 'broker'}
       />
     </div>
   );

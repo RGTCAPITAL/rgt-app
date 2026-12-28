@@ -83,6 +83,18 @@ export function cpfDe(v: unknown): string | null {
   return d.padStart(11, '0');
 }
 
+/** Os dois últimos números de um CPF conferem os nove primeiros. */
+export function cpfValido(c: string): boolean {
+  if (!/^\d{11}$/.test(c) || /^(\d)\1+$/.test(c)) return false;
+  const dv = (n: number) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i);
+    const r = (s * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
+}
+
 export function textoOuNull(v: unknown): string | null {
   const s = typeof v === 'string' ? v.trim() : '';
   return s ? s : null;

@@ -589,17 +589,19 @@ async function avisarLote(sb: SupabaseClient, lote: string, linhas: LinhaFechada
   if (!saiu) throw new Error('o aviso não foi gravado');
 }
 
-/** Quem aprovou, se a pendência é nova para ele. Sem parecer ("Mudar etapa"), os admins. */
+/** Quem aprovou, se a pendência é nova para ele. Sem compra aprovada ("Mudar etapa"), os admins. */
 async function quemDecidiuACompra(sb: SupabaseClient, operacaoId: string): Promise<string[]> {
-  const { data: compra, error } = await sb
+  const { data: ultimo, error } = await sb
     .from('pareceres')
-    .select('autor_id, created_at')
+    .select('autor_id, created_at, decisao')
     .eq('operacao_id', operacaoId)
     .eq('tipo', 'investimento')
     .order('created_at', { ascending: false })
     .limit(1)
-    .maybeSingle<{ autor_id: string; created_at: string }>();
+    .maybeSingle<{ autor_id: string; created_at: string; decisao: string }>();
   if (error) throw new Error(`parecer da compra: ${error.message}`);
+  // Operação reaberta depois de um "não": o último parecer não é uma aprovação.
+  const compra = ultimo?.decisao === 'aprovado' ? ultimo : null;
   const certidoes = await certidoesDaOperacao(sb, operacaoId);
   if (!certidoes.ok) throw new Error('não leu as certidões da operação');
   if (novidadesDepoisDe(certidoes.certidoes, compra?.created_at ?? null).length === 0) return [];

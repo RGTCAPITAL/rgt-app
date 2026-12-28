@@ -1,4 +1,5 @@
 import { Check, Lock, XCircle } from 'lucide-react';
+import { etapaAntesDeCancelar } from '@/lib/fluxo/mudar-etapa';
 import { ETAPAS_TRABALHO, PRAZO_ETAPA } from '@/lib/operacoes/filtros-operacoes';
 import { cn } from '@/lib/utils';
 
@@ -12,10 +13,6 @@ function fmtDia(iso: string): string {
     month: '2-digit',
     timeZone: 'America/Sao_Paulo',
   });
-}
-
-function dias(de: string, ate: string | null, agoraMs: number): number {
-  return Math.max(0, Math.floor(((ate ? Date.parse(ate) : agoraMs) - Date.parse(de)) / DIA_MS));
 }
 
 /**
@@ -48,20 +45,25 @@ export function LinhaDoTempo({
     ? ETAPAS_TRABALHO.length
     : ETAPAS_TRABALHO.findIndex((e) => e.value === etapaAtual);
   // Etapa em que estava quando foi cancelada (a última antes do cancelamento).
-  const ultimaAntesDeCancelar = cancelada
-    ? historico.find((h) => h.etapa !== 'cancelada')?.etapa
-    : undefined;
+  const ultimaAntesDeCancelar = cancelada ? etapaAntesDeCancelar(historico) : null;
   const idxParou = cancelada
     ? ETAPAS_TRABALHO.findIndex((e) => e.value === ultimaAntesDeCancelar)
     : -1;
   const etapaParou = idxParou >= 0 ? ETAPAS_TRABALHO[idxParou] : undefined;
   const aceiteTravando = precoAceito !== true;
 
-  // Primeira entrada e última saída de cada etapa (pode ter ido e voltado).
-  const porEtapa = new Map<string, { entrou: string; saiu: string | null }>();
+  // A operação pode ir e voltar, ou ser reaberta. A etapa que passou mostra da
+  // primeira entrada à última saída e soma só os dias em que esteve nela. A de
+  // agora conta desde a última entrada, como o "Prazo vence em…" logo abaixo.
+  const porEtapa = new Map<string, { entrou: string; saiu: string | null; ms: number }>();
   for (const h of [...historico].reverse()) {
-    const atual = porEtapa.get(h.etapa);
-    porEtapa.set(h.etapa, { entrou: atual?.entrou ?? h.entrou_em, saiu: h.saiu_em });
+    const antes = h.saiu_em ? porEtapa.get(h.etapa) : undefined;
+    porEtapa.set(h.etapa, {
+      entrou: antes?.entrou ?? h.entrou_em,
+      saiu: h.saiu_em,
+      ms:
+        (antes?.ms ?? 0) + (h.saiu_em ? Date.parse(h.saiu_em) : agoraMs) - Date.parse(h.entrou_em),
+    });
   }
 
   return (
@@ -82,7 +84,7 @@ export function LinhaDoTempo({
             const parou = cancelada && i === idxParou;
             const prazo = PRAZO_ETAPA[e.value];
             const travada = !cancelada && !finalizada && i >= 2 && idxAtual <= 1 && aceiteTravando;
-            const d = h ? dias(h.entrou, agora ? null : h.saiu, agoraMs) : 0;
+            const d = h ? Math.max(0, Math.floor(h.ms / DIA_MS)) : 0;
             const estourou = agora && d > prazo;
             return (
               <li key={e.value} className="min-w-0">

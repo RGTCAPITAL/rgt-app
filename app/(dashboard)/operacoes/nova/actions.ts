@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { step1Schema, step2Schema } from './schemas';
+import { erroNoCpf, selicParaGravar, step1Schema, step2Schema } from './schemas';
 import { titleCase } from '@/lib/formatters';
 import { parseDinheiroBR } from '@/lib/leads-import';
 import { cancelarRetornosAutomaticos } from '@/lib/crm/retornos-automaticos';
@@ -48,6 +48,8 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
   }
 
   const isBroker = usuarioComPerfil.perfil?.slug === 'broker';
+  const cpfErrado = isBroker ? null : erroNoCpf(s1.data.cedente_cpf);
+  if (cpfErrado) return { ok: false, error: cpfErrado };
 
   // Reais no formato brasileiro ("1.500.000,00"); o schema já recusou o resto.
   const valor_principal = parseDinheiroBR(s2.data.valor_principal) ?? 0;
@@ -66,7 +68,7 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
     valor_total,
     valor_principal,
     valor_juros,
-    valor_selic: valor_selic > 0 ? valor_selic : null,
+    valor_selic: selicParaGravar(s1.data.tipo, valor_selic),
     retencao_honorarios_pct: parseNumero(s2.data.retencao_honorarios_pct),
     percentual_aquisicao: parseNumero(s2.data.percentual_aquisicao),
     pss_ativo: s2.data.pss_ativo,

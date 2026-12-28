@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cpfValido } from '@/lib/contato/normalizar';
 import { parseDinheiroBR } from '@/lib/leads-import';
 
 export const TIPOS_ATIVO = [
@@ -50,6 +51,24 @@ export const ESTADOS_CIVIS = [
 ] as const;
 
 const somenteDigitos = (s: string) => s.replace(/\D/g, '');
+
+/**
+ * CPF com 11 números, mas digitado errado (os dois últimos conferem os outros).
+ * Fora do schema porque o parceiro externo usa o mesmo formulário e segue como
+ * estava: só a equipe interna passa por aqui.
+ */
+export function erroNoCpf(cpf: string): string | null {
+  const d = somenteDigitos(cpf);
+  return d.length === 11 && !cpfValido(d) ? 'Confira o CPF: os números não batem.' : null;
+}
+
+/** Tipos ainda sem ofício: o banco exige principal, juros e Selic preenchidos. */
+const SEM_OFICIO = new Set(['pre_precatorio', 'pre_rpv', 'direito_creditorio']);
+
+/** Selic em branco é "não tem": vira zero onde o banco exige um número. */
+export function selicParaGravar(tipo: string, selic: number): number | null {
+  return selic > 0 ? selic : SEM_OFICIO.has(tipo) ? 0 : null;
+}
 
 export const step1Schema = z.object({
   cedente_nome: z.string().trim().min(3, 'Nome do cedente é obrigatório'),

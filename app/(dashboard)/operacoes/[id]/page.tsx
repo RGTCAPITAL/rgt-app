@@ -18,6 +18,7 @@ import { PainelProposta } from './painel-proposta';
 import { PainelEtapa, type ParecerView } from './painel-etapa';
 import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
 import { estaComGestao, fraseAgora } from '@/lib/fluxo/frase-agora';
+import { etapaAntesDeCancelar } from '@/lib/fluxo/mudar-etapa';
 import { acoesDisponiveis, comAdvogado, comQuem, TAREFA } from '@/lib/fluxo/passagens';
 import { montarResumoInvestimento } from '@/lib/fluxo/resumo-investimento';
 import { dadosParaPuxar } from '@/lib/certidoes/carregar';
@@ -44,6 +45,7 @@ import {
 } from '@/lib/precificacao/desagio';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { montarTextoProposta } from '@/lib/precificacao/proposta';
+import { ReabrirOperacao } from './reabrir-operacao';
 import { ToastNovaOperacao } from './toast-auto-hide';
 import { labelEtapa } from '@/lib/workflow';
 import { TIPOS_ATIVO, ESPECIES, NATUREZAS } from '../nova/schemas';
@@ -347,7 +349,10 @@ export default async function OperacaoDetalhePage({
   const respostaEstagiario = podeDarParecer
     ? montarRespostaEstagiario(tarefas ?? [], documentos ?? [], user.id, {
         juridicoId: fluxo.ok ? fluxo.ctx.juridicoId : null,
-        ultimoParecerEm: pareceresView.findLast((x) => x.tipo === 'juridico')?.created_at,
+        // Um "não" só fica para trás quando a operação foi reaberta: não conta.
+        ultimoParecerEm: pareceresView.findLast(
+          (x) => x.tipo === 'juridico' && x.decisao === 'aprovado',
+        )?.created_at,
       })
     : null;
   // O que a IA viu no Banco, para quem dá o parecer. Quem pode ver é conferido lá.
@@ -367,8 +372,9 @@ export default async function OperacaoDetalhePage({
       euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
     };
   }
-  const compraAprovadaEm =
-    pareceresView.findLast((x) => x.tipo === 'investimento')?.created_at ?? null;
+  // A última análise pode ser um "não" (operação reaberta): aí não há compra aprovada.
+  const ultimaAnalise = pareceresView.findLast((x) => x.tipo === 'investimento');
+  const compraAprovadaEm = ultimaAnalise?.decisao === 'aprovado' ? ultimaAnalise.created_at : null;
   const depoisDaCompra =
     certidoes?.ok && ['cartorio', 'pagamento'].includes(op.etapa_atual)
       ? {
@@ -420,6 +426,8 @@ export default async function OperacaoDetalhePage({
     (!['finalizada', 'cancelada'].includes(op.etapa_atual) || pareceresView.length > 0);
   const podeAvancar = ['admin', 'gestao'].includes(role);
   const isAdmin = role === 'admin';
+  // Cancelada por engano: só o admin reabre, na etapa em que ela estava.
+  const reabrirEm = isAdmin ? etapaAntesDeCancelar(historico ?? []) : null;
 
   // Painel da proposta: só nas etapas em que o preço é trabalhado.
   const etapaProposta =
@@ -580,7 +588,7 @@ export default async function OperacaoDetalhePage({
 
   return (
     <div className="mx-auto max-w-6xl">
-      {sp.nova === '1' && <ToastNovaOperacao />}
+      {sp.nova === '1' && <ToastNovaOperacao numeroProcesso={op.numero_processo} />}
 
       {/* Topo na cor de Operações: quem é, quanto vale, o processo. */}
       <SectionHero
@@ -595,7 +603,7 @@ export default async function OperacaoDetalhePage({
         }
         title={caixaTitulo(op.cedente_nome)}
         lado={
-          <div className="flex overflow-hidden rounded-xl border border-white/15 bg-white/10">
+          <div className="flex flex-col overflow-hidden rounded-xl border border-white/15 bg-white/10 sm:flex-row">
             <div className="px-5 py-4">
               <div className="text-xs font-medium tracking-wide whitespace-nowrap text-white uppercase">
                 {rotuloValorTopo}
@@ -604,7 +612,7 @@ export default async function OperacaoDetalhePage({
                 {fmtBRL(valorTopo)}
               </div>
             </div>
-            <div className="border-l border-white/15 px-5 py-4">
+            <div className="border-t border-white/15 px-5 py-4 sm:border-t-0 sm:border-l">
               <div className="text-xs font-medium tracking-wide whitespace-nowrap text-white uppercase">
                 {op.preco_aceito ? 'Preço aceito' : 'Preço proposto'}
               </div>
@@ -705,6 +713,7 @@ export default async function OperacaoDetalhePage({
             precoAceito={op.preco_aceito}
             precoProposto={op.preco_proposto}
           />
+          {reabrirEm && <ReabrirOperacao operacaoId={op.id} etapa={reabrirEm} />}
         </div>
       </LinhaDoTempo>
 

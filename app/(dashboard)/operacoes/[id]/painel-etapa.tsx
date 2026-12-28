@@ -430,8 +430,8 @@ export function PainelEtapa(p: Props) {
         <AlertDialogHeader>
           <AlertDialogTitle>{titulo}</AlertDialogTitle>
           <AlertDialogDescription>
-            A operação será encerrada e o estagiário vai avisar o credor. Não dá para desfazer por
-            aqui.
+            A operação será encerrada e o estagiário vai avisar o credor. Depois, só um admin
+            consegue reabrir.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

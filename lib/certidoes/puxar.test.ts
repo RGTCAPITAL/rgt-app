@@ -233,14 +233,20 @@ function bancoFalso() {
     certidao: (c: Consulta) => tabelas.certidao_consultas.find((l) => l.consulta === c),
     documentos: () => tabelas.documentos,
     avisos: () => tabelas.notificacoes,
-    /** A operação já está no cartório, com a compra aprovada em 22/12. */
-    noCartorio: () => {
+    /** A operação já está no cartório, com a compra decidida em 22/12. */
+    noCartorio: (decisao = 'aprovado') => {
       tabelas.operacoes[0].etapa_atual = 'cartorio';
-      const parecer = (tipo: string, autor_id: string, created_at: string) =>
-        tabelas.pareceres.push({ operacao_id: OP, tipo, autor_id, created_at });
-      parecer('investimento', 'quem-reprovou-antes', '2026-12-20T12:00:00.000Z');
-      parecer('investimento', QUEM_APROVOU, '2026-12-22T12:00:00.000Z');
-      parecer('fiscal', QUEM_CLICOU, '2026-12-23T12:00:00.000Z');
+      const parecer = (tipo: string, autor_id: string, dia: number, decisao: string) =>
+        tabelas.pareceres.push({
+          operacao_id: OP,
+          tipo,
+          autor_id,
+          decisao,
+          created_at: `2026-12-${dia}T12:00:00.000Z`,
+        });
+      parecer('investimento', 'quem-reprovou-antes', 20, 'reprovado');
+      parecer('investimento', QUEM_APROVOU, 22, decisao);
+      parecer('fiscal', QUEM_CLICOU, 23, 'aprovado');
     },
     mudarEtapa: (etapa: string) => {
       tabelas.operacoes[0].etapa_atual = etapa;
@@ -1162,6 +1168,16 @@ describe('no cartório, com a compra aprovada', () => {
 
   describe('chegou ao cartório por "Mudar etapa", sem parecer da compra', () => {
     const comPendencia = () => apiFalsa({ buscar: async () => COM_PROCESSO });
+
+    it('reaberta depois de um "não": a pendência que já existia avisa os admins', async () => {
+      const b = bancoFalso();
+      vi.setSystemTime(new Date('2026-12-21T12:00:00-03:00'));
+      await correr(clicar(b, comPendencia(), ['trabalhista'], 'lote-1'));
+      vi.setSystemTime(AGORA);
+      b.noCartorio('reprovado');
+      await correr(clicar(b, comPendencia(), ['trabalhista'], 'lote-2'));
+      expect(avisados(b)).toEqual([QUEM_CLICOU, QUEM_CLICOU, ADMIN]);
+    });
 
     it('avisa os admins ativos', async () => {
       const b = bancoFalso();

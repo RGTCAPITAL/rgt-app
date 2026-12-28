@@ -184,7 +184,7 @@ export async function enviarParaJuridico(operacaoId: string, juridicoId: string)
     etapa: op.etapa_atual === 'aceite' ? 'due_diligence_juridica' : undefined,
     responsavel: juridicoId,
     // Enviada de novo (a etapa voltou): as do envio anterior não valem mais.
-    concluir: [TAREFA.parecerJuridico, TAREFA.respostaAoJuridico],
+    concluir: [TAREFA.parecerJuridico, TAREFA.respostaAoJuridico, TAREFA.pedirDocumentos],
     juridicoId,
     tarefas: [
       tarefaDoParecer(op, juridicoId),

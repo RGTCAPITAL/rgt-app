@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { step1Schema, step2Schema } from './schemas';
+import { erroNoCpf, selicParaGravar, step1Schema, step2Schema, TIPOS_ATIVO } from './schemas';
 
 /**
  * O banco passou a exigir 20 dígitos no CNJ e a recusar duplicata comparando só
@@ -100,5 +100,35 @@ describe('step2Schema · valores em reais', () => {
   it('recusa o que não é valor', () => {
     expect(valores('abc')).toBe(false);
     expect(valores('-10')).toBe(false);
+  });
+});
+
+describe('erroNoCpf', () => {
+  it('avisa quando os números não batem', () => {
+    expect(erroNoCpf('529.982.247-25')).toBeNull();
+    expect(erroNoCpf('529.982.247-52')).toMatch(/não batem/);
+    expect(erroNoCpf('111.111.111-11')).toMatch(/não batem/);
+  });
+
+  it('incompleto fica com o aviso dos 11 dígitos, não com este', () => {
+    expect(erroNoCpf('529.982')).toBeNull();
+    expect(erroNoCpf('')).toBeNull();
+  });
+});
+
+describe('selicParaGravar', () => {
+  it('em branco vira zero só nos tipos em que o banco exige o número', () => {
+    const emBranco = Object.fromEntries(
+      TIPOS_ATIVO.map((t) => [t.value, selicParaGravar(t.value, 0)]),
+    );
+    expect(emBranco).toEqual({
+      precatorio: null,
+      rpv: null,
+      pre_precatorio: 0,
+      pre_rpv: 0,
+      direito_creditorio: 0,
+    });
+    expect(selicParaGravar('precatorio', 1250.4)).toBe(1250.4);
+    expect(selicParaGravar('pre_rpv', 1250.4)).toBe(1250.4);
   });
 });
