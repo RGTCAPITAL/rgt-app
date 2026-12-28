@@ -17,6 +17,21 @@ export function whatsappConectado(): boolean {
   return Boolean(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID);
 }
 
+/**
+ * O número conectado é o oficial da RGT? Hoje é o de teste da Meta, que só
+ * entrega para telefones cadastrados à mão: para um credor de verdade, falha.
+ * Quando o oficial entrar, `WHATSAPP_NUMERO_OFICIAL=1` no ambiente devolve o
+ * envio pela plataforma, sem mexer em código.
+ */
+export function numeroOficialLigado(): boolean {
+  return whatsappConectado() && process.env.WHATSAPP_NUMERO_OFICIAL === '1';
+}
+
+/** O parceiro externo continua como sempre foi (regra de 28/12: não mexer nele). */
+export function mandaPeloNumeroDaRgt(perfil: string | null | undefined): boolean {
+  return perfil === 'broker' ? whatsappConectado() : numeroOficialLigado();
+}
+
 export type ResultadoEnvio = { ok: true; waMessageId: string } | { ok: false; erro: string };
 
 export async function enviarTexto(telefone: string, texto: string): Promise<ResultadoEnvio> {

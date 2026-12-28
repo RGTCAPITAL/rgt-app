@@ -21,6 +21,7 @@ import { mudarStatusLead, type CodigoPerda } from './actions';
 import { toast } from 'sonner';
 import { STATUS_LEAD, labelStatus, type StatusLead } from '@/lib/leads';
 import { LeadForm, type DonoOption, type LeadEdit } from './lead-form';
+import { CamposPerda, temProcessoNoDiario } from './campos-perda';
 import { DialogRetorno } from './dialog-retorno';
 import { DialogDisparo } from './dialog-disparo';
 import {
@@ -40,8 +41,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import {
@@ -242,6 +241,8 @@ export function Kanban({
   meuId,
   isAdmin,
   podeTrocarDono,
+  podeMudarEtapa,
+  zapDaRgt,
   abrirNovo,
   onNovoFechado,
   leadParaAbrir,
@@ -262,6 +263,10 @@ export function Kanban({
   meuId: string;
   isAdmin: boolean;
   podeTrocarDono: boolean;
+  /** Trocar a etapa pela ficha, sem arrastar. O parceiro externo não tem. */
+  podeMudarEtapa: boolean;
+  /** O botão WhatsApp manda pelo número da RGT? Se não, abre o da própria pessoa. */
+  zapDaRgt: boolean;
   abrirNovo: boolean;
   onNovoFechado: () => void;
   /** ?lead=<id>: o sino e os "Últimos atingidos" de /admin/regras mandam pra cá. */
@@ -343,13 +348,10 @@ export function Kanban({
     if (!lead || lead.status === novoStatus) return;
 
     if (novoStatus === 'perdido') {
-      // Mesmo critério do acompanhamento do Diário (cnj20): só número com os
-      // 20 dígitos do CNJ entra na fila. "123/2019" mostraria a opção e nunca
-      // seria olhado.
       setModalPerdido({
         leadId,
         nome: lead.nome,
-        temProcesso: (lead.numero_processo ?? '').replace(/\D/g, '').length === 20,
+        temProcesso: temProcessoNoDiario(lead.numero_processo),
       });
       setMotivoPerda('');
       setSemOficio(false);
@@ -433,7 +435,11 @@ export function Kanban({
     };
   }
 
-  /** WhatsApp (número da RGT, modelo aprovado), wa.me, Retorno e Virar operação. */
+  /**
+   * WhatsApp, Retorno e Virar operação. Enquanto o número oficial não existe, o
+   * WhatsApp é o de quem atende (wa.me, com a mensagem pronta); com ele, manda
+   * pela RGT e o wa.me volta a ser o ícone ao lado.
+   */
   function acoes(lead: LeadCard, compacto = false) {
     const zap = linkZapDe(lead);
     const parar = (e: React.MouseEvent) => e.stopPropagation();
@@ -446,16 +452,45 @@ export function Kanban({
         className={cn('flex items-center gap-1.5', compacto ? 'flex-nowrap' : 'flex-wrap')}
         onClick={parar}
       >
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          onClick={() => setLeadDisparo({ id: lead.id, nome: lead.nome })}
-          className={cn('h-7 px-2.5', !compacto && 'flex-1')}
-        >
-          <MessageCircle className="size-3.5" />
-          WhatsApp
-        </Button>
+        {zapDaRgt ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => setLeadDisparo({ id: lead.id, nome: lead.nome })}
+            className={cn('h-7 px-2.5', !compacto && 'flex-1')}
+          >
+            <MessageCircle className="size-3.5" />
+            WhatsApp
+          </Button>
+        ) : zap ? (
+          <a
+            href={zap.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            draggable={false}
+            title={rotuloZap}
+            className={cn(
+              buttonVariants({ variant: 'outline', size: 'xs' }),
+              'h-7 px-2.5',
+              !compacto && 'flex-1',
+            )}
+          >
+            <IconeWhatsApp className="size-3.5 text-[#25D366]" />
+            WhatsApp
+          </a>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => setEditandoLead(paraEdicao(lead))}
+            className={cn('h-7 px-2.5', !compacto && 'flex-1')}
+          >
+            <PhoneOff className="size-3.5" />
+            Pôr telefone
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"
@@ -468,7 +503,7 @@ export function Kanban({
         </Button>
         {/* wa.me abre a conversa no WhatsApp do próprio celular, como pessoa:
             não depende da Meta nem de modelo aprovado. */}
-        {zap && (
+        {zapDaRgt && zap && (
           <a
             href={zap.href}
             target="_blank"
@@ -497,6 +532,20 @@ export function Kanban({
         )}
       </div>
     );
+  }
+
+  /** O nome abre o credor com Tab e Enter, para quem não usa o mouse. */
+  function peloTeclado(lead: LeadCard) {
+    if (!podeMudarEtapa) return {};
+    return {
+      role: 'button',
+      tabIndex: 0,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        setEditandoLead(paraEdicao(lead));
+      },
+    };
   }
 
   function avatar(lead: LeadCard) {
@@ -544,6 +593,7 @@ export function Kanban({
           <span
             title={lead.nome}
             className="min-w-0 flex-1 truncate text-sm font-semibold text-neutral-900"
+            {...peloTeclado(lead)}
           >
             {caixaTitulo(lead.nome)}
           </span>
@@ -597,6 +647,8 @@ export function Kanban({
   }
 
   const resumoMes = resumoFechadosDoMes(fechados, agora);
+  const perdidosAntigos =
+    fechados.filter((l) => l.status === 'perdido').length - resumoMes.perdidos.length;
   const mes = MES_CURTO.format(new Date(`${agora.hoje}T12:00:00Z`));
   const verNaLista = (etapa: StatusLead) => mudarUrl({ etapa, modo: 'lista', fechado: 'mes' });
 
@@ -616,6 +668,8 @@ export function Kanban({
           abrir={(l) => setEditandoLead(paraEdicao(l))}
           acoes={acoes}
           avatar={avatar}
+          peloTeclado={peloTeclado}
+          podeMudarEtapa={podeMudarEtapa}
         />
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_190px]">
@@ -804,6 +858,17 @@ export function Kanban({
               ) : (
                 <div className="mt-1 text-sm text-neutral-500">nenhum neste mês</div>
               )}
+              {podeMudarEtapa && perdidosAntigos > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    mudarUrl({ etapa: 'perdido', modo: 'lista', fechado: null, visao: null })
+                  }
+                  className="mt-1.5 text-sm font-medium text-sky-700 hover:underline"
+                >
+                  Ver todos os perdidos
+                </button>
+              )}
             </div>
 
             {/* A única frase fixa do CRM: como fechar. O porquê do Ganho vai no
@@ -811,7 +876,9 @@ export function Kanban({
             <div className="rounded-xl bg-neutral-100/70 p-4 text-sm text-neutral-700">
               <p className="flex items-start gap-2">
                 <MousePointer2 className="mt-0.5 size-4 shrink-0 text-neutral-500" />
-                Arraste o cartão para Ganho ou Perdido.
+                {podeMudarEtapa
+                  ? 'Arraste o cartão, ou abra o credor e troque a etapa.'
+                  : 'Arraste o cartão para Ganho ou Perdido.'}
               </p>
               <ComoFunciona titulo="Como fechar" className="mt-3">
                 Perdido pede o motivo. Ganho é pelo botão “Operação” do cartão: o credor só vira
@@ -833,12 +900,16 @@ export function Kanban({
 
       {editandoLead && (
         <LeadForm
+          // O "Abrir" de um aviso troca o credor com a janela aberta: sem a chave,
+          // os dados e a etapa de um seriam gravados no outro.
+          key={editandoLead.id}
           aberto={true}
           onClose={fecharEdicao}
           donos={donos}
           meuId={meuId}
           isAdmin={isAdmin}
           podeTrocarDono={podeTrocarDono}
+          podeMudarEtapa={podeMudarEtapa}
           editando={editandoLead}
         />
       )}
@@ -853,39 +924,14 @@ export function Kanban({
             Credor: <strong className="text-neutral-900">{modalPerdido?.nome}</strong>
           </p>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="motivo-perda">Motivo *</Label>
-            <Textarea
-              id="motivo-perda"
-              value={motivoPerda}
-              onChange={(e) => setMotivoPerda(e.target.value)}
-              rows={3}
-              placeholder="Ex: cliente desistiu, valor abaixo do mínimo, fora do ICP"
-              autoFocus
-            />
-          </div>
-
-          {modalPerdido?.temProcesso && (
-            <div className="flex flex-col gap-1">
-              <label className="flex items-start gap-2 text-sm text-neutral-800">
-                <input
-                  type="checkbox"
-                  checked={semOficio}
-                  onChange={(e) => {
-                    setSemOficio(e.target.checked);
-                    if (e.target.checked && !motivoPerda.trim()) {
-                      setMotivoPerda('Ainda não saiu o ofício requisitório.');
-                    }
-                  }}
-                  className="mt-0.5 size-4 shrink-0 accent-neutral-900"
-                />
-                <span>Ainda não saiu o ofício requisitório</span>
-              </label>
-              <p className="pl-6 text-sm text-neutral-700">
-                A RGT avisa quando o Diário citar o ofício (regra Processo andou).
-              </p>
-            </div>
-          )}
+          <CamposPerda
+            id="motivo-perda"
+            motivo={motivoPerda}
+            onMotivo={setMotivoPerda}
+            semOficio={semOficio}
+            onSemOficio={setSemOficio}
+            temProcesso={modalPerdido?.temProcesso ?? false}
+          />
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setModalPerdido(null)}>
@@ -916,6 +962,8 @@ function Lista({
   abrir,
   acoes,
   avatar,
+  peloTeclado,
+  podeMudarEtapa,
 }: {
   leads: LeadCard[];
   agora: Agora;
@@ -923,6 +971,8 @@ function Lista({
   abrir: (l: LeadCard) => void;
   acoes: (l: LeadCard, compacto?: boolean) => React.ReactNode;
   avatar: (l: LeadCard) => React.ReactNode;
+  peloTeclado: (l: LeadCard) => React.HTMLAttributes<HTMLElement>;
+  podeMudarEtapa: boolean;
 }) {
   if (!leads.length)
     return (
@@ -957,7 +1007,11 @@ function Lista({
                 <td className={cn('px-4 py-3', barraVermelha && 'shadow-[inset_3px_0_0_#ef4444]')}>
                   <div className="flex max-w-72 items-center gap-2">
                     {avatar(l)}
-                    <span className="truncate font-medium text-neutral-900" title={l.nome}>
+                    <span
+                      className="truncate font-medium text-neutral-900"
+                      title={l.nome}
+                      {...peloTeclado(l)}
+                    >
                       {caixaTitulo(l.nome)}
                     </span>
                     {l.is_exemplo && <SeloExemplo />}
@@ -968,6 +1022,15 @@ function Lista({
                     <span className={cn('size-2 rounded-full', PONTO_ETAPA[l.status])} />
                     {labelStatus(l.status)}
                   </span>
+                  {/* A linha inteira abre o credor: o clique sobe até ela. */}
+                  {l.status === 'perdido' && podeMudarEtapa && (
+                    <button
+                      type="button"
+                      className="ml-3 text-sm font-medium text-sky-700 hover:underline"
+                    >
+                      Trazer de volta
+                    </button>
+                  )}
                   {l.status === 'perdido' && l.motivo_perda && (
                     <div
                       className="max-w-56 truncate text-sm text-neutral-600"

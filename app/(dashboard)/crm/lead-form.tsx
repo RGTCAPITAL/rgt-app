@@ -2,9 +2,11 @@
 
 import { useEffect, useState, useTransition } from 'react';
 import { ArrowRight, History } from 'lucide-react';
-import { criarLead, atualizarLead } from './actions';
+import { toast } from 'sonner';
+import { criarLead, atualizarLead, mudarStatusLead } from './actions';
+import { CamposPerda, temProcessoNoDiario } from './campos-perda';
 import { abrirCredor } from './historico-actions';
-import { ORIGEM_LEAD, STATUS_LEAD, labelOrigem } from '@/lib/leads';
+import { ORIGEM_LEAD, STATUS_LEAD, labelOrigem, labelStatus, type StatusLead } from '@/lib/leads';
 import type { ItemHistorico } from '@/lib/crm/historico';
 import type { ParaLigar } from '@/lib/crm/para-ligar';
 import {
@@ -75,6 +77,8 @@ type Props = {
   isAdmin: boolean;
   /** Admin e gestão: veem e trocam o dono (a comissão depende dele). */
   podeTrocarDono: boolean;
+  /** Trocar a etapa aqui dentro. Só o CRM liga, e não para o parceiro externo. */
+  podeMudarEtapa?: boolean;
   editando?: LeadEdit;
 };
 
@@ -102,6 +106,7 @@ export function LeadForm({
   meuId,
   isAdmin,
   podeTrocarDono,
+  podeMudarEtapa = false,
   editando,
 }: Props) {
   const [nome, setNome] = useState(editando?.nome ?? '');
@@ -126,6 +131,31 @@ export function LeadForm({
   const [pending, startTransition] = useTransition();
   const [paraLigar, setParaLigar] = useState<ParaLigar | null>(null);
   const editandoId = editando?.id;
+  // A etapa muda pelo botão dela, fora do "Salvar alterações": um credor antigo
+  // com telefone curto não passa na validação do cadastro e ficaria preso.
+  // Aqui fica só a troca feita nesta janela, que continua aberta depois dela.
+  const [trocada, setTrocada] = useState<{ status: string; motivo: string | null } | null>(null);
+  const atual = trocada ?? {
+    status: editando?.status ?? '',
+    motivo: editando?.motivo_perda ?? null,
+  };
+  const [novaEtapa, setNovaEtapa] = useState<StatusLead | ''>('');
+  const [motivoPerda, setMotivoPerda] = useState('');
+  const [semOficio, setSemOficio] = useState(false);
+  const faltaMotivoPerda = novaEtapa === 'perdido' && !motivoPerda.trim();
+  const digitado = JSON.stringify([
+    nome,
+    telefone,
+    email,
+    cpfCnpj,
+    origem,
+    donoId,
+    notas,
+    enteDevedor,
+    numeroProcesso,
+    valorProcesso,
+  ]);
+  const [aoAbrir] = useState(digitado);
 
   useEffect(() => {
     if (!editandoId) return;
@@ -144,14 +174,63 @@ export function LeadForm({
   // quem cria, mas o credor que chegou assim continua mostrando a dele.
   const origemAutomatica = origem && !ORIGEM_LEAD.some((o) => o.value === origem) ? origem : null;
 
+  // O Diário é acompanhado pelo número que ficar salvo, e não pelo de antes.
+  const marcouSemOficio = semOficio && temProcessoNoDiario(numeroProcesso);
+
+  /** Grava a etapa escolhida. Devolve o erro, ou null se deu certo. */
+  async function gravarEtapa(): Promise<string | null> {
+    if (!editando || !novaEtapa) return null;
+    const perdeu = novaEtapa === 'perdido';
+    const res = await mudarStatusLead(
+      editando.id,
+      novaEtapa,
+      perdeu ? motivoPerda : undefined,
+      perdeu && marcouSemOficio ? 'sem_oficio' : null,
+    );
+    if (!res.ok) return res.error;
+    toast.success(`${editando.nome} → ${labelStatus(novaEtapa)}`);
+    setTrocada({ status: novaEtapa, motivo: perdeu ? motivoPerda.trim() : null });
+    setNovaEtapa('');
+    setMotivoPerda('');
+    setSemOficio(false);
+    return null;
+  }
+
+  function mudarEtapa() {
+    // Marcou o ofício num número que ainda não foi salvo: salva os dois juntos.
+    const numeroMudou = numeroProcesso.trim() !== (editando?.numero_processo ?? '').trim();
+    if (novaEtapa === 'perdido' && marcouSemOficio && numeroMudou) {
+      salvar();
+      return;
+    }
+    setErro(null);
+    startTransition(async () => {
+      const e = await gravarEtapa();
+      if (e) {
+        setErro(e);
+        toast.error(e);
+      }
+    });
+  }
+
+  /** O aviso vermelho fica no fim da janela; quem clicou lá em cima vê o balão. */
+  function falhou(msg: string) {
+    setErro(msg);
+    if (podeMudarEtapa) toast.error(msg);
+  }
+
   function salvar() {
     setErro(null);
+    if (faltaMotivoPerda) {
+      falhou('Diga o motivo da perda.');
+      return;
+    }
     if (!nome.trim() || !origem) {
-      setErro('Nome e origem são obrigatórios.');
+      falhou('Nome e origem são obrigatórios.');
       return;
     }
     if (tirandoDeAlguem && !motivoDono.trim()) {
-      setErro('Diga o motivo da troca de dono (a comissão depende dele).');
+      falhou('Diga o motivo da troca de dono (a comissão depende dele).');
       return;
     }
     const payload = {
@@ -171,7 +250,13 @@ export function LeadForm({
     startTransition(async () => {
       const res = editando ? await atualizarLead(editando.id, payload) : await criarLead(payload);
       if (!res.ok) {
-        setErro(res.error);
+        falhou(res.error);
+        return;
+      }
+      // Escolheu a etapa e foi direto no Salvar: vale também.
+      const e = await gravarEtapa();
+      if (e) {
+        falhou(`Os dados foram salvos, mas a etapa não mudou. ${e}`);
         return;
       }
       onClose();
@@ -194,11 +279,75 @@ export function LeadForm({
           </p>
         )}
 
-        {editando && <StatusVinculo lead={editando} />}
+        {editando && (
+          <StatusVinculo
+            lead={{ ...editando, status: atual.status, motivo_perda: atual.motivo }}
+            faltaSalvar={podeMudarEtapa && digitado !== aoAbrir}
+          >
+            {podeMudarEtapa && atual.status !== 'ganho' && (
+              <div className="mt-4 flex flex-col gap-3 border-t border-neutral-200 pt-4">
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex min-w-40 flex-1 flex-col gap-1.5">
+                    <Label htmlFor="nova-etapa">
+                      {atual.status === 'perdido' ? 'Trazer de volta para' : 'Mudar para'}
+                    </Label>
+                    <select
+                      id="nova-etapa"
+                      value={novaEtapa}
+                      onChange={(e) => setNovaEtapa(e.target.value as StatusLead | '')}
+                      disabled={pending}
+                      className="h-9 w-full rounded-md border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-neutral-900"
+                    >
+                      <option value="">Escolha a etapa…</option>
+                      {etapasPara(atual.status).map((s) => (
+                        <option key={s.value} value={s.value}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {novaEtapa !== 'perdido' && (
+                    <Button
+                      type="button"
+                      className="h-9"
+                      onClick={mudarEtapa}
+                      disabled={pending || !novaEtapa}
+                    >
+                      {atual.status === 'perdido' ? 'Trazer de volta' : 'Mudar etapa'}
+                    </Button>
+                  )}
+                </div>
+                {novaEtapa === 'perdido' && (
+                  <>
+                    <CamposPerda
+                      id="motivo-perda-ficha"
+                      motivo={motivoPerda}
+                      onMotivo={setMotivoPerda}
+                      semOficio={semOficio}
+                      onSemOficio={setSemOficio}
+                      temProcesso={temProcessoNoDiario(numeroProcesso)}
+                      desligado={pending}
+                    />
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      className="h-9 self-start"
+                      onClick={mudarEtapa}
+                      disabled={pending || faltaMotivoPerda}
+                    >
+                      Marcar como perdido
+                    </Button>
+                  </>
+                )}
+              </div>
+            )}
+          </StatusVinculo>
+        )}
         {paraLigar && (
           <ParaLigarSecao dados={paraLigar} onUsarTelefone={(n) => setTelefone(fmtTelefone(n))} />
         )}
-        {editando && <Historico key={editando.id} leadId={editando.id} />}
+        {/* A chave leva a etapa: trocou, o histórico recarrega com a linha nova. */}
+        {editando && <Historico key={`${editando.id}-${atual.status}`} leadId={editando.id} />}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Nome *" full>
@@ -453,7 +602,28 @@ function Field({
   );
 }
 
-function StatusVinculo({ lead }: { lead: LeadEdit }) {
+/**
+ * Ganho fica de fora: é pelo "Virar operação". Quem volta de Perdido retoma a
+ * conversa; "Proposta enviada" contaria de novo a mesma proposta no Dashboard.
+ */
+const etapasPara = (status: string) =>
+  STATUS_LEAD.filter(
+    (s) =>
+      s.value !== 'ganho' &&
+      s.value !== status &&
+      !(status === 'perdido' && s.value === 'proposta_enviada'),
+  );
+
+function StatusVinculo({
+  lead,
+  faltaSalvar,
+  children,
+}: {
+  lead: LeadEdit;
+  /** A nova operação lê o credor do banco: o que não foi salvo não iria junto. */
+  faltaSalvar: boolean;
+  children?: React.ReactNode;
+}) {
   const stat = STATUS_LEAD.find((s) => s.value === lead.status);
   const podeConverter = lead.status === 'qualificado' || lead.status === 'proposta_enviada';
   const jaGanho = lead.status === 'ganho' && lead.operacao_id;
@@ -470,7 +640,10 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
             {stat?.label ?? lead.status}
           </Badge>
         </div>
-        {podeConverter && (
+        {podeConverter && faltaSalvar && (
+          <span className="text-sm text-neutral-700">Salve as alterações para virar operação.</span>
+        )}
+        {podeConverter && !faltaSalvar && (
           <AlertDialog>
             <AlertDialogTrigger
               render={<button type="button" className={buttonVariants({ size: 'sm' })} />}
@@ -514,6 +687,7 @@ function StatusVinculo({ lead }: { lead: LeadEdit }) {
           Motivo: {lead.motivo_perda}
         </p>
       )}
+      {children}
     </div>
   );
 }

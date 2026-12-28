@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { exigirPerfil } from '@/lib/auth/roles';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { enviarModelo, whatsappConectado } from '@/lib/whatsapp/cloud-api';
+import { enviarModelo, mandaPeloNumeroDaRgt } from '@/lib/whatsapp/cloud-api';
 import { estadoJanela } from '@/lib/whatsapp/conversas';
 import {
   INTERVALO_MINIMO_DIAS_MODELO,
@@ -67,7 +67,7 @@ export async function dadosParaDisparo(
         : null,
       advogadoNome: prosp?.advogado_nome ? titleCase(prosp.advogado_nome) : null,
       advogadoOab: prosp?.advogado_oab ?? null,
-      whatsappConectado: whatsappConectado(),
+      whatsappConectado: mandaPeloNumeroDaRgt(auth.role),
     },
   };
 }
@@ -105,7 +105,7 @@ export async function dispararModelo(
   if (!telefone) {
     return { ok: false, error: 'Telefone inválido. Precisa ser celular com DDD (11 dígitos).' };
   }
-  if (!whatsappConectado()) {
+  if (!mandaPeloNumeroDaRgt(auth.role)) {
     return { ok: false, error: 'O número da RGT ainda não está conectado ao WhatsApp.' };
   }
 

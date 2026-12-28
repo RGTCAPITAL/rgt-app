@@ -86,6 +86,7 @@ function consulta(tabela: string) {
     limit: () => q,
     returns: () => q,
     eq: (c: string, v: unknown) => (filtros.push((l) => l[c] === v), q),
+    neq: (c: string, v: unknown) => (filtros.push((l) => l[c] !== v), q),
     in: (c: string, v: unknown[]) => (filtros.push((l) => v.includes(l[c])), q),
     not: (c: string) => (filtros.push((l) => l[c] !== null), q),
     update: (m: Linha) => ((mudanca = m), q),
@@ -379,5 +380,54 @@ describe('registrar e desfazer', () => {
     passar(5);
     await desfazerRegistro('c1');
     expect(lead().status).toBe('novo');
+  });
+});
+
+describe('mudar a etapa pelo CRM (arrastando ou pela ficha)', () => {
+  it('traz de volta quem está em Perdido há dias e limpa o motivo', async () => {
+    comecar('perdido');
+    Object.assign(lead(), { motivo_perda: 'Não quer vender', motivo_perda_codigo: 'sem_oficio' });
+    expect(await mudarStatusLead('c1', 'em_contato')).toEqual({ ok: true });
+    expect(lead()).toMatchObject({
+      status: 'em_contato',
+      motivo_perda: null,
+      motivo_perda_codigo: null,
+    });
+  });
+
+  it('Perdido sem motivo é recusado e nada muda', async () => {
+    comecar('em_contato');
+    expect(await mudarStatusLead('c1', 'perdido', '  ')).toMatchObject({ ok: false });
+    expect(lead().status).toBe('em_contato');
+  });
+
+  it('quem já virou operação não sai de Ganho por uma tela antiga', async () => {
+    comecar('ganho');
+    for (const [etapa, motivo] of [['novo'], ['perdido', 'desistiu']] as const) {
+      expect(await mudarStatusLead('c1', etapa, motivo)).toEqual({
+        ok: false,
+        error: 'Este credor já virou operação. Continue por ela.',
+      });
+    }
+    expect(lead().status).toBe('ganho');
+    expect(banco.lead_atividades).toEqual([]);
+  });
+
+  it('credor de outra pasta: diz que não achou', async () => {
+    comecar('novo');
+    expect(await mudarStatusLead('outro', 'em_contato')).toEqual({
+      ok: false,
+      error: 'Credor não encontrado ou sem permissão.',
+    });
+  });
+
+  it('trouxe de volta pelo CRM e clicou no Hoje logo depois: o Desfazer não devolve pra Perdido', async () => {
+    comecar('perdido');
+    await mudarStatusLead('c1', 'em_contato');
+    passar(20);
+    await registrarResultado('c1', 'nao_atende');
+    await desfazerRegistro('c1');
+    expect(lead().status).toBe('em_contato');
+    expect(abertas()).toEqual([]);
   });
 });

@@ -5,7 +5,6 @@ import { ArrowLeft, ArrowRight, Bot, MessageCircle, UserRound } from 'lucide-rea
 import { createClient } from '@/lib/supabase/server';
 import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 import { ComoFunciona } from '@/components/ui/como-funciona';
-import { buttonVariants } from '@/components/ui/button';
 import { fmtTelefone } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import { hojeEmSaoPaulo } from '@/lib/datas';
@@ -13,7 +12,9 @@ import { STATUS_LEAD, labelOrigem, labelStatus } from '@/lib/leads';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { esperaBroker, estadoJanela } from '@/lib/whatsapp/conversas';
 import { iniciais, maisAntigaEsperando, tempoDesde } from '@/lib/whatsapp/filtros-conversas';
-import { whatsappConectado } from '@/lib/whatsapp/cloud-api';
+import { numeroOficialLigado, whatsappConectado } from '@/lib/whatsapp/cloud-api';
+import { buttonVariants } from '@/components/ui/button';
+import { IconeWhatsApp } from '@/components/ui/icone-whatsapp';
 import { conversasDemo, demoDisponivel } from './demo';
 import { ROTULO_DADO, valorDado, type DadosColetados } from '@/lib/whatsapp/robo/schema';
 import {
@@ -304,6 +305,7 @@ export default async function ConversasPage({
               c={selecionada}
               mensagens={mensagens}
               conectado={conectado}
+              mandaModelo={role === 'broker' || numeroOficialLigado()}
               demo={demo}
               donos={verTodas ? donos : null}
               agora={agora}
@@ -375,6 +377,7 @@ function Conversa({
   c,
   mensagens,
   conectado,
+  mandaModelo,
   demo,
   agora,
   donos,
@@ -382,6 +385,8 @@ function Conversa({
   c: ConversaLinha;
   mensagens: MensagemLinha[];
   conectado: boolean;
+  /** O número da RGT já é o oficial? Se não, o modelo não chega no credor. */
+  mandaModelo: boolean;
   demo: boolean;
   agora: Date;
   /** Lista de donos possíveis. Null: quem vê não pode distribuir (broker). */
@@ -503,7 +508,7 @@ function Conversa({
           </p>
         )}
         {motivo === 'janela' ? (
-          <JanelaFechada c={c} />
+          <JanelaFechada c={c} mandaModelo={mandaModelo} />
         ) : (
           <Composer conversaId={c.id} bloqueio={motivo ? TEXTO_BLOQUEIO[motivo] : null} />
         )}
@@ -518,7 +523,7 @@ function Conversa({
  * (limpeza visual, 22/12). Com credor no CRM, o modelo sai daqui mesmo (o
  * mesmo diálogo do CRM).
  */
-function JanelaFechada({ c }: { c: ConversaLinha }) {
+function JanelaFechada({ c, mandaModelo }: { c: ConversaLinha; mandaModelo: boolean }) {
   const nunca = !c.janela_expira_em;
   return (
     <div className="flex flex-wrap items-start gap-4 px-4 py-4">
@@ -526,14 +531,28 @@ function JanelaFechada({ c }: { c: ConversaLinha }) {
         <p className="font-semibold text-neutral-900">
           {nunca ? 'A pessoa ainda não respondeu' : 'A janela de 24 h fechou'}
         </p>
-        <p className="text-neutral-700">Só dá pra mandar um modelo aprovado.</p>
+        <p className="text-neutral-700">
+          {mandaModelo ? 'Só dá pra mandar um modelo aprovado.' : 'Continue pelo seu WhatsApp.'}
+        </p>
         <ComoFunciona titulo="Por quê?" className="pt-1">
           O WhatsApp só deixa a empresa escrever à vontade até 24 h depois da última mensagem da
           pessoa. Fora disso, só um modelo aprovado pela Meta. Quando ela responder, a janela abre
           de novo.
         </ComoFunciona>
       </div>
-      {c.lead && <BotaoModelo lead={{ id: c.lead.id, nome: c.lead.nome }} />}
+      {mandaModelo && c.lead && <BotaoModelo lead={{ id: c.lead.id, nome: c.lead.nome }} />}
+      {!mandaModelo && (
+        <a
+          // O telefone da conversa já vem da Meta com o código do país.
+          href={`https://wa.me/${c.telefone}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+        >
+          <IconeWhatsApp className="size-3.5 text-[#25D366]" />
+          Abrir no meu WhatsApp
+        </a>
+      )}
     </div>
   );
 }

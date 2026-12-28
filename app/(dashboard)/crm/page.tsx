@@ -9,6 +9,7 @@ import { lerLinhasPastas, pastasDaEquipe } from '@/lib/crm/carregar-pastas';
 import { lerEmLotes } from '@/lib/regras/executar';
 import { EM_CONVERSA, type Agora } from '@/lib/crm/filtros-crm';
 import { MinhaPasta } from './pastas';
+import { numeroOficialLigado } from '@/lib/whatsapp/cloud-api';
 
 // `lead` abre aquele card: é pra onde o sino (tarefa nova) e os "Últimos
 // atingidos" de /admin/regras mandam. `dono` é a pasta (o Dashboard manda
@@ -197,6 +198,9 @@ export default async function CrmPage({ searchParams }: { searchParams: Promise<
       isAdmin={isAdmin}
       podeTrocarDono={vePastas}
       podeImportar={vePastas}
+      // O parceiro externo continua com o arrastar e os botões de sempre.
+      podeMudarEtapa={vePastas || slug === 'comercial'}
+      zapDaRgt={slug === 'broker' || numeroOficialLigado()}
       // ?lead=a&lead=b chega como array: aí não abre nenhum.
       leadParaAbrir={um('lead') ?? null}
     />

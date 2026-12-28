@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { CheckSquare, Clock, AlertTriangle, CheckCircle } from 'lucide-react';
+import { ESTAVA_EM_PERDIDO } from '@/lib/crm/registro-hoje';
 import { createClient } from '@/lib/supabase/server';
 import { fmtDataBR } from '@/lib/formatters';
 import { SectionHero, KpiTile } from '@/components/ui/section-hero';
@@ -166,7 +167,10 @@ export default async function TarefasPage({
             const temBotao = Boolean(t.lead && aberta);
             // Uma tarefa nasce de um disparo só (a RPC da 048 grava os dois juntos).
             const regra = t.regras_disparos?.[0]?.regra;
-            const { texto: descricao, links } = separarLinks(t.descricao);
+            const { texto: descricao, links } = separarLinks(
+              // Marca interna do Desfazer do Hoje, não é recado para ninguém.
+              t.descricao === ESTAVA_EM_PERDIDO ? null : t.descricao,
+            );
             return (
               <div key={t.id} className="relative">
                 <Link

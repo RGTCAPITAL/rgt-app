@@ -37,6 +37,8 @@ type Props = {
   isAdmin: boolean;
   podeTrocarDono: boolean;
   podeImportar: boolean;
+  podeMudarEtapa: boolean;
+  zapDaRgt: boolean;
   leadParaAbrir: string | null;
 };
 
@@ -58,6 +60,8 @@ export function CrmShell({
   isAdmin,
   podeTrocarDono,
   podeImportar,
+  podeMudarEtapa,
+  zapDaRgt,
   leadParaAbrir,
 }: Props) {
   const [novoAberto, setNovoAberto] = useState(false);
@@ -166,6 +170,8 @@ export function CrmShell({
         meuId={meuId}
         isAdmin={isAdmin}
         podeTrocarDono={podeTrocarDono}
+        podeMudarEtapa={podeMudarEtapa}
+        zapDaRgt={zapDaRgt}
         abrirNovo={novoAberto}
         onNovoFechado={() => setNovoAberto(false)}
         leadParaAbrir={leadParaAbrir}

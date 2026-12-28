@@ -7,6 +7,7 @@ import type { StatusLead } from '@/lib/leads';
 import {
   desdeQuando,
   diaSP,
+  ESTAVA_EM_PERDIDO,
   ESTAVA_SEM_OFICIO,
   planoDesfazer,
   TITULO_REGISTRO,
@@ -99,9 +100,11 @@ export async function registrarResultado(
     etapa === lead.status ? { ok: true } : mudarStatusLead(leadId, etapa as StatusLead);
   // Sair de Perdido apaga o código do motivo; o registro guarda pro Desfazer.
   const descricao =
-    lead.status === 'perdido' && lead.motivo_perda_codigo === 'sem_oficio'
-      ? ESTAVA_SEM_OFICIO
-      : null;
+    lead.status !== 'perdido'
+      ? null
+      : lead.motivo_perda_codigo === 'sem_oficio'
+        ? ESTAVA_SEM_OFICIO
+        : ESTAVA_EM_PERDIDO;
 
   // O retorno combinado pra hoje (ou atrasado) é cumprido com este registro; o
   // automático de um dia adiante é trocado pelo desta resposta. Vem DEPOIS de

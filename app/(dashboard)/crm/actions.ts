@@ -196,11 +196,26 @@ export async function mudarStatusLead(
     .from('leads')
     .update(update)
     .eq('id', leadId)
+    // Uma tela antiga aberta tirava do Ganho um credor que já tem operação.
+    .neq('status', 'ganho')
     .select('id')
     .maybeSingle();
 
   if (error) return { ok: false, error: error.message };
-  if (!updated) return { ok: false, error: 'Credor não encontrado ou sem permissão.' };
+  if (!updated) {
+    const { data: atual } = await supabase
+      .from('leads')
+      .select('status')
+      .eq('id', leadId)
+      .maybeSingle<{ status: string }>();
+    return {
+      ok: false,
+      error:
+        atual?.status === 'ganho'
+          ? 'Este credor já virou operação. Continue por ela.'
+          : 'Credor não encontrado ou sem permissão.',
+    };
+  }
 
   // De volta em Novo ou em Perdido, "cobrar resposta amanhã" perde o sentido.
   // Vale igual pelo CRM (arrastar) e pelo Hoje (achado 5 do teste de 22/12).

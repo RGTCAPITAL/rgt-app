@@ -45,6 +45,12 @@ export type EtapaRegistrada = {
  */
 export const ESTAVA_SEM_OFICIO = 'Estava em Perdido porque o ofício ainda não saiu.';
 
+/**
+ * Escrito quando a perda tinha outro motivo. O CRM também traz de volta de
+ * Perdido: sem a marca, o Desfazer do Hoje desfaria a troca feita lá.
+ */
+export const ESTAVA_EM_PERDIDO = 'Estava em Perdido.';
+
 export type TarefaRegistrada = {
   id: string;
   titulo: string;
@@ -287,7 +293,8 @@ export function planoDesfazer(
   // logo antes da tarefa e nenhum outro registro ficou no meio.
   const t = ms(clique.created_at);
   const mudancaDeClique =
-    atual?.de === 'perdido' ||
+    (atual?.de === 'perdido' &&
+      (clique.descricao === ESTAVA_SEM_OFICIO || clique.descricao === ESTAVA_EM_PERDIDO)) ||
     (atual?.de === 'novo' &&
       atual.para === 'em_contato' &&
       clique.titulo !== TITULO_REGISTRO.nao_atende);
