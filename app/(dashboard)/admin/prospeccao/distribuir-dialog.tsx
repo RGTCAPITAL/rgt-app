@@ -34,10 +34,12 @@ export type DiasDistribuir = {
 };
 
 type Props = {
-  /** Já na ordem da tela (melhores primeiro) e só os que têm nome do credor. */
+  /** Já na ordem da tela (melhores primeiro), só com nome do credor e não vendidos. */
   ids: string[];
   /** Selecionados que ficaram de fora por não ter nome do credor. */
   foraSemNome: number;
+  /** Selecionados que ficaram de fora porque o credor já vendeu. */
+  foraVendidos: number;
   equipe: PessoaEquipe[];
   dias: DiasDistribuir;
   onClose: () => void;
@@ -50,7 +52,15 @@ const ddmm = (iso: string) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
  * Janela de distribuir (pedido do Renato em 03/12/2026): a gestão escolhe pra
  * quem e pra quando; o app divide igual e mostra antes quanto cada um recebe.
  */
-export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSuccess }: Props) {
+export function DistribuirDialog({
+  ids,
+  foraSemNome,
+  foraVendidos,
+  equipe,
+  dias,
+  onClose,
+  onSuccess,
+}: Props) {
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [quando, setQuando] = useState<'hoje' | 'proximo'>('proximo');
   const [pending, startTransition] = useTransition();
@@ -112,6 +122,12 @@ export function DistribuirDialog({ ids, foraSemNome, equipe, dias, onClose, onSu
               <span className="mt-1 block text-amber-800">
                 {foraSemNome} {foraSemNome === 1 ? 'selecionado ficou' : 'selecionados ficaram'} de
                 fora: sem nome do credor não dá pra criar no CRM.
+              </span>
+            )}
+            {foraVendidos > 0 && (
+              <span className="mt-1 block text-amber-800">
+                {foraVendidos} {foraVendidos === 1 ? 'selecionado ficou' : 'selecionados ficaram'}{' '}
+                de fora: o credor já vendeu.
               </span>
             )}
           </DialogDescription>

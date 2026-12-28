@@ -31,7 +31,19 @@ import { ESFERA_TEXTO, type TriagemDaTela } from '@/lib/triagem/schema';
 import { AutosSecao } from '../../_autos/autos-secao';
 import { ContatoSecao } from './contato-secao';
 import { TriagemSecao } from './triagem-secao';
+import { SITUACAO_TEXTO, type Situacao } from '@/lib/conferencia/tipos';
 import type { LinhaBanco } from './client-table';
+
+/** Verde e azul dá para comprar do credor; vermelho já foi; âmbar alguém tem que ler. */
+export const VENDA_CLS: Record<Situacao, string> = {
+  livre: 'bg-green-50 text-green-700',
+  so_advogado: 'bg-sky-50 text-sky-700',
+  credor_vendeu: 'bg-red-50 text-red-700',
+  em_analise: 'bg-amber-50 text-amber-800',
+  conferir: 'bg-amber-50 text-amber-800',
+  sem_publicacao: 'bg-amber-50 text-amber-800',
+  outro_tribunal: 'bg-amber-50 text-amber-800',
+};
 
 type Props = {
   row: LinhaBanco;
@@ -120,6 +132,9 @@ export function ProcessoPainel({
   const doDiario = row.fonte_lote.startsWith('diario:');
   const dataLote = doDiario ? row.fonte_lote.slice(7).split('-').reverse().join('/') : null;
   const semNomePendente = !cedente && row.judit_status === 'pendente';
+  // Só chega para admin e gestão (page.tsx); a segunda trava é aqui.
+  const venda = podeDistribuir ? row.venda_situacao : null;
+  const jaVendido = venda === 'credor_vendeu';
 
   function copiar(texto: string, aviso: string) {
     navigator.clipboard.writeText(texto).then(
@@ -228,6 +243,15 @@ export function ProcessoPainel({
                   {row.vara_origem && ` · ${row.vara_origem}`}
                 </span>
               </div>
+
+              {venda && (
+                <p className={cn('mt-4 rounded-lg px-3 py-2.5 text-sm', VENDA_CLS[venda])}>
+                  {/* Sem frase própria, vale o nome da situação. */}
+                  {row.venda_resumo || `${SITUACAO_TEXTO[venda].rotulo}.`}
+                  {row.venda_conferida_em &&
+                    ` Conferido no Diário em ${dataCurta(row.venda_conferida_em)}.`}
+                </p>
+              )}
 
               {/* Os 3 números */}
               <div className="mt-5 grid grid-cols-3 divide-x divide-neutral-200 rounded-xl border border-neutral-200">
@@ -444,6 +468,12 @@ export function ProcessoPainel({
                     : 'Sem nome do credor não dá para distribuir.'}
                 </p>
               )}
+              {jaVendido && (
+                <p className="mb-3 flex items-center gap-1.5 text-sm text-amber-800">
+                  <AlertTriangle className="size-4 shrink-0" />O credor já vendeu: não dá para
+                  distribuir nem mandar para o CRM.
+                </p>
+              )}
               {podeDistribuir && semQuemReceba && (
                 <p className="mb-3 flex items-center gap-1.5 text-sm text-amber-800">
                   <AlertTriangle className="size-4 shrink-0" />
@@ -459,7 +489,7 @@ export function ProcessoPainel({
                   variant="outline"
                   className="ml-auto"
                   onClick={onMandarCRM}
-                  disabled={semNomePendente}
+                  disabled={semNomePendente || jaVendido}
                   title={
                     semNomePendente ? 'Enriqueça pelo DJEN primeiro pra ter o nome' : undefined
                   }
@@ -470,7 +500,7 @@ export function ProcessoPainel({
                 {podeDistribuir && (
                   <Button
                     onClick={onDistribuir}
-                    disabled={!cedente || semQuemReceba}
+                    disabled={!cedente || jaVendido || semQuemReceba}
                     title={!cedente ? 'Sem nome do credor não dá pra distribuir' : undefined}
                   >
                     <Send className="size-4" />

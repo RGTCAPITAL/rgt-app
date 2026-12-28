@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Download } from 'lucide-react';
+import { Download, SearchCheck } from 'lucide-react';
 import { createClient } from '@/lib/supabase/server';
+import { comVendas, conferenciaDisponivel } from '@/lib/conferencia/carregar';
 // DJEN é público, sem chave — não precisa de flag de "configurado".
 // O batch de enriquecimento sempre roda; se um processo não tiver publicação
 // desde set/2024, o item vira `not_found` — o broker sabe que precisa buscar
@@ -112,6 +113,11 @@ export default async function ProspeccaoPage({
     );
   }
 
+  const podeConferir =
+    (role === 'admin' || role === 'gestao') && (await conferenciaDisponivel(supabase));
+  // O número do precatório é por onde se acha a venda (comVendas, mais abaixo).
+  const camposLinha = podeConferir ? `${CAMPOS_LINHA}, numero_precatorio` : CAMPOS_LINHA;
+
   // Visão (aba): broker abre na fila, admin e gestão em "Prontos para
   // distribuir". O parâmetro na URL sempre vale — ver resolverVisao.
   const visao = resolverVisao(sp.visao, role, { lote: sp.lote });
@@ -213,7 +219,7 @@ export default async function ProspeccaoPage({
     for (const i of daPagina) itensDaPagina[i.id] = i;
     const { data, error } = await supabase
       .from('prospeccao_precatorios')
-      .select(CAMPOS_LINHA)
+      .select(camposLinha)
       .in(
         'id',
         daPagina.map((i) => i.id),
@@ -229,7 +235,7 @@ export default async function ProspeccaoPage({
     // Query paginada no servidor, com o total exato do recorte (antes cortava
     // em 200 sem dizer).
     let query = aplicarOps(
-      supabase.from('prospeccao_precatorios').select(CAMPOS_LINHA, { count: 'exact' }),
+      supabase.from('prospeccao_precatorios').select(camposLinha, { count: 'exact' }),
       opsRecorte,
     );
     // "Melhores primeiro" (padrão): nota, e no empate o maior valor.
@@ -263,6 +269,8 @@ export default async function ProspeccaoPage({
       resumoRecorte = null;
     }
   }
+
+  if (podeConferir && rows) rows = await comVendas(supabase, rows);
 
   // A leitura mais nova da IA de cada processo da página. `null` = quem está
   // olhando não vê a análise, ou a tabela ainda não existe no banco: a tela
@@ -410,11 +418,21 @@ export default async function ProspeccaoPage({
           ) : undefined
         }
         action={
-          <div className="flex items-center gap-2">
-            <Link href="/admin/prospeccao/trazer" className={classeBotaoTopo('banco')}>
-              <Download className="size-4" />
-              Trazer processos
-            </Link>
+          <div className="flex items-start gap-2">
+            {/* Um embaixo do outro quando a faixa está cheia: lado a lado
+                espremiam o título. */}
+            <div className="flex flex-col gap-2 sm:flex-row xl:flex-col">
+              <Link href="/admin/prospeccao/trazer" className={classeBotaoTopo('banco')}>
+                <Download className="size-4" />
+                Trazer processos
+              </Link>
+              {podeConferir && (
+                <Link href="/admin/prospeccao/conferir" className={classeBotaoTopo('banco')}>
+                  <SearchCheck className="size-4" />
+                  Conferir planilha
+                </Link>
+              )}
+            </div>
             {/* "Recalcular credores" mexe na base inteira de uma vez: só admin. */}
             {role === 'admin' && <ReconsolidarDialog noMenu />}
           </div>

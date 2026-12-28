@@ -1,6 +1,7 @@
 'use server';
 
 import { exigirPerfil } from '@/lib/auth/roles';
+import { comDiarioSoMeu } from '@/lib/conferencia/vez';
 import { buscarPorNome, TRIBUNAIS_PADRAO, type ResultadoBusca } from '@/lib/djen/busca-por-nome';
 import { createClient } from '@/lib/supabase/server';
 import { criarLead } from '@/app/(dashboard)/crm/actions';
@@ -26,7 +27,7 @@ export async function buscarNomeNoDjen(formData: FormData): Promise<ResultadoAct
   const tribunais = escolhidos.length > 0 ? escolhidos : [...TRIBUNAIS_PADRAO];
 
   try {
-    const data = await buscarPorNome(nome, { tribunais });
+    const data = await comDiarioSoMeu(() => buscarPorNome(nome, { tribunais }));
     return { ok: true, data };
   } catch (erro) {
     // buscarPorNome já engole falha por tribunal e devolve aviso; se estourou

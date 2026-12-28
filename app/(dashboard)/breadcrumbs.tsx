@@ -21,6 +21,7 @@ const LABELS: Record<string, string> = {
   importar: 'Importar',
   'buscar-por-nome': 'Buscar por nome',
   trazer: 'Trazer processos',
+  conferir: 'Conferir planilha',
   mensagens: 'Mensagens',
   indices: 'Índices',
   desagio: 'Percentual',

@@ -4,7 +4,8 @@
  *
  *  - "pasta_nova": a gestão distribuiu credores para a pessoa;
  *  - "operacao_nova": alguém criou uma operação (avisa admin e gestão);
- *  - "certidoes_prontas": terminaram as certidões que a pessoa mandou puxar.
+ *  - "certidoes_prontas": terminaram as certidões que a pessoa mandou puxar;
+ *  - "conferencia_pronta": a planilha que a pessoa subiu já foi toda conferida.
  *
  * Puro: recebe números e nomes e devolve título e descrição. Quem grava é
  * lib/avisos/gravar.ts. Os avisos de tarefa, etapa, aceite e comentário são
@@ -12,6 +13,7 @@
  */
 import { somarDias } from '@/lib/datas';
 import { credores, separarCargo } from '@/lib/crm/pastas';
+import type { Situacao } from '@/lib/conferencia/tipos';
 
 export type TextoAviso = { titulo: string; descricao: string };
 
@@ -117,5 +119,32 @@ export function avisoCertidoes(
         ? `${nome}: as certidões não vieram`
         : `${nome}: certidões prontas${n.pendencias ? `, ${n.pendencias} com pendência` : ''}`,
     descricao: partes.join(' · ') || 'Abra os documentos para ver.',
+  };
+}
+
+/** Quantas linhas em cada situação (lib/conferencia/tipos.ts). Chave que falta = zero. */
+export type ContagemConferencia = Partial<Record<Situacao | 'pendente' | 'erro', number>>;
+
+/**
+ * Aviso para quem subiu a planilha: "Planilha conferida: lista de Alagoas" /
+ * "1.432 sem sinal de venda · 300 que o credor já vendeu".
+ */
+export function avisoConferencia(nome: string, n: ContagemConferencia): TextoAviso {
+  const partes: [number, string][] = [
+    [n.livre ?? 0, 'sem sinal de venda'],
+    [n.so_advogado ?? 0, 'em que só o advogado vendeu'],
+    [n.credor_vendeu ?? 0, 'que o credor já vendeu'],
+    [n.em_analise ?? 0, 'com venda em análise'],
+    [n.conferir ?? 0, 'para conferir'],
+    [n.sem_publicacao ?? 0, 'sem publicação'],
+    [n.erro ?? 0, 'que não deu para consultar: tente de novo'],
+  ];
+  return {
+    titulo: `Planilha conferida: ${nome.trim() || 'sua lista'}`,
+    descricao:
+      partes
+        .filter(([qtd]) => qtd > 0)
+        .map(([qtd, texto]) => `${qtd.toLocaleString('pt-BR')} ${texto}`)
+        .join(' · ') || 'Abra para ver o resultado.',
   };
 }

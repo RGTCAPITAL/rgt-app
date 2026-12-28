@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
+import { comDiarioSoMeu } from '@/lib/conferencia/vez';
 import { consultarPagina } from '@/lib/djen/client';
 import { consolidarProcesso, peritosCitados } from '@/lib/djen/consolidar';
 import { classificarDevedor } from '@/lib/djen/devedor-publico';
@@ -129,30 +130,32 @@ export async function buscarNoDiario(
   const erros: string[] = [];
   const porProcesso = new Map<string, Publicacao[]>();
 
-  for (const siglaTribunal of tribunais) {
-    for (const texto of palavras) {
-      try {
-        const r = await consultarPagina({
-          siglaTribunal,
-          texto,
-          dataDisponibilizacaoInicio: f.inicio,
-          dataDisponibilizacaoFim: f.fim,
-          itensPorPagina: POR_CONSULTA,
-          pagina: 1,
-        });
-        publicacoes += r.count;
-        if (r.count > r.publicacoes.length) combinacoesCortadas++;
-        for (const p of r.publicacoes) {
-          const lista = porProcesso.get(p.processo.cnj) ?? [];
-          if (!lista.some((x) => x.id === p.id)) lista.push(p);
-          porProcesso.set(p.processo.cnj, lista);
+  await comDiarioSoMeu(async () => {
+    for (const siglaTribunal of tribunais) {
+      for (const texto of palavras) {
+        try {
+          const r = await consultarPagina({
+            siglaTribunal,
+            texto,
+            dataDisponibilizacaoInicio: f.inicio,
+            dataDisponibilizacaoFim: f.fim,
+            itensPorPagina: POR_CONSULTA,
+            pagina: 1,
+          });
+          publicacoes += r.count;
+          if (r.count > r.publicacoes.length) combinacoesCortadas++;
+          for (const p of r.publicacoes) {
+            const lista = porProcesso.get(p.processo.cnj) ?? [];
+            if (!lista.some((x) => x.id === p.id)) lista.push(p);
+            porProcesso.set(p.processo.cnj, lista);
+          }
+        } catch (e) {
+          console.error('[busca-diario] falha', siglaTribunal, texto, e);
+          erros.push(`${siglaTribunal} · "${texto}": o Diário não respondeu`);
         }
-      } catch (e) {
-        console.error('[busca-diario] falha', siglaTribunal, texto, e);
-        erros.push(`${siglaTribunal} · "${texto}": o Diário não respondeu`);
       }
     }
-  }
+  });
 
   const termos = f.devedor.trim() ? termosDevedor(f.devedor) : null;
 

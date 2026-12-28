@@ -46,8 +46,15 @@ export function emQuePe(row: {
   red_flags: readonly string[];
   judit_status: string;
   tipo_requisicao?: string | null;
+  fonte_lote?: string;
 }): SituacaoProcesso {
-  const achadas = FRASES.filter((f) => f.codigos.some((c) => row.red_flags.includes(c)));
+  // Veio de "Conferir planilha": o número já é o do precatório, então o ofício
+  // que o Diário cita (X1) é passado.
+  const jaExpedido = !!row.fonte_lote?.startsWith('conferida_');
+  const achadas = FRASES.filter(
+    (f) =>
+      f.codigos.some((c) => row.red_flags.includes(c)) && !(jaExpedido && f.codigos.includes('X1')),
+  );
   // RPV a RGT não compra: só perde pra alerta que já descarta (vendido, pago).
   if (row.tipo_requisicao === 'RPV' && achadas[0]?.tom !== 'ruim') {
     return {
@@ -67,6 +74,7 @@ export function emQuePe(row: {
       outras: resto.slice(0, MAX_OUTRAS).map((f) => f.frase),
     };
   }
+  if (jaExpedido) return { frase: 'Já é precatório, na fila de pagamento', tom: 'bom', outras: [] };
   // judit_status é a coluna herdada da Judit; hoje quem grava é a consulta ao
   // Diário (DJEN). 'ok' = achou publicação.
   if (row.judit_status === 'ok') {

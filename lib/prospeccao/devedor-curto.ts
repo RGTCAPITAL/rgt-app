@@ -23,6 +23,8 @@ export function caixaTitulo(s: string): string {
     .split(' ')
     .map((p, i) => {
       if (i > 0 && MINUSCULAS.has(p)) return p;
+      // "Fundo Alfa III": número romano fica em maiúscula.
+      if (i > 0 && /^(ii|iii|iv|vi|vii|viii|ix)$/.test(p)) return p.toUpperCase();
       return p.replace(/(^|[-('/])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
     })
     .join(' ');

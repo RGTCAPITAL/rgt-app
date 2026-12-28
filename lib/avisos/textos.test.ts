@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TAREFA } from '@/lib/fluxo/passagens';
 import {
   avisoCertidoes,
+  avisoConferencia,
   avisoOperacaoNova,
   avisoPastaNova,
   contarPorDono,
@@ -148,6 +149,33 @@ describe('avisoCertidoes', () => {
     [{ falhas: 2 }, 'Joana: as certidões não vieram', '2 não vieram: tente de novo'],
   ])('%j', (n, titulo, descricao) => {
     expect(avisoCertidoes('Joana', { ...nada, ...n })).toEqual({ titulo, descricao });
+  });
+});
+
+describe('avisoConferencia', () => {
+  it('o que dá para comprar vem primeiro, com milhar e sem as situações zeradas', () => {
+    expect(
+      avisoConferencia('lista de Alagoas', { livre: 1432, so_advogado: 120, credor_vendeu: 300 }),
+    ).toEqual({
+      titulo: 'Planilha conferida: lista de Alagoas',
+      descricao:
+        '1.432 sem sinal de venda · 120 em que só o advogado vendeu · 300 que o credor já vendeu',
+    });
+  });
+
+  it('os mesmos grupos da tela; erro pede para tentar de novo', () => {
+    expect(
+      avisoConferencia('x', { conferir: 2, em_analise: 3, sem_publicacao: 4, erro: 1 }).descricao,
+    ).toBe(
+      '3 com venda em análise · 2 para conferir · 4 sem publicação · 1 que não deu para consultar: tente de novo',
+    );
+  });
+
+  it('lista só de outro tribunal: não inventa número', () => {
+    expect(avisoConferencia('  ', { outro_tribunal: 9 })).toEqual({
+      titulo: 'Planilha conferida: sua lista',
+      descricao: 'Abra para ver o resultado.',
+    });
   });
 });
 

@@ -1146,8 +1146,9 @@ function montarGrupos({
   ];
 }
 
-/** "diario:2026-12-15" → "Noite de 15/12/2026"; lote de planilha fica como está. */
+/** "diario:2026-12-15" → "Noite de 15/12/2026"; lote de planilha importada fica como está. */
 function rotuloLote(lote: string): string {
+  if (lote.startsWith('conferida_')) return 'Planilha conferida';
   const m = /^diario:(\d{4})-(\d{2})-(\d{2})$/.exec(lote);
   return m ? `Noite de ${m[3]}/${m[2]}/${m[1]}` : lote;
 }
@@ -1244,12 +1245,15 @@ export function Paginacao({
   pagina,
   porPagina,
   naPagina,
+  nome = ['processo', 'processos'],
 }: {
   total: number;
   pagina: number;
   porPagina: number;
   /** Quantas linhas vieram nesta página. */
   naPagina: number;
+  /** Como chamar o que está sendo contado: um e vários. */
+  nome?: [string, string];
 }) {
   const mudar = useMudarUrl();
   const ultima = Math.max(1, Math.ceil(total / porPagina));
@@ -1264,7 +1268,7 @@ export function Paginacao({
           {fmtNum(de)}–{fmtNum(ate)}
         </b>{' '}
         de <b className="font-medium text-neutral-900">{fmtNum(total)}</b>{' '}
-        {total === 1 ? 'processo' : 'processos'}
+        {total === 1 ? nome[0] : nome[1]}
       </span>
       {ultima > 1 && (
         <div className="ml-auto flex items-center gap-1">

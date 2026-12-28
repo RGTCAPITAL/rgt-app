@@ -1,7 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { createServiceClient } from '@/lib/supabase/service';
-import { avisoCertidoes, avisoOperacaoNova, avisoPastaNova, contarPorDono } from './textos';
+import {
+  avisoCertidoes,
+  avisoConferencia,
+  avisoOperacaoNova,
+  avisoPastaNova,
+  contarPorDono,
+  type ContagemConferencia,
+} from './textos';
 
 /**
  * Grava no sino os avisos que nascem no app (achado 7 do teste de 22/12/2026).
@@ -138,5 +145,25 @@ export async function avisarCertidoesProntas(
   } catch (e) {
     avisarFalha('certidoes_prontas', e);
     return false;
+  }
+}
+
+/** A planilha terminou de ser conferida: avisa quem subiu, com link para o resultado. */
+export async function avisarConferenciaPronta(
+  p: { id: string; nome: string; destinatario: string; contagem: ContagemConferencia },
+  sb: SupabaseClient,
+): Promise<void> {
+  try {
+    const { error } = await sb.from('notificacoes').insert([
+      {
+        destinatario: p.destinatario,
+        tipo: 'conferencia_pronta',
+        ...avisoConferencia(p.nome, p.contagem),
+        link: `/admin/prospeccao/conferir/${p.id}`,
+      },
+    ]);
+    if (error) avisarFalha('conferencia_pronta', error);
+  } catch (e) {
+    avisarFalha('conferencia_pronta', e);
   }
 }

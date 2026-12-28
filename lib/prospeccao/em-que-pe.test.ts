@@ -22,6 +22,18 @@ describe('emQuePe', () => {
     ]);
   });
 
+  it('veio de "Conferir planilha": já é precatório, o ofício é passado', () => {
+    const c = (red_flags: string[]) =>
+      emQuePe({ red_flags, judit_status: 'ok', fonte_lote: 'conferida_ab12cd34' });
+    expect(c(['X1', 'X5']).frase).toBe('Já é precatório, na fila de pagamento');
+    expect(c([]).tom).toBe('bom');
+    expect(c(['X1', '8'])).toEqual({
+      frase: 'Tem penhora: parte do dinheiro está presa',
+      tom: 'atencao',
+      outras: [],
+    });
+  });
+
   it('RPV nunca aparece como coisa boa; citar RPV não é ser RPV', () => {
     const e = (tipo_requisicao: string, red_flags: string[]) =>
       emQuePe({ red_flags, judit_status: 'ok', tipo_requisicao });

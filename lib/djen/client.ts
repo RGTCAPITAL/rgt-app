@@ -143,6 +143,7 @@ async function fetchComTimeout(url: string): Promise<Response> {
 async function requestUmaVez(
   params: ConsultaParams,
   remainingAnterior: number | null,
+  esperas429 = RETRY_DELAYS_MS.length,
 ): Promise<RespostaPagina> {
   validarParams(params);
   await rateLimiter.esperar(remainingAnterior);
@@ -158,7 +159,7 @@ async function requestUmaVez(
 
       if (res.status === 429) {
         ultimoErro = new DjenRateLimitError(`HTTP 429 no DJEN: ${url}`);
-        if (tentativa < RETRY_DELAYS_MS.length) {
+        if (tentativa < esperas429) {
           await sleep(jitter(65_000));
           continue;
         }
@@ -206,10 +207,18 @@ async function requestUmaVez(
       }
 
       const body = (await res.json()) as DjenResponse;
-      const publicacoes = (body.items ?? []).map(mapCruParaPublicacao);
+      // Em manutenção o Diário às vezes responde 200 sem a lista. Tratar como
+      // "não tem publicação" seria dizer uma coisa que ele não disse.
+      if (
+        body.status === 'error' ||
+        !Array.isArray(body.items) ||
+        (body.count > 0 && !body.items.length && (params.pagina ?? 1) === 1)
+      )
+        throw new DjenServerError('o diário oficial respondeu sem a lista de publicações');
+      const publicacoes = body.items.map(mapCruParaPublicacao);
       return {
         count: body.count ?? 0,
-        items: body.items ?? [],
+        items: body.items,
         publicacoes,
         rateLimitRemaining: remaining,
         tempoMs: Date.now() - inicio,
@@ -259,17 +268,20 @@ export async function consultarPagina(params: ConsultaParams): Promise<RespostaP
  * Busca todas as publicações de UM processo pelo CNJ, mais recentes primeiro
  * (a API já ordena assim). Vazio quando o processo não teve publicação desde
  * set/2024 (o DJEN não tem retroativo antes disso).
+ *
+ * `esperas429`: quantas vezes espera 65 s quando o Diário diz "pedido demais"
+ * antes de desistir. Quem tem o próprio descanso (lib/conferencia/andar.ts) usa 1.
  */
 export async function buscarPorCnj(
   cnj: string,
-  opts: { limite?: number } = {},
+  opts: { limite?: number; esperas429?: number } = {},
 ): Promise<Publicacao[]> {
   const limite = opts.limite ?? 100;
-  const pagina1 = await consultarPagina({
-    numeroProcesso: cnj,
-    itensPorPagina: Math.min(limite, 100),
-    pagina: 1,
-  });
+  const pagina1 = await requestUmaVez(
+    { numeroProcesso: cnj, itensPorPagina: Math.min(limite, 100), pagina: 1 },
+    null,
+    opts.esperas429,
+  );
   return pagina1.publicacoes.slice(0, limite);
 }
 

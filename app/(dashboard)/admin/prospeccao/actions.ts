@@ -1,5 +1,6 @@
 'use server';
 
+import { semVendidos } from '@/lib/conferencia/carregar';
 import { levarContatoAoCrm } from '@/lib/contato/levar-ao-crm';
 import { levarLeituraAoCrm } from '@/lib/triagem/levar-ao-crm';
 import { createServiceClient as servicoContato } from '@/lib/supabase/service';
@@ -187,6 +188,16 @@ export async function virarLead(
   if (!auth.ok) return { ok: false, error: auth.error };
 
   const supabase = await createClient();
+
+  // Vendido não entra no CRM. A tabela só abre para admin e gestão: para o
+  // parceiro externo tudo segue como era (decisão do Mateo).
+  const { data: linha } = await supabase
+    .from('prospeccao_precatorios')
+    .select('numero_processo, numero_precatorio, qtd_rps')
+    .eq('id', prospeccaoId)
+    .maybeSingle<{ numero_processo: string; numero_precatorio: string | null; qtd_rps: number }>();
+  if (linha && (await semVendidos(supabase, [linha])).length === 0)
+    return { ok: false, error: 'O credor já vendeu este precatório: não dá para mandar pro CRM.' };
 
   // Uma RPC em vez de INSERT + UPDATE separados: se o segundo passo falhasse,
   // sobrava lead órfão no CRM e o broker clicava de novo, duplicando.

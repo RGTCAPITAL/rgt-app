@@ -272,7 +272,7 @@ async function ultimasEntradas(
       return {
         lote: l.lote,
         tipo: 'planilha' as const,
-        titulo: l.lote,
+        titulo: l.lote.startsWith('conferida_') ? 'Planilha conferida' : l.lote,
         detalhe: `Planilha · ${diaCurto(l.quando.slice(0, 10))}`,
         qtd: count ?? 0,
         quando: l.quando,

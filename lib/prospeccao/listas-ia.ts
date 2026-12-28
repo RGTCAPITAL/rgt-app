@@ -3,15 +3,17 @@
  * abre em "Prontos para distribuir" e só confere e distribui; as outras são
  * consulta. Processo que a IA ainda não leu não entra em nenhuma.
  *
- * Vale a última decisão de cada processo. Em cima dela, três travas que a
- * distribuição também tem: sem nome do credor, com alerta grave no Diário ou
- * já distribuído por outra linha do Banco, não fica pronto.
+ * Vale a última decisão de cada processo. Em cima dela, as travas que a
+ * distribuição também tem: sem nome do credor, com alerta grave no Diário, que o
+ * credor já vendeu (Conferir planilha) ou já distribuído por outra linha do
+ * Banco, não fica pronto.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { telefoneParaLigar, type BuscaGravada } from '@/lib/contato/telefone-para-ligar';
 import { estadoPeloNome } from '@/lib/djen/devedor-publico';
 import { mascararCnj, normalizarCnj } from '@/lib/djen/mappers';
+import { comVendas } from '@/lib/conferencia/carregar';
 import { temAlertaGrave } from '@/lib/djen/red-flags';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import type { Decisao } from '@/lib/triagem/schema';
@@ -35,6 +37,10 @@ export type LeituraDoBanco = {
     cedente_nome_provavel: string | null;
     red_flags: string[];
     valor_face: number | null;
+    numero_precatorio?: string | null;
+    qtd_rps?: number;
+    /** O que "Conferir planilha" achou. Só admin e gestão leem. */
+    venda_situacao?: string;
   };
 };
 
@@ -70,6 +76,8 @@ function travaDoDevedor(l: LeituraDoBanco): Trava | null {
 
 /** Por que um "Vale ligar" não pode ser distribuído, e em que lista ele cai. */
 function travaDoBom(l: LeituraDoBanco): Trava | null {
+  if (l.processo.venda_situacao === 'credor_vendeu')
+    return { visao: 'nao-serve', motivo: 'O credor já vendeu: saiu no Diário.' };
   if (temAlertaGrave(l.processo.red_flags))
     return {
       visao: 'ia-conferir',
@@ -196,13 +204,18 @@ export async function lerListasIA(sb: SupabaseClient): Promise<ItemIA[]> {
     sb
       .from('processo_triagens')
       .select(
-        'id, prospeccao_id, decisao, created_at, confianca:resultado->>confianca, esfera:resultado->>esfera, devedor:resultado->>devedor, valor:resultado->>valor_do_credor, processo:prospeccao_precatorios!inner(numero_processo, status, cedente_nome_provavel, red_flags, valor_face)',
+        'id, prospeccao_id, decisao, created_at, confianca:resultado->>confianca, esfera:resultado->>esfera, devedor:resultado->>devedor, valor:resultado->>valor_do_credor, processo:prospeccao_precatorios!inner(numero_processo, status, cedente_nome_provavel, red_flags, valor_face, numero_precatorio, qtd_rps)',
       )
       .not('decisao', 'is', null)
       .order('id')
       .range(de, ate),
   );
   const bons = leituras.filter((l) => l.decisao === 'BOM');
+  const vendas = await comVendas(
+    sb,
+    bons.map((l) => l.processo),
+  );
+  bons.forEach((l, i) => (l.processo = vendas[i]!));
 
   const buscas = new Map<string, BuscaGravada>();
   const linhas = await lerEmLotes<BuscaGravada & { prospeccao_id: string }>(

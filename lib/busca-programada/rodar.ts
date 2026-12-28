@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { semVendidos } from '@/lib/conferencia/carregar';
 import { normalizarNome, soFiscalizaOuRepresenta } from '@/lib/djen/devedor-publico';
 import { normalizarCnj } from '@/lib/djen/mappers';
 import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
@@ -285,8 +286,11 @@ export async function encontrar(
       .range(de, de + PAGINA - 1)
       .returns<LinhaBanco[]>();
     if (error) throw new Error(`procurar no Banco: ${error.message}`);
-    const linhas = data.filter(
-      (l) => l.tipo_requisicao !== 'RPV' && serve(l, 'novo') && doDevedor(l, b.devedores),
+    const linhas = await semVendidos(
+      sb,
+      data.filter(
+        (l) => l.tipo_requisicao !== 'RPV' && serve(l, 'novo') && doDevedor(l, b.devedores),
+      ),
     );
     const leituras = await leiturasDe(
       sb,
@@ -346,7 +350,7 @@ async function* paraLer(
   agora: number,
   parar: () => boolean,
 ): AsyncGenerator<Candidato> {
-  const linhas = await lerEmLotes<LinhaBanco & { nota: number }>(
+  const separados = await lerEmLotes<LinhaBanco & { nota: number }>(
     'separados da busca',
     ids,
     (lote, a, b) =>
@@ -358,6 +362,7 @@ async function* paraLer(
         .order('id')
         .range(a, b),
   );
+  const linhas = await semVendidos(sb, separados);
   linhas.sort((a, b) => (a.olhada_nivel ?? 3) - (b.olhada_nivel ?? 3) || b.nota - a.nota);
   const leituras = await leiturasDe(
     sb,

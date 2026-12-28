@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { comDiarioSoMeu } from '@/lib/conferencia/vez';
 import { autorizarCron } from '@/lib/cron/autorizar';
 import { acompanharProcessos } from '@/lib/djen/acompanhamento';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -23,7 +24,7 @@ async function rodar(req: Request): Promise<NextResponse> {
   if (!auth.ok) return NextResponse.json({ erro: auth.erro }, { status: auth.status });
 
   try {
-    const r = await acompanharProcessos(createServiceClient());
+    const r = await comDiarioSoMeu(() => acompanharProcessos(createServiceClient()));
     return NextResponse.json(r, { status: r.falhas && !r.verificados ? 500 : 200 });
   } catch (err) {
     // O motivo vai pro log da Vercel, não pro corpo: a rota é pública.

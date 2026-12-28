@@ -44,13 +44,14 @@ import { faixaNota, notaProcesso, type Ordem } from '@/lib/prospeccao/nota';
 import { avisoDaMeta, META_DIARIA } from '@/lib/prospeccao/distribuir';
 import type { ItemIA } from '@/lib/prospeccao/listas-ia';
 import { formatarTelefone } from '@/lib/contato/normalizar';
+import { SITUACAO_TEXTO, type Situacao } from '@/lib/conferencia/tipos';
 import { cn } from '@/lib/utils';
 import { enriquecerLoteDjen } from './djen-batch-action';
 import { DistribuirDialog, type DiasDistribuir, type PessoaEquipe } from './distribuir-dialog';
 import { SEM_QUEM_RECEBA } from './quem-recebe';
 import { VirarLeadDialog } from './virar-lead-dialog';
 import { DescartarDialog } from './descartar-dialog';
-import { ProcessoPainel } from './processo-painel';
+import { ProcessoPainel, VENDA_CLS } from './processo-painel';
 import { NOTA_CLS } from './nota-cls';
 import { ArrowRight, MessageSquare, MoreHorizontal, Phone } from 'lucide-react';
 import {
@@ -90,6 +91,11 @@ type Row = {
   esfera: string | null;
   /** Nota 0-100 calculada no banco (nota_processo, migration 060). */
   nota: number | null;
+  numero_precatorio?: string | null;
+  /** O que "Conferir planilha" achou no Diário. Só vem para admin e gestão. */
+  venda_situacao?: Situacao | null;
+  venda_resumo?: string | null;
+  venda_conferida_em?: string | null;
 };
 
 /** A linha do Banco, também usada pelo painel lateral. */
@@ -164,6 +170,8 @@ const STATUS_LABEL: Record<string, { label: string; color: string; icon: typeof 
   descartado: { label: 'Descartado', color: 'bg-red-50 text-red-700', icon: XCircle },
 };
 
+const jaVendido = (r: Row) => r.venda_situacao === 'credor_vendeu';
+
 /**
  * O que mostrar na célula do cedente quando não há nome. As três situações
  * pedem ações diferentes do broker: esperar o enriquecimento, buscar o
@@ -227,6 +235,7 @@ export function ProspeccaoTable({
   const [distribuir, setDistribuir] = useState<{
     ids: string[];
     foraSemNome: number;
+    foraVendidos: number;
     daSelecao: boolean;
   } | null>(null);
   // Quantos o "Marcar os N primeiros" pega. Começa na meta de um dia de uma
@@ -298,12 +307,14 @@ export function ProspeccaoTable({
   }
 
   // "Marcar os N primeiros", na ordem da tela (em "Melhores primeiro", os N
-  // melhores). Pula sem nome do credor e com alerta grave: esses não dão pra
-  // distribuir.
+  // melhores). Pula sem nome do credor, com alerta grave e o que o credor já
+  // vendeu: esses não dão pra distribuir.
   const primeiros = useMemo(
     () =>
       escolhiveis
-        .filter((r) => r.cedente_nome_provavel?.trim() && !temAlertaGrave(r.red_flags))
+        .filter(
+          (r) => r.cedente_nome_provavel?.trim() && !temAlertaGrave(r.red_flags) && !jaVendido(r),
+        )
         .slice(0, qtd)
         .map((r) => r.id),
     [escolhiveis, qtd],
@@ -321,12 +332,20 @@ export function ProspeccaoTable({
     }
   }
 
-  // Pra distribuir: os selecionados na ordem da tela, só os com nome.
+  // Pra distribuir: os selecionados na ordem da tela, só os com nome e que o
+  // credor ainda não vendeu (o banco recusa os vendidos).
   const paraDistribuir = useMemo(
-    () => linhas.filter((r) => selecionados.has(r.id) && r.cedente_nome_provavel?.trim()),
+    () =>
+      linhas.filter(
+        (r) => selecionados.has(r.id) && r.cedente_nome_provavel?.trim() && !jaVendido(r),
+      ),
     [linhas, selecionados],
   );
-  const semNomeSelecionados = selecionados.size - paraDistribuir.length;
+  const vendidosSelecionados = useMemo(
+    () => linhas.filter((r) => selecionados.has(r.id) && jaVendido(r)).length,
+    [linhas, selecionados],
+  );
+  const semNomeSelecionados = selecionados.size - paraDistribuir.length - vendidosSelecionados;
 
   // Soma dos marcados, com centavos, e quantos entram nela (o Diário traz
   // muito processo ainda sem valor).
@@ -460,7 +479,7 @@ export function ProspeccaoTable({
                 onClick={marcarOuDesmarcarPrimeiros}
                 disabled={primeiros.length === 0}
                 // Marca nesta página: com mais que a página, aumente "por página".
-                title="Os primeiros desta página com nome do credor e sem alerta grave"
+                title="Os primeiros desta página com nome do credor, sem alerta grave e sem venda do credor"
               >
                 <ListChecks className="size-4" />
                 {primeirosMarcados
@@ -501,6 +520,13 @@ export function ProspeccaoTable({
                 fora
               </span>
             )}
+            {podeDistribuir && vendidosSelecionados > 0 && (
+              <span className="flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-sm text-amber-300">
+                <AlertTriangle className="size-4" />
+                {vendidosSelecionados} que o credor já vendeu{' '}
+                {vendidosSelecionados === 1 ? 'fica' : 'ficam'} de fora
+              </span>
+            )}
             {podeDistribuir && semQuemReceba && (
               <span className="flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-sm text-amber-300">
                 <AlertTriangle className="size-4" />
@@ -516,6 +542,7 @@ export function ProspeccaoTable({
                   setDistribuir({
                     ids: paraDistribuir.map((r) => r.id),
                     foraSemNome: semNomeSelecionados,
+                    foraVendidos: vendidosSelecionados,
                     daSelecao: true,
                   })
                 }
@@ -634,6 +661,12 @@ export function ProspeccaoTable({
                   const aberto = r.id === painelId;
                   const item = itensIA[r.id];
                   const lida = triagens?.[r.id];
+                  const duasEtiquetas =
+                    [
+                      lida && !item,
+                      podeDistribuir && r.venda_situacao,
+                      s && r.status !== 'enriquecido',
+                    ].filter(Boolean).length > 1;
                   const valor = valorDe(r);
                   return (
                     <Fragment key={r.id}>
@@ -686,10 +719,13 @@ export function ProspeccaoTable({
                           </TableCell>
                         )}
                         <TableCell className="max-w-[340px] min-w-[240px]">
-                          <div className="flex min-w-0 items-center gap-2">
+                          {/* Com duas etiquetas, elas descem: o nome não pode sumir. */}
+                          <div
+                            className={`flex min-w-0 items-center gap-x-2 gap-y-1 ${duasEtiquetas ? 'flex-wrap' : ''}`}
+                          >
                             {cedente ? (
                               <span
-                                className="truncate font-medium text-neutral-900"
+                                className="max-w-full truncate font-medium text-neutral-900"
                                 title={cedente}
                               >
                                 {caixaTitulo(cedente)}
@@ -708,6 +744,14 @@ export function ProspeccaoTable({
                               >
                                 <Sparkles className="size-3" />
                                 {DECISAO_TEXTO[lida.decisao].rotulo}
+                              </span>
+                            )}
+                            {podeDistribuir && r.venda_situacao && (
+                              <span
+                                title={r.venda_resumo ?? undefined}
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${VENDA_CLS[r.venda_situacao]}`}
+                              >
+                                {SITUACAO_TEXTO[r.venda_situacao].rotulo}
                               </span>
                             )}
                             {/* Situação só quando foge do normal ("Disponível"). */}
@@ -847,6 +891,7 @@ export function ProspeccaoTable({
         <DistribuirDialog
           ids={distribuir.ids}
           foraSemNome={distribuir.foraSemNome}
+          foraVendidos={distribuir.foraVendidos}
           equipe={equipe}
           dias={dias}
           onClose={() => setDistribuir(null)}
@@ -897,7 +942,12 @@ export function ProspeccaoTable({
           onDescartar={() => setDialogDescarte(painelRow)}
           onMandarCRM={() => setDialogLead(painelRow)}
           onDistribuir={() =>
-            setDistribuir({ ids: [painelRow.id], foraSemNome: 0, daSelecao: false })
+            setDistribuir({
+              ids: [painelRow.id],
+              foraSemNome: 0,
+              foraVendidos: 0,
+              daSelecao: false,
+            })
           }
         />
       )}

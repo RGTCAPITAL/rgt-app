@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { exigirPerfil } from '@/lib/auth/roles';
+import { comDiarioSoMeu } from '@/lib/conferencia/vez';
 import { buscarPorCnj } from '@/lib/djen/client';
 import { consolidarProcesso, peritosCitados } from '@/lib/djen/consolidar';
 import { paraLinhaBanco } from '@/lib/djen/mappers';
@@ -73,95 +74,98 @@ export async function enriquecerLoteDjen(
   // da ordem, e o processo onde ele é citado continua se protegendo sozinho.
   const peritosDoLote = new Set<string>();
 
-  for (const p of pendentes) {
-    let publicacoes: Publicacao[] = [];
-    let erroMsg: string | null = null;
+  // As duas dividem as mesmas 18 consultas por minuto: a conferência de planilha espera.
+  await comDiarioSoMeu(async () => {
+    for (const p of pendentes) {
+      let publicacoes: Publicacao[] = [];
+      let erroMsg: string | null = null;
 
-    try {
-      publicacoes = await buscarPorCnj(p.numero_processo, { limite: 100 });
-    } catch (e) {
-      erroMsg =
-        e instanceof DjenError
-          ? `[${e.codigo}] ${e.message}`
-          : e instanceof Error
-            ? e.message
-            : 'Erro desconhecido';
-    }
+      try {
+        publicacoes = await buscarPorCnj(p.numero_processo, { limite: 100 });
+      } catch (e) {
+        erroMsg =
+          e instanceof DjenError
+            ? `[${e.codigo}] ${e.message}`
+            : e instanceof Error
+              ? e.message
+              : 'Erro desconhecido';
+      }
 
-    if (erroMsg) {
-      resumo.error++;
+      if (erroMsg) {
+        resumo.error++;
+        await supabase
+          .from('prospeccao_precatorios')
+          .update({
+            judit_status: 'error',
+            judit_enriquecido_em: new Date().toISOString(),
+          })
+          .eq('id', p.id);
+        continue;
+      }
+
+      if (publicacoes.length === 0) {
+        resumo.not_found++;
+        await supabase
+          .from('prospeccao_precatorios')
+          .update({
+            judit_status: 'not_found',
+            judit_enriquecido_em: new Date().toISOString(),
+          })
+          .eq('id', p.id);
+        continue;
+      }
+
+      // Persiste todas as publicações em djen_publicacoes (upsert por id).
+      // A trigger `djen_derivar_campos` popula credor_nome/advogado_oab pra
+      // queries rápidas depois. Fallback pra hash em caso de colisão.
+      const linhas = publicacoes.map(paraLinhaBanco);
+      const { error: upsertErr } = await supabase
+        .from('djen_publicacoes')
+        .upsert(linhas, { onConflict: 'id', ignoreDuplicates: false });
+
+      if (upsertErr) {
+        resumo.error++;
+        await supabase
+          .from('prospeccao_precatorios')
+          .update({
+            judit_status: 'error',
+            judit_enriquecido_em: new Date().toISOString(),
+          })
+          .eq('id', p.id);
+        continue;
+      }
+
+      // Consolida pra fila de prospecção olhando TODAS as publicações do
+      // processo, não só a mais recente: o DJEN lista destinatários e advogados
+      // em ordem alfabética, então "1º do polo A" e "advogados[0]" pegavam ente,
+      // perito ou procurador do devedor. Advogado sem evidência no texto fica
+      // null de propósito — melhor vazio que o telefone do outro lado.
+      for (const nome of peritosCitados(publicacoes)) peritosDoLote.add(nome);
+      const { credor, advogado, redFlags } = consolidarProcesso(publicacoes, {
+        peritos: peritosDoLote,
+      });
+
+      // `prospeccao_precatorios.red_flags` é text[] (herdado da Judit, que usava
+      // enum simples). Guardamos só os códigos aqui — o detalhe completo (trecho,
+      // categoria, contexto) fica em `djen_publicacoes.red_flags` (jsonb),
+      // consultado no detalhe da operação quando o broker precisar.
       await supabase
         .from('prospeccao_precatorios')
         .update({
-          judit_status: 'error',
+          judit_status: 'ok',
           judit_enriquecido_em: new Date().toISOString(),
+          cedente_nome_provavel: credor.nome,
+          // DJEN não devolve CPF em campo algum — deixa vazio pra ficar honesto
+          cedente_cpf_provavel: null,
+          advogado_nome: advogado?.nome ?? null,
+          advogado_oab: advogado?.oab ?? null,
+          red_flags: redFlags,
+          status: 'enriquecido',
         })
         .eq('id', p.id);
-      continue;
+      resumo.ok++;
     }
-
-    if (publicacoes.length === 0) {
-      resumo.not_found++;
-      await supabase
-        .from('prospeccao_precatorios')
-        .update({
-          judit_status: 'not_found',
-          judit_enriquecido_em: new Date().toISOString(),
-        })
-        .eq('id', p.id);
-      continue;
-    }
-
-    // Persiste todas as publicações em djen_publicacoes (upsert por id).
-    // A trigger `djen_derivar_campos` popula credor_nome/advogado_oab pra
-    // queries rápidas depois. Fallback pra hash em caso de colisão.
-    const linhas = publicacoes.map(paraLinhaBanco);
-    const { error: upsertErr } = await supabase
-      .from('djen_publicacoes')
-      .upsert(linhas, { onConflict: 'id', ignoreDuplicates: false });
-
-    if (upsertErr) {
-      resumo.error++;
-      await supabase
-        .from('prospeccao_precatorios')
-        .update({
-          judit_status: 'error',
-          judit_enriquecido_em: new Date().toISOString(),
-        })
-        .eq('id', p.id);
-      continue;
-    }
-
-    // Consolida pra fila de prospecção olhando TODAS as publicações do
-    // processo, não só a mais recente: o DJEN lista destinatários e advogados
-    // em ordem alfabética, então "1º do polo A" e "advogados[0]" pegavam ente,
-    // perito ou procurador do devedor. Advogado sem evidência no texto fica
-    // null de propósito — melhor vazio que o telefone do outro lado.
-    for (const nome of peritosCitados(publicacoes)) peritosDoLote.add(nome);
-    const { credor, advogado, redFlags } = consolidarProcesso(publicacoes, {
-      peritos: peritosDoLote,
-    });
-
-    // `prospeccao_precatorios.red_flags` é text[] (herdado da Judit, que usava
-    // enum simples). Guardamos só os códigos aqui — o detalhe completo (trecho,
-    // categoria, contexto) fica em `djen_publicacoes.red_flags` (jsonb),
-    // consultado no detalhe da operação quando o broker precisar.
-    await supabase
-      .from('prospeccao_precatorios')
-      .update({
-        judit_status: 'ok',
-        judit_enriquecido_em: new Date().toISOString(),
-        cedente_nome_provavel: credor.nome,
-        // DJEN não devolve CPF em campo algum — deixa vazio pra ficar honesto
-        cedente_cpf_provavel: null,
-        advogado_nome: advogado?.nome ?? null,
-        advogado_oab: advogado?.oab ?? null,
-        red_flags: redFlags,
-        status: 'enriquecido',
-      })
-      .eq('id', p.id);
-    resumo.ok++;
-  }
+  });
 
   revalidatePath('/admin/prospeccao');
   return { ok: true, data: resumo };

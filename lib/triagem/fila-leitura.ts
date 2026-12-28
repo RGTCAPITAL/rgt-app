@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { semVendidos } from '@/lib/conferencia/carregar';
 import { buscarPorCnj } from '@/lib/djen/client';
 import { mascararCnj, normalizarCnj } from '@/lib/djen/mappers';
 import { estadoPeloNome } from '@/lib/djen/devedor-publico';
@@ -190,9 +191,11 @@ export type LinhaBanco = {
   cedente_nome_provavel: string | null;
   tipo_requisicao: string | null;
   red_flags: string[];
+  numero_precatorio?: string | null;
+  qtd_rps?: number;
 } & ColunasOlhada;
 
-export const CAMPOS_BANCO = `id, numero_processo, esfera, ente_devedor_nome, tribunal, cedente_nome_provavel, tipo_requisicao, red_flags, ${CAMPOS_OLHADA}`;
+export const CAMPOS_BANCO = `id, numero_processo, esfera, ente_devedor_nome, tribunal, cedente_nome_provavel, tipo_requisicao, red_flags, numero_precatorio, qtd_rps, ${CAMPOS_OLHADA}`;
 
 /** Passadas 2, 4 e 5: uma página do Banco na ordem da nota. */
 function paginaDoBanco(sb: SupabaseClient, passada: 'novo' | 'rpv' | 'alerta', de: number) {
@@ -281,7 +284,7 @@ async function idsComDecisao(sb: SupabaseClient, decisao: Decisao): Promise<stri
   return [...new Set(linhas.map((l) => l.prospeccao_id))];
 }
 
-/** As linhas desses ids que ainda estão no Banco, na ordem da nota. */
+/** As linhas desses ids que ainda estão no Banco e o credor não vendeu, na ordem da nota. */
 async function noBanco(sb: SupabaseClient, ids: string[]): Promise<LinhaBanco[]> {
   const linhas = await lerEmLotes<LinhaBanco & { nota: number }>(
     'processos no banco',
@@ -295,7 +298,10 @@ async function noBanco(sb: SupabaseClient, ids: string[]): Promise<LinhaBanco[]>
         .order('id')
         .range(de, ate),
   );
-  return linhas.sort((a, b) => b.nota - a.nota);
+  return semVendidos(
+    sb,
+    linhas.sort((a, b) => b.nota - a.nota),
+  );
 }
 
 export type OpcoesCandidatos = {
@@ -529,7 +535,10 @@ export async function* candidatos(
       if (parar()) return;
       const { data, error } = await paginaDoBanco(sb, passada, de);
       if (error) throw new Error(`fila de leitura: ${error.message}`);
-      const linhas = (data ?? []).filter((l) => serve(l, passada));
+      const linhas = await semVendidos(
+        sb,
+        (data ?? []).filter((l) => serve(l, passada)),
+      );
       const ant = await leiturasDe(
         sb,
         linhas.map((l) => l.id),
@@ -695,21 +704,21 @@ export async function estoqueNoBanco(
 ): Promise<Estoque> {
   const ids = await idsComDecisao(sb, 'BOM');
   if (ids.length === 0) return { prontos: 0, esperando: 0 };
-  const distribuiveis = await lerEmLotes<{ id: string; numero_processo: string }>(
-    'vale ligar no banco',
-    ids,
-    (lote, de, ate) =>
-      sb
-        .from('prospeccao_precatorios')
-        .select('id, numero_processo')
-        .in('id', lote)
-        .in('status', [...STATUS_NA_FILA])
-        .not('cedente_nome_provavel', 'is', null)
-        .neq('cedente_nome_provavel', '')
-        .not('red_flags', 'ov', `{${ALERTAS.join(',')}}`)
-        .order('id')
-        .range(de, ate),
+  const noBanco = await lerEmLotes<
+    Pick<LinhaBanco, 'id' | 'numero_processo' | 'numero_precatorio' | 'qtd_rps'>
+  >('vale ligar no banco', ids, (lote, de, ate) =>
+    sb
+      .from('prospeccao_precatorios')
+      .select('id, numero_processo, numero_precatorio, qtd_rps')
+      .in('id', lote)
+      .in('status', [...STATUS_NA_FILA])
+      .not('cedente_nome_provavel', 'is', null)
+      .neq('cedente_nome_provavel', '')
+      .not('red_flags', 'ov', `{${ALERTAS.join(',')}}`)
+      .order('id')
+      .range(de, ate),
   );
+  const distribuiveis = await semVendidos(sb, noBanco);
   const ant = await leiturasDe(
     sb,
     distribuiveis.map((p) => p.id),
@@ -727,7 +736,8 @@ export async function estoqueNoBanco(
 
 /**
  * Todo processo cuja última decisão é "Vale ligar", do mais novo pro mais
- * velho, distribuído ou não. É a lista de quem a busca só de telefone refaz.
+ * velho, distribuído ou não, menos o que o credor já vendeu. É a lista de quem
+ * a busca só de telefone refaz.
  */
 export async function todosValeLigar(
   sb: SupabaseClient,
@@ -743,21 +753,26 @@ export async function todosValeLigar(
   const linhas = await lerEmLotes<{
     id: string;
     numero_processo: string;
+    numero_precatorio: string | null;
+    qtd_rps: number;
     cedente_nome_provavel: string;
   }>('vale ligar', [...quando.keys()], (lote, de, ate) =>
     sb
       .from('prospeccao_precatorios')
-      .select('id, numero_processo, cedente_nome_provavel')
+      .select('id, numero_processo, numero_precatorio, qtd_rps, cedente_nome_provavel')
       .in('id', lote)
       .not('cedente_nome_provavel', 'is', null)
       .neq('cedente_nome_provavel', '')
       .order('id')
       .range(de, ate),
   );
-  linhas.sort((a, b) => quando.get(b.id)! - quando.get(a.id)!);
+  const daVez = await semVendidos(
+    sb,
+    linhas.sort((a, b) => quando.get(b.id)! - quando.get(a.id)!),
+  );
   // O mesmo processo em duas linhas do Banco é um credor só.
   const vistos = new Set<string>();
-  return linhas.flatMap((l) => {
+  return daVez.flatMap((l) => {
     const numero = l.numero_processo.replace(/\D/g, '');
     if (vistos.has(numero)) return [];
     vistos.add(numero);

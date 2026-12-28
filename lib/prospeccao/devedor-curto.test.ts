@@ -39,6 +39,7 @@ describe('caixaTitulo', () => {
   it('deixa as preposições minúsculas', () => {
     expect(caixaTitulo('JOSEFA AMARAL DE LIMA')).toBe('Josefa Amaral de Lima');
     expect(caixaTitulo('ANTÔNIO DOS SANTOS E SILVA')).toBe('Antônio dos Santos e Silva');
+    expect(caixaTitulo('FUNDO ALFA III')).toBe('Fundo Alfa III');
   });
   it('mantém hífen e parênteses', () => {
     expect(caixaTitulo('maria-clara (espólio)')).toBe('Maria-Clara (Espólio)');

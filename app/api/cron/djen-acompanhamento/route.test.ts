@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  */
 
 vi.mock('@/lib/djen/acompanhamento', () => ({ acompanharProcessos: vi.fn() }));
+vi.mock('@/lib/conferencia/vez', () => ({
+  comDiarioSoMeu: (tarefa: () => Promise<unknown>) => tarefa(),
+}));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({})) }));
 
 const { acompanharProcessos } = await import('@/lib/djen/acompanhamento');

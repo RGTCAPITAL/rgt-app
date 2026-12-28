@@ -1,6 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { avisarCertidoesProntas, avisarOperacaoNova, avisarPastaNova } from './gravar';
+import {
+  avisarCertidoesProntas,
+  avisarConferenciaPronta,
+  avisarOperacaoNova,
+  avisarPastaNova,
+} from './gravar';
 
 /**
  * Cliente falso: cada tabela devolve uma resposta fixa, e o insert em
@@ -193,5 +198,35 @@ describe('avisarCertidoesProntas', () => {
     const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await avisarCertidoesProntas(clique, cliente())).toBe(false);
     expect(aviso).toHaveBeenCalledWith('[avisos] certidoes_prontas não gravado:', 'rede caiu');
+  });
+});
+
+describe('avisarConferenciaPronta', () => {
+  const pronta = {
+    id: 'conf-1',
+    nome: 'lista de Alagoas',
+    destinatario: 'gestora',
+    contagem: { livre: 3, credor_vendeu: 1 },
+  };
+
+  it('um aviso para quem subiu, com link para o resultado', async () => {
+    const { sb, inseridos } = clienteFalso({});
+    await avisarConferenciaPronta(pronta, sb);
+    expect(inseridos).toEqual([
+      {
+        destinatario: 'gestora',
+        tipo: 'conferencia_pronta',
+        titulo: 'Planilha conferida: lista de Alagoas',
+        descricao: '3 sem sinal de venda · 1 que o credor já vendeu',
+        link: '/admin/prospeccao/conferir/conf-1',
+      },
+    ]);
+  });
+
+  it('o banco recusou: não lança, só avisa no log', async () => {
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { sb } = clienteFalso({}, { message: 'rede caiu' });
+    await expect(avisarConferenciaPronta(pronta, sb)).resolves.toBeUndefined();
+    expect(aviso).toHaveBeenCalledWith('[avisos] conferencia_pronta não gravado:', 'rede caiu');
   });
 });
