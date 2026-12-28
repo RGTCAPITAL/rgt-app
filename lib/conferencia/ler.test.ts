@@ -675,6 +675,115 @@ describe('conferir', () => {
     expect(situacao(...antes, pedido('2026-07-21'), doAdvogado('2026-08-05'))).toBe('em_analise');
   });
 
+  it('lê "100 (cem por cento)" sem o sinal de %', () => {
+    const l = lerPublicacoes([registro('2026-11-05', CREDORA, FUNDO, '100 (cem por cento)')]);
+    expect(l.vendas[0].percentual).toBe(100);
+    const decimal = lerPublicacoes([
+      registro('2026-11-05', CREDORA, FUNDO, '0,80 (oitenta por cento)'),
+    ]);
+    expect(decimal.vendas[0].percentual).toBeNull();
+  });
+
+  it('a ordem sem o "fazendo" não gruda a frase no comprador', () => {
+    const torta = pub('2026-09-14', [
+      trata,
+      relato(CREDORA, 'Pedro Comprador Exemplo'),
+      ordem(CREDORA, 'Pedro Comprador Exemplo').replace(', fazendo constar', ' constar'),
+    ]);
+    expect(lerPublicacoes([torta]).vendas).toMatchObject([
+      { comprador: 'Pedro Comprador Exemplo' },
+    ]);
+  });
+
+  it('pedido em aberto em que o Tribunal só falou dos honorários avisa', () => {
+    const honorarios = pub('2026-07-16', [
+      'Intimem-se os credores cedentes e cessionários para fazerem a juntada do contrato de honorários advocatícios, para a realização do devido destaque, a títulos de honorários advocatícios contratuais, medida necessária para ser registrada a cessão do crédito a ser destacado.',
+    ]);
+    const l = lerPublicacoes([inclusao(), pedido('2026-05-12'), honorarios]);
+    expect(l.situacao).toBe('em_analise');
+    expect(l.motivo).toMatch(/só falou da parte do advogado/);
+
+    // O mesmo, mas com o credor chamado de cedente em outro despacho.
+    const doCredor = pub('2026-06-01', [
+      `Intimem-se as partes para, no prazo de 15 (quinze) dias, apresentar o instrumento comprobatório da cessão de crédito formalizado por escritura pública relativo ao cedente ${CREDORA}.`,
+    ]);
+    const comCredor = lerPublicacoes([inclusao(), pedido('2026-05-12'), doCredor, honorarios]);
+    expect(comCredor).toMatchObject({ situacao: 'em_analise', motivo: null });
+  });
+
+  describe('dois nomes de credor', () => {
+    const com = (noTexto: string, cabecalho = CREDORA) =>
+      lerPublicacoes([
+        pub(
+          '2026-05-08',
+          [
+            `Trata-se de requisição de pagamento de precatório expedida em favor de ${noTexto} contra o Estado de Alagoas, entidade subordinada ao regime geral.`,
+          ],
+          { cabecalho: `Credora: ${cabecalho} - Devedor: Estado de Alagoas` },
+        ),
+      ]);
+
+    it.each([
+      ['pessoas diferentes', 'Antônia Outra Pessoa', CREDORA],
+      ['só o sobrenome igual', 'José Outro da Silva', CREDORA],
+      ['só o primeiro nome diferente', 'Benedito Modelo Exemplo Neto', 'Ciro Modelo Exemplo Neto'],
+    ])('%s: avisa', (_, noTexto, cabecalho) => {
+      expect(com(noTexto, cabecalho)).toMatchObject({
+        situacao: 'livre',
+        motivo: expect.stringMatching(/dois nomes de credor/),
+      });
+    });
+
+    it.each([
+      ['igual com outra caixa', 'Maria Exemplo da Silva', CREDORA],
+      ['uma letra trocada', 'Maria Exemplu da Silva', CREDORA],
+      ['sigla trocada', 'XZW Exemplo de Bens Ltda', 'XWZ EXEMPLO DE BENS LTDA.'],
+      ['nome partido', 'Fabiana Vila Modelo', 'FABIAN A VILA MODELO'],
+      ['iniciais', 'José Carlos Modelo Lopes', 'JOSE C M LOPES'],
+      ['inicial no meio', 'Maria J. S. dos Santos', 'MARIA JOSE SOARES DOS SANTOS'],
+      ['s e z trocados', 'Luiz de Souza Melo', 'LUIS DE SOUSA MELO'],
+      ['grafia antiga', 'Josefa Batista de Souza', 'JOSEPHA BAPTISTA DE SOUSA'],
+      ['várias letras', 'Thiago Vítor Cavalcante', 'TIAGO VICTOR CAVALCANTI'],
+      ['asterisco', '*', CREDORA],
+      ['data no lugar do nome', '28/02/2025', CREDORA],
+    ])('%s: não avisa', (_, noTexto, cabecalho) => {
+      expect(com(noTexto, cabecalho)).toMatchObject({ situacao: 'livre', motivo: null });
+    });
+  });
+
+  describe('conselho do Tribunal: "caso deseje a mudança de titularidade"', () => {
+    const conselho = [
+      'Ressalvo que, caso deseje a mudança de titularidade, pode fazê-lo por meio de cessão de crédito. Nesta caso, é necessário que esteja em conformidade com o regulamentado pela Resolução CNJ nº 303/2019, bem como nos termos da Resolução nº 21/2023, deste Tribunal de Justiça.',
+      'Assim, deverá apresentar o instrumento comprobatório da cessão de crédito formalizado por escritura pública, sob pena de indeferimento.',
+      'Ressalto que, nesta hipótese, apenas será liberado ao cessionário o valor líquido dos créditos, observando-se a necessidade de retenção dos eventuais tributos devidos pelo cedente, nos termos do art. 36, parágrafo único da Resolução CNJ nº 303/2019.',
+    ];
+
+    it('sozinho não é pedido de venda', () => {
+      expect(situacao(inclusao(), pub('2025-10-01', [trata, ...conselho]))).toBe('livre');
+    });
+
+    it('com uma desistência ao lado, alguém precisa ler', () => {
+      const desistencia = pub('2025-10-01', [
+        'Em face do pedido retro de desistência da cessão de crédito, aguarde-se a disponibilidade de recursos.',
+      ]);
+      expect(situacao(inclusao(), pub('2025-10-01', [trata, ...conselho]), desistencia)).toBe(
+        'conferir',
+      );
+    });
+
+    it('uma frase a mais no parágrafo volta a contar', () => {
+      const [ressalvo, assim, ressalto] = conselho;
+      const comVenda = `${ressalvo} O credor cedeu o crédito ao ${FUNDO}.`;
+      expect(situacao(inclusao(), pub('2025-10-01', [trata, comVenda, assim, ressalto]))).not.toBe(
+        'livre',
+      );
+    });
+
+    it('o "deverá apresentar" sem o conselho antes continua sendo pedido', () => {
+      expect(situacao(inclusao(), pub('2025-10-01', [trata, conselho[1]]))).toBe('em_analise');
+    });
+  });
+
   it('uma desistência tira um pedido, não todos', () => {
     const desistiu = pub('2026-08-05', [
       'Do exame dos autos, verifica-se a desistência do pleito de registro de cessão de crédito protocolado nas fls. 40/41.',

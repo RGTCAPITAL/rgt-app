@@ -251,6 +251,21 @@ function paragrafos(corpo: string): string[] {
     .filter(Boolean);
 }
 
+/**
+ * O Tribunal pergunta de quem é a conta dos honorários e aconselha: "caso deseje a mudança de
+ * titularidade, pode fazê-lo por meio de cessão". Ninguém pediu venda. Só sai o texto exato:
+ * uma palavra a mais e o parágrafo continua contando.
+ */
+const CONSELHO =
+  /^Ressalvo que, caso deseje a mudan[çc]a de titularidade, pode faz[êe]-lo por meio de cess[ãa]o de cr[ée]dito\. Nest[ae] caso, [ée] necess[áa]rio que esteja em conformidade com o regulamentado pela Resolu[çc][ãa]o CNJ n[ºo°] 303\/2019, bem como nos termos da Resolu[çc][ãa]o n[ºo°] 21\/2023, deste Tribunal de Justi[çc]a\.?$/i;
+const CONSELHO_FIM =
+  /^Assim, dever[áa] apresentar o instrumento comprobat[óo]rio da cess[ãa]o de cr[ée]dito formalizado por escritura p[úu]blica, sob pena de indeferimento\.?$/i;
+
+const semConselho = (ps: string[]) =>
+  ps.filter(
+    (p, i) => !CONSELHO.test(p) && !(i > 0 && CONSELHO.test(ps[i - 1]) && CONSELHO_FIM.test(p)),
+  );
+
 const FALA_DE_VENDA =
   /\bcess(?:[ãa]o|[õo]es)\b(?! de uso)|\bcedentes?\b|\bcession[áa]ri|\bced(?:eu|eram|id[oa]s?)\b|\bFIDC\b|\bfundos? de investimento|securitizadora|aliena[çc][ãa]o do cr[ée]dito|(?:compra e )?venda d[oe] (?:cr[ée]dito|precat[óo]rio)|\bceder\b|sub-?rog|direitos credit[óo]rios|\badquir(?:iu|iram|entes?)\b|aquisi[çc][ãa]o d[aeo]s? (?:cr[ée]dito|direito|precat)|transfer[êe]ncia d[aeo]s? (?:titularidade|cr[ée]dito|direito|precat)|substitui[çc][ãa]o d[aeo] (?:polo ativo|credor|titular)|\bnov[oa] (?:credor|titular)|\b(?:vend|alien)(?:eu|ou|eram|aram)\b|aliena[çc][ãa]o d[eo] (?:precat|cr[ée]dito)|transferi(?:u|ram|d[oa]) [^.]{0,30}(?:cr[ée]dito|direito|precat)/i;
 
@@ -271,7 +286,9 @@ const falaDeVenda = (p: string) =>
         FALA_DE_VENDA.test(frase) && (!FRASE_DE_SEMPRE.test(frase) || MANDA_REGISTRAR.test(frase)),
     );
 
-const PERCENTUAL = '(\\d{1,3}(?:[.,]\\d{1,4})?)\\s*%';
+/** "80%" ou, quando o sinal falta, "100 (cem por cento)". "0,80 (oitenta por cento)" não. */
+const PERCENTUAL =
+  '(\\d{1,3}(?:[.,]\\d{1,4})?)\\s*(?:%|(?<=\\s[1-9]\\d{0,2}\\s*)(?=\\([^()%]{3,80}por cento\\)))';
 
 /** Quem compra: "Às fls. 28/30, o FUNDO X, informou" → "FUNDO X". */
 function quemInformou(antes: string): string {
@@ -461,7 +478,7 @@ function lerOrdem(inteiro: string): { vendedor: string; comprador: string }[] {
 
 function lerPares(p: string): { vendedor: string; comprador: string }[] {
   const m =
-    /cess(?:[ãa]o|[õo]es)\s+(?:de\s+\d[\d.,]*\s*%\s*(?:\([^)]*\)\s*)?)?(?:d[aeo]s?\s+(?:respectivos?\s+)?cr[ée]ditos?\s+)?d[aeo]s?\s+(.{1,600}?\s+para\s+.{1,2000}?)(?=,?\s+(?:fazendo constar|inscritas? em|conforme|consoante|nos termos|no percentual|foi|foram|que foi)\b|[.;]?\s*$)/i.exec(
+    /cess(?:[ãa]o|[õo]es)\s+(?:de\s+\d[\d.,]*\s*%\s*(?:\([^)]*\)\s*)?)?(?:d[aeo]s?\s+(?:respectivos?\s+)?cr[ée]ditos?\s+)?d[aeo]s?\s+(.{1,600}?\s+para\s+.{1,2000}?)(?=,?\s+(?:(?:fazendo )?constar\b|inscritas? em|conforme|consoante|nos termos|no percentual|foi|foram|que foi)\b|[.;]?\s*$)/i.exec(
       p,
     );
   if (!m) return [];
@@ -562,7 +579,7 @@ function lerUma(pub: PublicacaoLida): Lida {
   const texto = limparTexto(pub.texto ?? '');
   const { cabecalho, corpo } = separar(texto);
   const partes = lerPartes(cabecalho);
-  const ps = paragrafos(corpo);
+  const ps = semConselho(paragrafos(corpo));
   const data = pub.dataDisponibilizacao;
 
   const relatos = ps.flatMap((p) => [...lerRelato(p), ...lerVendaDaOrigem(p)]);
@@ -588,9 +605,12 @@ function lerUma(pub: PublicacaoLida): Lida {
         /figuram?,?\s+como\s+parte\s+credora(?:\s+origin[áa]ria)?\s*,?\s*(.+?)\s*,?\s+(?:e\s*,?\s*)?como\s+devedor/gi,
       ),
     ].map((m) => m[1]),
-    ...[...p.matchAll(/credora? principal\s+([A-ZÀ-Ú].+?)(?=,|\s+para\s|\s+corresp|\.)/g)].map(
-      (m) => m[1],
-    ),
+    // "O precatório de nº X tem por credor principal Fulana": é de outro precatório.
+    ...[
+      ...p
+        .replace(/^.*\bo precat[óo]rio de n[ºo°].*$/i, '')
+        .matchAll(/credora? principal\s+([A-ZÀ-Ú].+?)(?=,|\s+para\s|\s+corresp|\.)/g),
+    ].map((m) => m[1]),
   ]);
 
   const negocios: Negocio[] = [];
@@ -1032,7 +1052,19 @@ function decidir(lidas: Lida[], vendas: Vendido[], donos: Donos): Decisao {
   const aberto = abertos.filter((l) => !doAdvogado(l));
   if (aberto.length > 0) {
     const l = aberto.at(-1)!;
-    return { situacao: 'em_analise', motivo: null, trecho: l.trecho, em: l.data };
+    // Só quando nenhum pedido traz o próprio credor como quem vende.
+    const doCredorNao = !lidas.some((x) =>
+      donos.credores.some((c) => x.pedido?.de && semelhanca(c, x.pedido.de) > 0),
+    );
+    return {
+      situacao: 'em_analise',
+      motivo:
+        doCredorNao && lidas.some((x) => x.pedido?.honorarios)
+          ? 'O Tribunal só falou da parte do advogado. O credor pode não ter vendido: vale perguntar.'
+          : null,
+      trecho: l.trecho,
+      em: l.data,
+    };
   }
 
   const estranha = vendas.find((v) => (v.quem === 'outro' && !v.revenda) || v.quem === 'nao_diz');
@@ -1177,7 +1209,44 @@ function decidir(lidas: Lida[], vendas: Vendido[], donos: Donos): Decisao {
       em: l.data,
     };
   }
-  return { situacao: 'livre', motivo: null };
+  return { situacao: 'livre', motivo: doisNomes(donos) };
+}
+
+/** "Josepha Baptista" e "Josefa Batista", "Luiz" e "Luis": o mesmo som. */
+const som = (p: string) =>
+  p
+    .replace(/ph/g, 'f')
+    .replace(/th|ct|pt/g, 't')
+    .replace(/y/g, 'i')
+    .replace(/z/g, 's')
+    .replace(/w/g, 'v')
+    .replace(/(.)\1/g, '$1');
+
+/** Os dois nomes podem ser da mesma pessoa? Na dúvida, sim: o aviso é para nomes bem diferentes. */
+function podeSerAMesma(a: string, b: string): boolean {
+  const junto = (t: string) => semAcento(t).replace(/[^a-z]/g, '');
+  if (junto(a) === junto(b)) return true;
+  const letras = (t: string) => [...t].sort().join('');
+  const casa = (x: string, y: string) =>
+    x === y ||
+    quaseIgual(x, y) ||
+    letras(x) === letras(y) ||
+    ((x.length === 1 || y.length === 1) && x[0] === y[0]);
+  const [curto, longo] = [a, b]
+    .map((t) => palavras(t).map(som))
+    .sort((x, y) => x.length - y.length);
+  const faltam = curto.filter((x) => !longo.some((y) => casa(x, y))).length;
+  // "Benedito Modelo Exemplo" e "Ciro Modelo Exemplo" são duas pessoas.
+  return faltam === 0 || (faltam === 1 && curto.length > 3 && casa(curto[0], longo[0]));
+}
+
+/** O cabeçalho chama uma pessoa de credora e a decisão chama outra: dá para ligar para a errada. */
+function doisNomes({ credores, noTexto }: Donos): string | null {
+  // No lugar do nome às vezes sai "*" ou uma data.
+  const nomes = noTexto.filter((t) => palavras(t).length > 1 && !/\d/.test(t));
+  if (credores.length === 0 || nomes.length === 0) return null;
+  if (credores.some((c) => nomes.some((t) => podeSerAMesma(c, t)))) return null;
+  return `O Diário traz dois nomes de credor: ${credores[0]} e ${nomes.at(-1)}. Confirme quem é antes de ligar.`;
 }
 
 export function lerPublicacoes(publicacoes: PublicacaoLida[]): Leitura {
