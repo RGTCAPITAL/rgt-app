@@ -73,7 +73,7 @@ const DIAS_DE_ESPERA = 3;
 
 const porData = (a: { created_at: string }, b: { created_at: string }) =>
   Date.parse(b.created_at) - Date.parse(a.created_at);
-const respondida = (c: ConsultaFeita) => c.concluida_em ?? c.created_at;
+export const respondida = (c: ConsultaFeita) => c.concluida_em ?? c.created_at;
 /** O PDF que não abriu é problema nosso, não muda o que o órgão respondeu. */
 const semAvisoDoPdf = (c: ConsultaFeita) => (c.resumo ?? '').split(` ${PDF_NAO_ABRIU}`)[0];
 const mesmaResposta = (a: ConsultaFeita, b: ConsultaFeita) =>

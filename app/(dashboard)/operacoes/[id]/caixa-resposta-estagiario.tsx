@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useTransition, type ReactNode } from 'react';
-import { toast } from 'sonner';
 import { FileText } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import type { RespostaEstagiario } from '@/lib/fluxo/resposta-estagiario';
-import { getSignedUrl } from './documentos-actions';
+import { abrirArquivo } from './abrir-arquivo';
 
 /**
  * A volta do estagiário, no topo da análise do advogado: o pedido que ele fez,
@@ -23,22 +22,8 @@ export function CaixaRespostaEstagiario({
   const [qual, setQual] = useState<string | null>(null);
 
   function abrir(id: string, storagePath: string) {
-    // A aba abre já no clique: aberta depois de esperar o link, o navegador
-    // trata como popup e barra.
-    const aba = window.open('', '_blank');
-    if (aba) aba.opener = null;
     setQual(id);
-    startAbrir(async () => {
-      const res = await getSignedUrl(storagePath);
-      if (!res.ok || !res.data?.url) {
-        aba?.close();
-        toast.error('Não foi possível abrir o arquivo. Tente de novo.');
-        return;
-      }
-      if (aba) aba.location.href = res.data.url;
-      else
-        toast.error('O navegador bloqueou a janela. Libere popups para este site e tente de novo.');
-    });
+    startAbrir(() => abrirArquivo(storagePath));
   }
 
   return (

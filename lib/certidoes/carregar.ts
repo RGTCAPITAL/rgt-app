@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cpfValido } from '@/lib/contato/normalizar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
+import { certidoesParaConferir, type ParaConferir } from './conferencia';
 import type { DadosDoCredor } from './directdata';
 import { situacaoDasCertidoes, type SituacaoCertidao } from './situacao';
 import { ehUf, type ConsultaFeita, type Uf } from './tipos';
@@ -11,7 +12,8 @@ const SEM_TABELA = new Set(['PGRST205', '42P01']);
 const JA_ASSINADA = new Set(['pagamento', 'finalizada', 'cancelada']);
 
 export type CertidoesLidas =
-  { ok: true; certidoes: SituacaoCertidao[] } | { ok: false; semTabela: boolean };
+  | { ok: true; certidoes: SituacaoCertidao[]; conferir: ParaConferir[] }
+  | { ok: false; semTabela: boolean };
 
 /**
  * Em que pé está cada certidão desta operação. ok: false = não deu para saber (o
@@ -61,19 +63,22 @@ export async function certidoesDaOperacao(
     op.data?.etapa_atual === 'cartorio' && op.data.cartorio_em
       ? hojeEmSaoPaulo(new Date(op.data.cartorio_em))
       : hoje;
+  const uf = ufValida(cedente.data?.uf);
+  const certidoes = situacaoDasCertidoes({
+    consultas: consultas.data ?? [],
+    arquivos: arquivos.data ?? [],
+    hojeIso: hoje,
+    diaIso: JA_ASSINADA.has(op.data?.etapa_atual ?? '')
+      ? '0000-01-01'
+      : cartorio > hoje
+        ? cartorio
+        : hoje,
+    uf,
+  });
   return {
     ok: true,
-    certidoes: situacaoDasCertidoes({
-      consultas: consultas.data ?? [],
-      arquivos: arquivos.data ?? [],
-      hojeIso: hoje,
-      diaIso: JA_ASSINADA.has(op.data?.etapa_atual ?? '')
-        ? '0000-01-01'
-        : cartorio > hoje
-          ? cartorio
-          : hoje,
-      uf: ufValida(cedente.data?.uf),
-    }),
+    certidoes,
+    conferir: certidoesParaConferir(arquivos.data ?? [], consultas.data ?? [], uf),
   };
 }
 

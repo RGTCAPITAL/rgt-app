@@ -8,6 +8,11 @@
  * texto-base que o Renato pode usar no parecer dele e editar.
  */
 
+import {
+  conferenciaNoResumo,
+  semConferencia,
+  type ParaConferir,
+} from '@/lib/certidoes/conferencia';
 import { linhasDoResumo, precisaDeGente, type SituacaoCertidao } from '@/lib/certidoes/situacao';
 
 export type ParecerResumo = {
@@ -38,6 +43,8 @@ export type DadosResumo = {
   certidoesCompletas: boolean;
   /** O que os órgãos responderam nas certidões puxadas pela plataforma. */
   certidoes?: SituacaoCertidao[];
+  /** Os arquivos que só uma pessoa lê (o parceiro externo não recebe). */
+  conferir?: ParaConferir[];
   /** Deu erro ao ler as respostas: o bloco não pode parecer em ordem. */
   certidoesSemLer?: boolean;
 };
@@ -107,15 +114,21 @@ export function montarResumoInvestimento(d: DadosResumo): {
     : linhasDoResumo(puxadas);
   // O que ainda precisa de gente nunca aparece "em ordem" para o Renato.
   const emOrdem = !d.certidoesSemLer && !puxadas.some(precisaDeGente);
+  const lidas = pf ? conferenciaNoResumo(d.conferir ?? [], pf) : null;
   const fiscal: BlocoResumo = pf
     ? {
         titulo: 'Fiscal',
         situacao:
-          pf.decisao === 'aprovado' && d.cedenteCompleto && d.certidoesCompletas && emOrdem
+          pf.decisao === 'aprovado' &&
+          d.cedenteCompleto &&
+          d.certidoesCompletas &&
+          emOrdem &&
+          !lidas?.falta
             ? 'ok'
             : 'atencao',
         linhas: [
-          pf.texto,
+          semConferencia(pf.texto),
+          ...(lidas?.linhas ?? []),
           `${docs[0][0].toUpperCase()}${docs[0].slice(1)}; ${docs[1]}`,
           // O parecer já costuma trazer a pendência por escrito: não repete.
           ...respostas.filter((r) => !pf.texto.includes(r)),

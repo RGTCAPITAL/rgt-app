@@ -5,6 +5,13 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { buscarDepois } from '@/lib/certidoes/buscar-depois';
 import { certidoesDaOperacao } from '@/lib/certidoes/carregar';
+import {
+  conferenciaRecebida,
+  linhaDaConferencia,
+  semConferencia,
+  travaDaConferencia,
+  type Conferencia,
+} from '@/lib/certidoes/conferencia';
 import { travaDaEspera, travaDaRestricao } from '@/lib/certidoes/situacao';
 import { carregarContextoFluxo, type OpFluxo } from '@/lib/fluxo/carregar';
 import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
@@ -320,8 +327,10 @@ export async function enviarParaAnalise(
   comRestricao: boolean,
   texto: string,
   analistaId: string,
+  conferencia: Conferencia | null,
 ): Promise<Result> {
-  const t = limpo(texto);
+  // Só o servidor escreve a linha da conferência no parecer.
+  const t = semConferencia(texto);
   if (comRestricao && !t) return { ok: false, error: 'Descreva a restrição encontrada.' };
   const pre = await preparar(operacaoId, 'enviar_analise');
   if (!pre.ok) return pre;
@@ -334,6 +343,7 @@ export async function enviarParaAnalise(
   // Certidão com pendência não passa como "Sem restrição", nem com a tela
   // desatualizada. Pelo servidor: a regra vale para quem quer que envie.
   const certidoes = await certidoesDaOperacao(createServiceClient(), operacaoId);
+  let lidas = '';
   // O parceiro externo não vê as respostas dos órgãos: a explicação dele não
   // libera nada, e a frase não conta o que veio.
   const broker = pre.ctx.perfil === 'broker';
@@ -345,6 +355,20 @@ export async function enviarParaAnalise(
         ok: false,
         error: broker ? 'A gestão precisa conferir as certidões antes de enviar.' : trava,
       };
+    // A plataforma não lê os PDFs: quem envia diz onde apareceu dívida. O parceiro
+    // externo não recebe a pergunta; sem a resposta, o Renato vê "atenção".
+    if (!broker) {
+      const resposta = conferenciaRecebida(conferencia);
+      const falta = travaDaConferencia(
+        certidoes.conferir,
+        resposta,
+        comRestricao,
+        t,
+        certidoes.certidoes,
+      );
+      if (falta) return { ok: false, error: falta };
+      if (resposta) lidas = linhaDaConferencia(certidoes.conferir, resposta);
+    }
   } else if (!certidoes.semTabela) {
     return { ok: false, error: 'Não deu para conferir as certidões. Tente de novo.' };
   }
@@ -352,7 +376,11 @@ export async function enviarParaAnalise(
 
   return passar(supabase, op, userId, {
     // "aprovado" = certidões em ordem; com restrição, quem decide é o Renato.
-    parecer: { tipo: 'fiscal', decisao: comRestricao ? 'reprovado' : 'aprovado', texto: resumo },
+    parecer: {
+      tipo: 'fiscal',
+      decisao: comRestricao ? 'reprovado' : 'aprovado',
+      texto: [resumo, lidas].filter(Boolean).join('\n'),
+    },
     etapa: 'analise_investimento',
     responsavel: analistaId,
     concluir: [TAREFA.certidoes, TAREFA.pedirDocumentos],
@@ -410,7 +438,7 @@ export async function decidirCompra(
     tarefas: [
       {
         titulo: `${TAREFA.avisarCredor}: ${op.cedente_nome}`,
-        descricao: `${autor} não aprovou a compra. Motivo: ${t}`,
+        descricao: `${autor} não aprovou a compra. Motivo: ${semConferencia(t) || 'pergunte a quem decidiu.'}`,
         para: op.dono_id,
       },
     ],

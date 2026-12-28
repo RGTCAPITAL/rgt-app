@@ -28,6 +28,8 @@ import {
   novidadesDepoisDe,
   precisaDeGente,
 } from '@/lib/certidoes/situacao';
+import { semConferencia } from '@/lib/certidoes/conferencia';
+import type { ConferirView } from './conferencia-arquivos';
 import type { CertidoesView } from './puxar-certidoes';
 import { montarRespostaEstagiario, semAutor } from '@/lib/fluxo/resposta-estagiario';
 import { montarPendencias, resumirOutros, tarefasDoJuridico } from '@/lib/tarefas/pendencias';
@@ -328,6 +330,8 @@ export default async function OperacaoDetalhePage({
   const estaComAdvogado = fluxo.ok && comAdvogado(fluxo.ctx);
   const pareceresView: ParecerView[] = (pareceres ?? []).map((x) => ({
     ...x,
+    // O parceiro externo não vê a conferência dos arquivos.
+    texto: role === 'broker' ? semConferencia(x.texto) : x.texto,
     autor: x.autor?.nome ?? null,
     documento: x.documento ? { id: x.documento.id, nome: x.documento.nome_original } : null,
   }));
@@ -361,6 +365,16 @@ export default async function OperacaoDetalhePage({
   // respostas no resumo do Renato, e no cartório o que não vale mais no dia
   // marcado ou piorou depois da compra aprovada.
   const certidoes = fluxo.ok ? fluxo.certidoes : null;
+  // Os arquivos que só uma pessoa lê: a pergunta antes de enviar para a análise.
+  const paraConferir = certidoes?.ok && role !== 'broker' ? certidoes.conferir : [];
+  const caminhoDe = new Map((documentos ?? []).map((d) => [d.id, d.storage_path]));
+  const conferir: ConferirView[] =
+    op.etapa_atual === 'due_diligence_fiscal'
+      ? paraConferir.map((c) => ({
+          ...c,
+          caminhos: c.arquivos.flatMap((a) => caminhoDe.get(a) ?? []),
+        }))
+      : [];
   let certidoesView: CertidoesView | null = null;
   if (certidoes?.ok && op.etapa_atual === 'due_diligence_fiscal') {
     const dados = await dadosParaPuxar(supabase, id);
@@ -413,6 +427,7 @@ export default async function OperacaoDetalhePage({
           cedenteCompleto: fluxo.ctx.cedenteCompleto,
           certidoesCompletas: fluxo.ctx.certidoesCompletas,
           certidoes: certidoes?.ok ? certidoes.certidoes : undefined,
+          conferir: paraConferir,
           certidoesSemLer: certidoes?.ok === false && !certidoes.semTabela,
         })
       : null;
@@ -806,6 +821,7 @@ export default async function OperacaoDetalhePage({
                     certidoesFaltando: role === 'broker' ? 0 : fluxo.certidoesFaltando,
                   }}
                   certidoes={certidoesView}
+                  conferir={conferir}
                   certidoesDepoisDaCompra={depoisDaCompra}
                 />
               )}

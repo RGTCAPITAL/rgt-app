@@ -47,6 +47,43 @@ describe('montarResumoInvestimento', () => {
     ]);
   });
 
+  describe('os arquivos que só uma pessoa lê', () => {
+    const conferir = [
+      { chave: 'serasa', nome: 'Serasa', arquivos: ['s1'], chegou: '2026-12-01T10:00:00Z' },
+    ];
+    const comTexto = (texto: string, chegou = conferir[0].chegou) =>
+      montarResumoInvestimento({
+        ...BASE,
+        conferir: [{ ...conferir[0], chegou }],
+        pareceres: [BASE.pareceres[0], { ...BASE.pareceres[1], texto }],
+      });
+    const NADA = 'Sem restrição.\nConferência dos arquivos: nada consta em Serasa.';
+
+    it('conferidos: em ordem, com a resposta em uma linha só dela', () => {
+      const { blocos, texto } = comTexto(NADA);
+      expect(blocos[2]).toMatchObject({ situacao: 'ok' });
+      expect(blocos[2].linhas.slice(0, 2)).toEqual([
+        'Sem restrição.',
+        'Conferência dos arquivos: nada consta em Serasa',
+      ]);
+      expect(texto).toContain(
+        'Fiscal: Sem restrição. Conferência dos arquivos: nada consta em Serasa. Documentos',
+      );
+    });
+
+    it('ninguém conferiu (parceiro externo): atenção, e diz qual', () => {
+      const { blocos } = comTexto('Sem restrição.');
+      expect(blocos[2].situacao).toBe('atencao');
+      expect(blocos[2].linhas[1]).toMatch(/ninguém disse se tem dívida ou processo em Serasa$/);
+    });
+
+    it('trocaram o Serasa depois do parecer: atenção', () => {
+      const { blocos } = comTexto(NADA, '2026-12-03T10:00:00Z');
+      expect(blocos[2].situacao).toBe('atencao');
+      expect(blocos[2].linhas[2]).toMatch(/ninguém conferiu: Serasa$/);
+    });
+  });
+
   it('orçamento: RPV aparece como RPV', () => {
     expect(montarResumoInvestimento({ ...BASE, tipo: 'rpv' }).blocos[0].linhas[0]).toBe(
       'RPV na LOA 2027',

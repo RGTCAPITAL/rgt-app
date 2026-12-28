@@ -39,6 +39,7 @@ import {
   travaDaEspera,
   travaDaRestricao,
 } from '@/lib/certidoes/situacao';
+import { pedirExplicacao, travaDaConferencia, type Conferencia } from '@/lib/certidoes/conferencia';
 import { analistaPadrao } from '@/lib/fluxo/mudar-etapa';
 import type { Acao, AcaoDisponivel } from '@/lib/fluxo/passagens';
 import {
@@ -56,6 +57,7 @@ import { enviarDocumento } from './enviar-documento';
 import { AgendaCartorio, type CartorioMarcado } from './agenda-cartorio';
 import { CaixaRespostaEstagiario } from './caixa-resposta-estagiario';
 import { CartaoAnaliseBanco } from './cartao-analise-banco';
+import { ConferenciaArquivos, respostaDeAgora, type ConferirView } from './conferencia-arquivos';
 import { AcompanharCertidoes, PuxarCertidoes, type CertidoesView } from './puxar-certidoes';
 import { TrocarAdvogado } from './trocar-advogado';
 import {
@@ -109,6 +111,8 @@ type Props = {
   documentos: { cedenteCompleto: boolean; certidoesCompletas: boolean; certidoesFaltando: number };
   /** O que a plataforma puxou dos órgãos (null = ainda não dá para puxar). */
   certidoes?: CertidoesView | null;
+  /** DD fiscal: os arquivos que só uma pessoa lê (o parceiro externo não recebe). */
+  conferir?: ConferirView[];
   /** Cartório e Pagamento: o que piorou depois da compra e o que não vale no dia marcado. */
   certidoesDepoisDaCompra?: {
     compraAprovada: boolean;
@@ -167,6 +171,8 @@ export function PainelEtapa(p: Props) {
     p.acoes.some((a) => a.acao === 'aprovar_compra') && p.resumo ? p.resumo.texto : rascunho;
   const [texto, setTexto] = useState(textoInicial);
   const [restricao, setRestricao] = useState(rascunho !== '');
+  // Onde apareceu dívida ou processo, nos arquivos que a plataforma não lê.
+  const [respondido, setRespondido] = useState<Conferencia | null>(null);
   const [arquivo, setArquivo] = useState<File | null>(null);
   // "Falta algo para decidir?": caixa e documento próprios, longe da decisão (achado 14).
   const [pedido, setPedido] = useState('');
@@ -196,6 +202,7 @@ export function PainelEtapa(p: Props) {
     setEtapaVista(p.etapa);
     setTexto(textoInicial);
     setRestricao(rascunho !== '');
+    setRespondido(null);
     setConfirmarNao(null);
   }
   const [pedidoVisto, setPedidoVisto] = useState(p.pedidoAberto);
@@ -684,7 +691,13 @@ export function PainelEtapa(p: Props) {
     const a = atual;
     const irAosDocs = destaque === 'ver_documentos';
     // Certidão com pendência não segue como "Sem restrição" (o servidor confere igual).
-    const travaRestricao = travaDaRestricao(p.certidoes?.lista ?? [], restricao, texto);
+    const lista = p.certidoes?.lista ?? [];
+    const travaRestricao = travaDaRestricao(lista, restricao, texto);
+    // O que a plataforma não lê, quem envia responde (o servidor confere igual).
+    const conferir = p.conferir ?? [];
+    const conferencia = respostaDeAgora(conferir, respondido);
+    const falta =
+      travaRestricao ?? travaDaConferencia(conferir, respondido, restricao, texto, lista);
     corpo = (
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -703,6 +716,20 @@ export function PainelEtapa(p: Props) {
           />
         )}
         {travado(a)}
+        {!a.trava && conferir.length > 0 && (
+          <ConferenciaArquivos
+            lista={conferir}
+            resposta={conferencia}
+            antes={respondido?.comProblema ?? []}
+            disabled={pending}
+            onResponder={(r) => {
+              setRespondido(r);
+              setTexto(pedirExplicacao(texto, conferir, r, lista));
+              // Só liga: voltar para "Sem restrição" é escolha de quem envia.
+              if (r?.comProblema.length) setRestricao(true);
+            }}
+          />
+        )}
         <div className="flex gap-2">
           {(
             [
@@ -713,6 +740,7 @@ export function PainelEtapa(p: Props) {
             <button
               key={l}
               type="button"
+              aria-pressed={restricao === v}
               onClick={() => setRestricao(v)}
               className={`rounded-lg border px-4 py-2 text-sm font-medium ${
                 restricao === v
@@ -726,14 +754,20 @@ export function PainelEtapa(p: Props) {
             </button>
           ))}
         </div>
-        {caixaTexto(
-          restricao
-            ? 'Qual restrição (ex.: Serasa com dívida no banco X)'
-            : travaRestricao && !a.trava && !travaDaEspera(p.certidoes?.lista ?? [])
-              ? 'O que você conferiu.'
-              : 'Observação (opcional).',
-        )}
-        {!a.trava && travaRestricao && travado({ acao: a.acao, trava: travaRestricao })}
+        <div>
+          {caixaTexto(
+            restricao
+              ? 'Qual restrição (ex.: Serasa: dívida no banco X)'
+              : travaRestricao && !a.trava && !travaDaEspera(lista)
+                ? 'O que você conferiu.'
+                : 'Observação (opcional).',
+          )}
+          <div role="status">
+            {!a.trava && falta && (
+              <div className="mt-3">{travado({ acao: a.acao, trava: falta })}</div>
+            )}
+          </div>
+        </div>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-52">
@@ -744,11 +778,13 @@ export function PainelEtapa(p: Props) {
           </div>
           <Button
             variant={destaque === 'enviar_analise' ? 'default' : 'outline'}
-            disabled={pending || !!a.trava || !!travaRestricao || !analista}
+            disabled={pending || !!a.trava || !!falta || !analista}
             onClick={() =>
               rodar(
-                () => enviarParaAnalise(p.operacaoId, restricao, texto, analista),
+                () => enviarParaAnalise(p.operacaoId, restricao, texto, analista, conferencia),
                 'Enviado para análise',
+                // A etapa nova recomeça a caixa. Esvaziar antes pediria o texto de novo.
+                () => {},
               )
             }
             className="h-10 px-4 font-semibold"
