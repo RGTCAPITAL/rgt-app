@@ -2,23 +2,17 @@
 
 import './globals.css';
 import { useEffect } from 'react';
-import { Inter } from 'next/font/google';
 import { TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { avisarErroDoNavegador } from '@/lib/erros/navegador';
-
-// A tela de erro geral troca o layout raiz inteiro: estilo e fonte vêm daqui.
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
-});
+import { inter } from './fonts/inter';
 
 /**
  * Aparece quando nem o layout conseguiu abrir (ex.: o Supabase fora do ar na
  * hora de ler o perfil), em qualquer tela, inclusive no login. Sem menu: só a
- * frase e os botões escritos.
+ * frase e os botões escritos. Troca o layout raiz inteiro, então o estilo e a
+ * letra vêm daqui.
  *
  * "Voltar ao início" recarrega a página inteira, porque aqui a navegação do
  * Next pode estar quebrada junto.
