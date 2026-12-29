@@ -1050,6 +1050,11 @@ function ResumoInvestimento({ blocos }: { blocos: BlocoResumo[] }) {
               </li>
             ))}
           </ul>
+          {b.avisos?.map((a) => (
+            <p key={a} className="mt-3 text-sm font-semibold whitespace-pre-line text-amber-900">
+              {a}
+            </p>
+          ))}
         </div>
       ))}
     </div>

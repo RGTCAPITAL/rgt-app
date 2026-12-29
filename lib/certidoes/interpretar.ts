@@ -1,4 +1,4 @@
-import { mesmoNome } from '@/lib/contato/buscar';
+import { mesmoNome } from '@/lib/contato/nomes';
 import type { Consulta, ResultadoCertidao } from './tipos';
 
 /**

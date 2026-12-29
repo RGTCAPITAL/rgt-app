@@ -47,6 +47,10 @@ export type DadosResumo = {
   conferir?: ParaConferir[];
   /** Deu erro ao ler as respostas: o bloco não pode parecer em ordem. */
   certidoesSemLer?: boolean;
+  /** O que foi corrigido depois de o credor aceitar o preço (só para a equipe). */
+  correcoes?: string[];
+  /** Quando a operação chegou ao jurídico pela última vez (ISO). */
+  foiAoJuridicoEm?: string;
 };
 
 export type Situacao = 'ok' | 'atencao' | 'falta';
@@ -55,6 +59,11 @@ export type BlocoResumo = {
   titulo: string;
   situacao: Situacao;
   linhas: string[];
+  /**
+   * Só para a tela: fica fora do texto-base, que vira o parecer da compra e
+   * que o parceiro externo lê.
+   */
+  avisos?: string[];
 };
 
 const brl = (v: number) =>
@@ -91,10 +100,14 @@ export function montarResumoInvestimento(d: DadosResumo): {
 
   // 2. Jurídico
   const pj = ultimo(d.pareceres, 'juridico');
+  // Voltou por causa de uma correção e seguiu sem parecer novo ("Mudar etapa").
+  const parecerVelho =
+    pj !== undefined && !!d.foiAoJuridicoEm && Date.parse(pj.data) < Date.parse(d.foiAoJuridicoEm);
   const juridico: BlocoResumo = pj
     ? {
         titulo: 'Jurídico',
-        situacao: pj.decisao === 'aprovado' ? 'ok' : 'atencao',
+        situacao: pj.decisao === 'aprovado' && !parecerVelho ? 'ok' : 'atencao',
+        avisos: parecerVelho ? ['A operação voltou ao jurídico depois deste parecer.'] : [],
         linhas: [
           `${pj.decisao === 'aprovado' ? 'Aprovado' : 'Não aprovado'} por ${pj.autor ?? 'jurídico'} em ${dataBR(pj.data)}`,
           pj.texto,
@@ -147,9 +160,14 @@ export function montarResumoInvestimento(d: DadosResumo): {
   // 4. Valores
   const pctLiquido =
     d.preco !== null && d.liquido ? Math.round((d.preco / d.liquido) * 1000) / 10 : null;
+  const correcoes = d.correcoes ?? [];
   const valores: BlocoResumo = {
     titulo: 'Valores',
-    situacao: d.preco !== null && d.precoAceito === true && d.liquido !== null ? 'ok' : 'atencao',
+    situacao:
+      d.preco !== null && d.precoAceito === true && d.liquido !== null && !correcoes.length
+        ? 'ok'
+        : 'atencao',
+    avisos: correcoes,
     linhas: [
       `Valor do ofício: ${brl(d.valorOficio)}`,
       d.valorAtualizado !== null

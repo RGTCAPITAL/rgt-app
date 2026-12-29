@@ -44,8 +44,15 @@ const vazioVira = (v: string) => (v.trim() === '' ? null : v.trim());
  *
  * Nascimento e estado civil moram na operação (vêm do ofício e decidem quais
  * documentos são obrigatórios); o resto vai pra `operacao_cedente`.
+ *
+ * @param cpfLido  o CPF que a tela mostrava ao abrir. Se "Corrigir dados" trocou
+ *                 o CPF de lá para cá, a chave Pix da tela é a antiga: não grava.
  */
-export async function salvarCedente(operacaoId: string, d: DadosCedente): Promise<Result> {
+export async function salvarCedente(
+  operacaoId: string,
+  d: DadosCedente,
+  cpfLido: string | null,
+): Promise<Result> {
   const gate = await exigirPerfil(['admin', 'gestao', 'juridico', 'broker', 'comercial']);
   if (!gate.ok) return { ok: false, error: gate.error };
 
@@ -64,6 +71,15 @@ export async function salvarCedente(operacaoId: string, d: DadosCedente): Promis
   if (uf && !ehUf(uf)) return { ok: false, error: 'Escolha a UF na lista.' };
 
   const supabase = await createClient();
+
+  const { data: op } = await supabase
+    .from('operacoes')
+    .select('cedente_cpf')
+    .eq('id', operacaoId)
+    .maybeSingle<{ cedente_cpf: string | null }>();
+  const soNumeros = (v: string | null | undefined) => (v ?? '').replace(/\D/g, '');
+  if (op && soNumeros(op.cedente_cpf) !== soNumeros(cpfLido))
+    return { ok: false, error: 'O CPF do credor mudou agora há pouco. Atualize a página.' };
 
   const { error: opErr } = await supabase
     .from('operacoes')

@@ -8,7 +8,7 @@
  *
  * Puro: recebe as linhas já lidas do banco. A tela só desenha.
  */
-import { mesmoNome } from '@/lib/contato/buscar';
+import { mesmoNome } from '@/lib/contato/nomes';
 import { semIdaEVolta } from '@/lib/crm/ida-e-volta';
 import { ETAPAS_FLUXO, indiceEtapa } from '@/lib/workflow';
 

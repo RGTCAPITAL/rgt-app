@@ -6,7 +6,7 @@ import { calcularOperacao } from '@/lib/precificacao/calcular-operacao';
 import type { Esfera } from '@/lib/precificacao/regimes';
 import type { Serie } from '@/lib/indices/series';
 import Link from 'next/link';
-import { Circle, CircleCheck, Clock, FolderOpen, Lock } from 'lucide-react';
+import { Circle, CircleCheck, Clock, FolderOpen, Lock, Pencil } from 'lucide-react';
 import { SectionHero, classeBotaoTopo } from '@/components/ui/section-hero';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { PRAZO_ETAPA } from '@/lib/operacoes/filtros-operacoes';
@@ -47,12 +47,15 @@ import {
 } from '@/lib/precificacao/desagio';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { montarTextoProposta } from '@/lib/precificacao/proposta';
+import { corrigidoDepoisDoPreco, semRegistros } from '@/lib/operacoes/registro-correcao';
+import { ETAPAS_QUE_CORRIGEM } from './corrigir/regras';
 import { ReabrirOperacao } from './reabrir-operacao';
 import { ToastNovaOperacao } from './toast-auto-hide';
 import { labelEtapa } from '@/lib/workflow';
 import { TIPOS_ATIVO, ESPECIES, NATUREZAS } from '../nova/schemas';
 import { fmtDataBR } from '@/lib/formatters';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { buttonVariants } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 /** A leitura dos autos continua depois da resposta, dentro deste prazo. */
 export const maxDuration = 300;
@@ -178,7 +181,7 @@ export default async function OperacaoDetalhePage({
   // (o notFound acima depende dela e a RLS já filtrou o acesso).
   const [
     { data: usuario },
-    { data: historico },
+    { data: etapas },
     { data: comentarios },
     { data: documentos },
     { data: tarefas },
@@ -294,6 +297,11 @@ export default async function OperacaoDetalhePage({
 
   const role = usuario?.perfil?.slug ?? '';
   const ehJuridico = role === 'juridico';
+  // O parceiro externo não vê as correções de dados, que trazem o CPF antigo.
+  const historico =
+    role === 'broker'
+      ? etapas?.map((h) => ({ ...h, observacao: semRegistros(h.observacao) }))
+      : etapas;
   // O jurídico só abre a operação em que é o advogado (achado 1b de 22/12).
   if (ehJuridico && (!fluxo.ok || fluxo.ctx.juridicoId !== user.id)) notFound();
 
@@ -429,6 +437,13 @@ export default async function OperacaoDetalhePage({
           certidoes: certidoes?.ok ? certidoes.certidoes : undefined,
           conferir: paraConferir,
           certidoesSemLer: certidoes?.ok === false && !certidoes.semTabela,
+          ...(role === 'broker'
+            ? {}
+            : {
+                correcoes: corrigidoDepoisDoPreco(historico ?? [], op.preco_proposto_em),
+                foiAoJuridicoEm: historico?.find((h) => h.etapa === 'due_diligence_juridica')
+                  ?.entrou_em,
+              }),
         })
       : null;
 
@@ -942,6 +957,17 @@ export default async function OperacaoDetalhePage({
           <Card>
             <CardHeader>
               <CardTitle className="text-base font-semibold text-neutral-900">Dados</CardTitle>
+              {podeAvancar && ETAPAS_QUE_CORRIGEM.includes(op.etapa_atual) && (
+                <CardAction>
+                  <Link
+                    href={`/operacoes/${op.id}/corrigir`}
+                    className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}
+                  >
+                    <Pencil />
+                    Corrigir dados
+                  </Link>
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               <dl className="divide-y divide-neutral-100 text-sm">

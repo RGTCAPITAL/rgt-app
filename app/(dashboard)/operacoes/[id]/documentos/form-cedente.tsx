@@ -33,6 +33,7 @@ export function FormCedente({
   const router = useRouter();
   const [aberto, setAberto] = useState(true);
   const [d, setD] = useState<DadosCedente>(inicial);
+  const [cpfAoAbrir] = useState(cpf);
   const [pending, startTransition] = useTransition();
   const set = <K extends keyof DadosCedente>(k: K, v: DadosCedente[K]) =>
     setD((x) => ({ ...x, [k]: v }));
@@ -40,7 +41,7 @@ export function FormCedente({
 
   function salvar() {
     startTransition(async () => {
-      const r = await salvarCedente(operacaoId, d);
+      const r = await salvarCedente(operacaoId, d, cpfAoAbrir);
       if (!r.ok) {
         toast.error(r.error);
         return;

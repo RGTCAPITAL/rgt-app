@@ -245,6 +245,12 @@ export function itensDoBloco(bloco: BlocoDocumentos, ctx: ContextoDocumentos): I
   ];
 }
 
+/** Todos os tipos do bloco 3, que são do CPF do credor. */
+export const TIPOS_DE_CERTIDAO: readonly string[] = itensDoBloco('certidoes', {
+  tipoAtivo: '',
+  hojeIso: '',
+}).map((i) => i.tipo);
+
 export type SituacaoBloco = {
   enviados: number;
   total: number;

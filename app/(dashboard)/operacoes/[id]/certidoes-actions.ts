@@ -73,6 +73,16 @@ export async function puxarCertidoes(
   const lote = randomUUID();
   const r = await reservar(sb, { operacaoId, lote, consultas, uf, userId: fluxo.ctx.userId });
   if (!r.ok) return r;
+  // Corrigiram o CPF entre a leitura e a reserva: ainda dá para não pedir.
+  const { credor: agora } = await dadosParaPuxar(supabase, operacaoId);
+  if (agora.cpf !== dados.credor.cpf) {
+    await sb
+      .from('certidao_consultas')
+      .update({ status: 'falhou', uid: null, erro: 'O CPF do credor mudou. Puxe de novo.' })
+      .eq('lote', lote)
+      .in('status', [...EM_ANDAMENTO]);
+    return { ok: false, error: 'O CPF do credor mudou agora há pouco. Atualize a página.' };
+  }
   // O estado respondido na hora fica no cadastro, para não perguntar de novo. Só
   // depois da reserva: se ela falha, a pessoa ainda pode trocar a resposta.
   if (!dados.uf) {

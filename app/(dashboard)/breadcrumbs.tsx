@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   desagio: 'Percentual',
   regras: 'Regras',
   precificacao: 'Precificação',
+  corrigir: 'Corrigir dados',
   equipe: 'Equipe',
 };
 

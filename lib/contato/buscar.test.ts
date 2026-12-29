@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { cpfNoTexto, mesmoNome, nomeParaCredilink } from './buscar';
+import { cpfNoTexto } from './buscar';
+import { mesmoNome, nomeParaCredilink } from './nomes';
 
 // CPFs inventados com dígito verificador válido.
 const CPF_A = '529.982.247-25';

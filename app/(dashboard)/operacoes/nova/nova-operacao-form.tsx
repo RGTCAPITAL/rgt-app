@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Check, Info, Send, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { criarOperacao } from './actions';
@@ -59,6 +59,24 @@ type Props = {
   iaConfigurada: boolean;
   /** Recusa CPF digitado errado. O parceiro externo segue só com os 11 números. */
   conferirCpf: boolean;
+  /** Presente = corrigir uma operação que já existe, com os mesmos campos. */
+  correcao?: Correcao;
+};
+
+/**
+ * A mesma tela, para corrigir: tudo numa página só, já preenchido, sem rascunho
+ * e sem ler o ofício. Quem salva é o `fim`, que vai embaixo dos campos.
+ */
+type Correcao = {
+  inicial: FormularioCorrecao;
+  fim: (
+    form: FormularioCorrecao,
+    mostrarErros: (erros: Record<string, string>) => void,
+  ) => ReactNode;
+};
+type FormularioCorrecao = {
+  s1: Omit<Step1State, 'cedente_data_nascimento' | 'cedente_estado_civil'>;
+  s2: Step2State;
 };
 
 /** De onde veio um campo já preenchido ao abrir: do Banco ou do CRM. */
@@ -173,6 +191,7 @@ export function NovaOperacaoForm({
   leadInicial,
   iaConfigurada,
   conferirCpf,
+  correcao,
 }: Props) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [s1, setS1] = useState<Step1State>(() =>
@@ -183,16 +202,20 @@ export function NovaOperacaoForm({
           ...leadInicial.passo1,
           cedente_cpf: fmtCPF(leadInicial.passo1?.cedente_cpf ?? leadInicial.cpf),
         }
-      : initialStep1,
+      : { ...initialStep1, ...correcao?.inicial.s1 },
   );
   const [s2, setS2] = useState<Step2State>(() =>
-    leadInicial ? { ...initialStep2, ...leadInicial.passo2 } : initialStep2,
+    leadInicial
+      ? { ...initialStep2, ...leadInicial.passo2 }
+      : { ...initialStep2, ...correcao?.inicial.s2 },
   );
   const [aceite, setAceite] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erroServer, setErroServer] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const rascunhoInicializado = useRef(false);
+  const corrigindo = correcao !== undefined;
+  const tribunalGravado = correcao?.inicial.s1.tribunal;
   // Campos que vieram da leitura do ofício e ainda não foram tocados por
   // humano. A marca é o que separa "eu digitei isso" de "a IA sugeriu isso" na
   // hora de conferir a operação antes de enviar.
@@ -213,7 +236,7 @@ export function NovaOperacaoForm({
     origemBanco.has(campo) && valor !== '' ? origemInicial : undefined;
 
   useEffect(() => {
-    if (rascunhoInicializado.current) return;
+    if (corrigindo || rascunhoInicializado.current) return;
     rascunhoInicializado.current = true;
     if (leadInicial) return;
     const r = lerRascunho();
@@ -232,7 +255,7 @@ export function NovaOperacaoForm({
         duration: 8000,
       });
     }
-  }, [leadInicial]);
+  }, [leadInicial, corrigindo]);
 
   useEffect(() => {
     if (!rascunhoInicializado.current) return;
@@ -265,8 +288,13 @@ export function NovaOperacaoForm({
 
   const tribunaisDisponiveis = useMemo(() => {
     if (!s1.esfera) return [];
-    return TRIBUNAIS_POR_ESFERA[s1.esfera as Esfera] ?? [];
-  }, [s1.esfera]);
+    const lista = TRIBUNAIS_POR_ESFERA[s1.esfera as Esfera] ?? [];
+    // Na correção, o tribunal gravado continua na lista mesmo que não seja da
+    // esfera: a Justiça do Trabalho também tem processo contra o Estado.
+    return tribunalGravado && !lista.includes(tribunalGravado)
+      ? [tribunalGravado, ...lista]
+      : lista;
+  }, [s1.esfera, tribunalGravado]);
 
   const entesFiltrados = useMemo(() => {
     if (!s1.esfera) return [];
@@ -430,8 +458,8 @@ export function NovaOperacaoForm({
   }
 
   return (
-    <div>
-      <StepIndicator step={step} />
+    <div className={corrigindo ? 'space-y-6' : undefined}>
+      {!corrigindo && <StepIndicator step={step} />}
 
       {erroServer && (
         <Alert variant="destructive" className="mb-6">
@@ -442,7 +470,9 @@ export function NovaOperacaoForm({
 
       {/* Fica só no passo 1: é ali que o ofício preenche a maior parte, e o
             painel de revisão precisa aparecer antes dos campos que ele altera. */}
-      {step === 1 && <UploadOficio iaConfigurada={iaConfigurada} onAplicar={aplicarDoOficio} />}
+      {step === 1 && !corrigindo && (
+        <UploadOficio iaConfigurada={iaConfigurada} onAplicar={aplicarDoOficio} />
+      )}
 
       {step === 1 && (
         <Card>
@@ -469,24 +499,29 @@ export function NovaOperacaoForm({
               doBanco={doBanco('cedente_cpf', s1.cedente_cpf)}
               required
             />
-            <FieldText
-              label="Data de nascimento"
-              value={s1.cedente_data_nascimento}
-              onChange={(v) => updateS1('cedente_data_nascimento', v)}
-              type="date"
-              opcional
-              hint="Acima de 75 anos, pede laudo médico."
-              error={erros.cedente_data_nascimento}
-            />
-            <FieldSelect
-              label="Estado civil"
-              value={s1.cedente_estado_civil}
-              onChange={(v) => updateS1('cedente_estado_civil', v)}
-              options={ESTADOS_CIVIS}
-              opcional
-              hint="Casado pede certidão de casamento; os demais, de nascimento."
-              error={erros.cedente_estado_civil}
-            />
+            {/* Depois de criada, estes dois são de Documentos, etapa 2. */}
+            {!corrigindo && (
+              <>
+                <FieldText
+                  label="Data de nascimento"
+                  value={s1.cedente_data_nascimento}
+                  onChange={(v) => updateS1('cedente_data_nascimento', v)}
+                  type="date"
+                  opcional
+                  hint="Acima de 75 anos, pede laudo médico."
+                  error={erros.cedente_data_nascimento}
+                />
+                <FieldSelect
+                  label="Estado civil"
+                  value={s1.cedente_estado_civil}
+                  onChange={(v) => updateS1('cedente_estado_civil', v)}
+                  options={ESTADOS_CIVIS}
+                  opcional
+                  hint="Casado pede certidão de casamento; os demais, de nascimento."
+                  error={erros.cedente_estado_civil}
+                />
+              </>
+            )}
             <FieldText
               label="Número do processo"
               value={s1.numero_processo}
@@ -554,15 +589,17 @@ export function NovaOperacaoForm({
               disabled={!s1.esfera}
               hint={!s1.esfera ? 'Selecione a esfera primeiro' : undefined}
             />
-            {enteSelecionado?.situacao === 'regime_especial' && (
-              <Alert variant="destructive" className="sm:col-span-2">
-                <Info className="size-4" />
-                <AlertTitle>Ente em regime especial</AlertTitle>
-                <AlertDescription>
-                  A RGT normalmente não opera este ente. Apenas admin consegue salvar.
-                </AlertDescription>
-              </Alert>
-            )}
+            {/* Na correção, só quando troca para ele: o que já estava não trava. */}
+            {enteSelecionado?.situacao === 'regime_especial' &&
+              s1.ente_devedor_id !== correcao?.inicial.s1.ente_devedor_id && (
+                <Alert variant="destructive" className="sm:col-span-2">
+                  <Info className="size-4" />
+                  <AlertTitle>Ente em regime especial</AlertTitle>
+                  <AlertDescription>
+                    A RGT normalmente não opera este ente. Apenas admin consegue salvar.
+                  </AlertDescription>
+                </Alert>
+              )}
             <FieldSelect
               label="Espécie"
               value={s1.especie}
@@ -623,7 +660,7 @@ export function NovaOperacaoForm({
         </Card>
       )}
 
-      {step === 2 && (
+      {(step === 2 || corrigindo) && (
         <div className="space-y-6">
           <Card>
             <CardHeader>
@@ -908,51 +945,55 @@ export function NovaOperacaoForm({
         </div>
       )}
 
-      <div className="mt-8 flex items-center justify-between border-t border-neutral-200 pt-6">
-        <div className="flex gap-2">
-          <Button
-            variant="ghost"
-            onClick={() => step > 1 && irPara((step - 1) as 1 | 2)}
-            disabled={step === 1 || pending}
-          >
-            <ArrowLeft className="size-4" />
-            Voltar
-          </Button>
-          {step === 1 && (
+      {correcao?.fim({ s1, s2 }, setErros)}
+
+      {!corrigindo && (
+        <div className="mt-8 flex items-center justify-between border-t border-neutral-200 pt-6">
+          <div className="flex gap-2">
             <Button
-              variant="destructive"
-              onClick={() => {
-                if (confirm('Descartar rascunho e começar do zero?')) descartarRascunho();
-              }}
-              disabled={pending}
+              variant="ghost"
+              onClick={() => step > 1 && irPara((step - 1) as 1 | 2)}
+              disabled={step === 1 || pending}
             >
-              <Trash2 className="size-4" />
-              Descartar
+              <ArrowLeft className="size-4" />
+              Voltar
+            </Button>
+            {step === 1 && (
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  if (confirm('Descartar rascunho e começar do zero?')) descartarRascunho();
+                }}
+                disabled={pending}
+              >
+                <Trash2 className="size-4" />
+                Descartar
+              </Button>
+            )}
+          </div>
+
+          {step < 3 ? (
+            <Button onClick={() => irPara((step + 1) as 2 | 3)} disabled={pending}>
+              Próximo
+              <ArrowRight className="size-4" />
+            </Button>
+          ) : (
+            <Button onClick={submeter} disabled={pending || !aceite}>
+              {pending ? (
+                <>
+                  <Spinner />
+                  Enviando…
+                </>
+              ) : (
+                <>
+                  <Send className="size-4" />
+                  Enviar solicitação
+                </>
+              )}
             </Button>
           )}
         </div>
-
-        {step < 3 ? (
-          <Button onClick={() => irPara((step + 1) as 2 | 3)} disabled={pending}>
-            Próximo
-            <ArrowRight className="size-4" />
-          </Button>
-        ) : (
-          <Button onClick={submeter} disabled={pending || !aceite}>
-            {pending ? (
-              <>
-                <Spinner />
-                Enviando…
-              </>
-            ) : (
-              <>
-                <Send className="size-4" />
-                Enviar solicitação
-              </>
-            )}
-          </Button>
-        )}
-      </div>
+      )}
     </div>
   );
 }

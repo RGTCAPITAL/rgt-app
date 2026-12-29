@@ -64,10 +64,11 @@ export function erroNoCpf(cpf: string): string | null {
 
 /** Tipos ainda sem ofício: o banco exige principal, juros e Selic preenchidos. */
 const SEM_OFICIO = new Set(['pre_precatorio', 'pre_rpv', 'direito_creditorio']);
+export const semOficio = (tipo: string) => SEM_OFICIO.has(tipo);
 
 /** Selic em branco é "não tem": vira zero onde o banco exige um número. */
 export function selicParaGravar(tipo: string, selic: number): number | null {
-  return selic > 0 ? selic : SEM_OFICIO.has(tipo) ? 0 : null;
+  return selic > 0 ? selic : semOficio(tipo) ? 0 : null;
 }
 
 export const step1Schema = z.object({

@@ -283,7 +283,7 @@ export function FolhaCalculo({
                 <li key={f}>{f}</li>
               ))}
             </ul>
-            <p className="mt-2 text-red-900">Complete o cadastro com os dados do ofício.</p>
+            <p className="mt-2 text-red-900">A gestão completa em Corrigir dados.</p>
           </div>
         </div>
       )}
@@ -377,6 +377,7 @@ export function FolhaCalculo({
 
               {/* O percentual da LOA sugere; quem define o preço é quem salva (RGT-97). */}
               <CampoPreco
+                key={`${operacao.precoProposto}:${operacao.precoDefinidoEm}`}
                 operacaoId={operacao.id}
                 precoAtual={operacao.precoProposto}
                 justificativaAtual={operacao.precoJustificativa}

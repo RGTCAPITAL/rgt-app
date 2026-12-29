@@ -2,40 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
-import { indiceEtapa, labelEtapa, transicoesPermitidas, type Etapa } from '@/lib/workflow';
+import { transicoesPermitidas, type Etapa } from '@/lib/workflow';
 import { veSoOSeu } from '@/lib/auth/perfis';
 import { atualizarOperacaoComo } from '@/lib/fluxo/gravar';
-import { idsAConcluir } from '@/lib/fluxo/concluir-tarefas';
-import {
-  analistaPadrao,
-  comQuemFica,
-  etapaAntesDeCancelar,
-  tarefasQueFecham,
-  tarefasQueVoltam,
-} from '@/lib/fluxo/mudar-etapa';
+import { advogadoAtivo, lerParaMover, mover } from '@/lib/fluxo/mover';
+import { etapaAntesDeCancelar, tarefasQueVoltam } from '@/lib/fluxo/mudar-etapa';
 import { TAREFA } from '@/lib/fluxo/passagens';
 
 type ChangeEtapaResult = { ok: true } | { ok: false; error: string };
-type Supa = Awaited<ReturnType<typeof createClient>>;
-
-type OpParaMover = {
-  etapa_atual: string;
-  preco_aceito: boolean | null;
-  preco_proposto: number | null;
-  cedente_nome: string;
-  juridico_id: string | null;
-  juridico: { ativo: boolean } | null;
-};
-
-function lerParaMover(supabase: Supa, operacaoId: string) {
-  return supabase
-    .from('operacoes')
-    .select(
-      'etapa_atual, preco_aceito, preco_proposto, cedente_nome, juridico_id, juridico:usuarios!operacoes_juridico_id_fkey(ativo)',
-    )
-    .eq('id', operacaoId)
-    .single<OpParaMover>();
-}
 
 export async function mudarEtapa(
   operacaoId: string,
@@ -171,135 +145,6 @@ export async function reabrirOperacao(
     );
   if (error) console.error('[etapa] falha ao devolver as tarefas:', error.message);
   return reaberta;
-}
-
-/** Advogado com a conta desativada não recebe: a tela pede para escolher outro. */
-function advogadoAtivo(op: OpParaMover): string | null {
-  return op.juridico?.ativo ? op.juridico_id : null;
-}
-
-/** Grava a etapa nova, com quem a operação fica e as tarefas. As regras ficam em quem chama. */
-async function mover(
-  supabase: Supa,
-  userId: string,
-  operacaoId: string,
-  op: OpParaMover,
-  novaEtapa: Etapa,
-  obsTrim: string,
-  { pedidoDoJuridico = false } = {},
-): Promise<ChangeEtapaResult> {
-  // Voltar pra Precificação ou Aceite desfaz a resposta do credor: a
-  // proposta vai ser refeita ou reenviada, então "aceito" não vale mais (o
-  // Renato viu o valor aceito continuar lá na reunião de 03/12/2026). O preço
-  // proposto fica, pra servir de ponto de partida.
-  const voltando =
-    indiceEtapa(novaEtapa) >= 0 && indiceEtapa(novaEtapa) < indiceEtapa(op.etapa_atual);
-  // A etapa nova diz com quem a operação fica (achado 21 de 23/12).
-  const advogado = advogadoAtivo(op);
-  const fica = comQuemFica(novaEtapa, {
-    juridicoId: advogado,
-    pedidoDoJuridico,
-    analistaId:
-      novaEtapa === 'analise_investimento' ? await quemDecideACompra(supabase, operacaoId) : null,
-  });
-  const update: Record<string, unknown> = {
-    etapa_atual: novaEtapa,
-    responsavel_atual_id: fica.responsavel,
-  };
-  if (voltando && (novaEtapa === 'precificacao' || novaEtapa === 'aceite')) {
-    update.preco_aceito = null;
-  }
-  if (novaEtapa === 'due_diligence_juridica') update.juridico_id = advogado;
-
-  // A etapa de onde sai vai no filtro: com duas pessoas na mesma tela, a segunda
-  // não desfaz o que a primeira acabou de mudar.
-  const { data: mudou, error: updateError } = await supabase
-    .from('operacoes')
-    .update(update)
-    .eq('id', operacaoId)
-    .eq('etapa_atual', op.etapa_atual)
-    .select('id');
-
-  if (updateError) return { ok: false, error: updateError.message };
-  if (!mudou?.length) {
-    return { ok: false, error: 'A operação mudou de etapa agora há pouco. Atualize a página.' };
-  }
-
-  if (obsTrim) {
-    const { error: obsError } = await supabase
-      .from('etapas_operacao')
-      .update({ observacao: obsTrim })
-      .eq('operacao_id', operacaoId)
-      .is('saiu_em', null);
-    if (obsError) {
-      // etapa foi trocada; observação é bônus — logamos mas não falhamos
-      console.error('Falha ao gravar observação da nova etapa:', obsError.message);
-    }
-  }
-
-  // A etapa já mudou: daqui para baixo falha só vai para o log.
-  const { data: tarefas } = await supabase
-    .from('tarefas')
-    .select('id, titulo, destinatario_id')
-    .eq('operacao_id', operacaoId)
-    .in('status', ['pendente', 'em_andamento'])
-    .returns<{ id: string; titulo: string; destinatario_id: string | null }[]>();
-  const abertas = tarefas ?? [];
-  const fechar = idsAConcluir(abertas, tarefasQueFecham(op.etapa_atual, novaEtapa));
-  if (fechar.length) {
-    const { error } = await supabase
-      .from('tarefas')
-      .update({
-        status: 'concluida',
-        concluida_em: new Date().toISOString(),
-        concluida_por_id: userId,
-      })
-      .in('id', fechar);
-    if (error) console.error('[etapa] falha ao concluir tarefas:', error.message);
-  }
-
-  // Advogado e analista sabem pela tarefa (o banco avisa no sino).
-  const jaTem = abertas.some(
-    (t) => t.destinatario_id === fica.responsavel && t.titulo.startsWith(`${fica.tarefa}:`),
-  );
-  if (fica.tarefa && !jaTem) {
-    const { error } = await supabase.from('tarefas').insert({
-      operacao_id: operacaoId,
-      titulo: `${fica.tarefa}: ${op.cedente_nome}`,
-      descricao: obsTrim || `A operação foi movida para ${labelEtapa(novaEtapa)}.`,
-      criado_por_id: userId,
-      destinatario_id: fica.responsavel,
-    });
-    if (error) console.error('[etapa] falha ao criar a tarefa:', error.message);
-  }
-
-  revalidatePath(`/operacoes/${operacaoId}`);
-  revalidatePath('/operacoes');
-  revalidatePath('/tarefas');
-  return { ok: true };
-}
-
-/** Quem recebeu a última análise desta operação; sem ele, o padrão da tela. */
-async function quemDecideACompra(supabase: Supa, operacaoId: string): Promise<string | null> {
-  const [{ data: ultima }, { data: admins }] = await Promise.all([
-    supabase
-      .from('tarefas')
-      .select('destinatario_id')
-      .eq('operacao_id', operacaoId)
-      .like('titulo', `${TAREFA.analise}:%`)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle<{ destinatario_id: string | null }>(),
-    supabase
-      .from('usuarios')
-      .select('id, nome, perfil:perfis!inner(slug)')
-      .eq('ativo', true)
-      .eq('perfil.slug', 'admin')
-      .order('nome')
-      .returns<{ id: string; nome: string | null }[]>(),
-  ]);
-  const ativos = admins ?? [];
-  return ativos.find((a) => a.id === ultima?.destinatario_id)?.id ?? analistaPadrao(ativos);
 }
 
 export async function registrarAceite(

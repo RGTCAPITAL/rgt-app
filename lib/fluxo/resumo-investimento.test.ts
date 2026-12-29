@@ -213,6 +213,32 @@ describe('bloco Fiscal com as certidões puxadas', () => {
   });
 });
 
+describe('dados corrigidos depois do aceite', () => {
+  const bloco = (d: Partial<DadosResumo>, titulo: string) => {
+    const r = montarResumoInvestimento({ ...BASE, ...d });
+    return { ...r.blocos.find((b) => b.titulo === titulo)!, texto: r.texto };
+  };
+
+  it('o valor corrigido chama atenção em Valores e não entra no texto do parecer', () => {
+    const correcoes = ['Corrigido em 29/12/2026. Valor principal: estava R$ 1,00, fica R$ 2,00'];
+    expect(bloco({}, 'Valores')).toMatchObject({ situacao: 'ok', avisos: [] });
+    const v = bloco({ correcoes }, 'Valores');
+    expect(v).toMatchObject({ situacao: 'atencao', avisos: correcoes });
+    expect(v.texto).toBe(montarResumoInvestimento(BASE).texto);
+  });
+
+  it('parecer jurídico de antes de a operação voltar ao jurídico chama atenção', () => {
+    const parecer = BASE.pareceres.find((p) => p.tipo === 'juridico')!;
+    const em = (ms: number) => new Date(Date.parse(parecer.data) + ms).toISOString();
+    expect(bloco({ foiAoJuridicoEm: em(-60_000) }, 'Jurídico').situacao).toBe('ok');
+    expect(bloco({ foiAoJuridicoEm: em(60_000) }, 'Jurídico')).toMatchObject({
+      situacao: 'atencao',
+      avisos: ['A operação voltou ao jurídico depois deste parecer.'],
+      texto: montarResumoInvestimento(BASE).texto,
+    });
+  });
+});
+
 describe('fecharConclusao', () => {
   const { texto } = montarResumoInvestimento(BASE);
 

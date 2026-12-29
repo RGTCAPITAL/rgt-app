@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mundo = vi.hoisted(() => ({
   podeSalvar: true,
+  cpf: '52998224725',
   gravados: [] as { tabela: string; campos: Record<string, unknown> }[],
 }));
 
@@ -23,7 +24,12 @@ vi.mock('@/lib/supabase/server', () => ({
         mundo.gravados.push({ tabela, campos });
         return { error: null };
       };
+      const leitura = {
+        eq: () => leitura,
+        maybeSingle: async () => ({ data: { cedente_cpf: mundo.cpf } }),
+      };
       return {
+        select: () => leitura,
         update: (campos: Record<string, unknown>) => ({ eq: async () => gravar(campos) }),
         upsert: async (campos: Record<string, unknown>) => gravar(campos),
       };
@@ -62,11 +68,12 @@ const FORM: DadosCedente = {
   pix_chave: '',
 };
 const salvar = (campos: Partial<DadosCedente> = {}) =>
-  salvarCedente('op-1', { ...FORM, ...campos });
+  salvarCedente('op-1', { ...FORM, ...campos }, '529.982.247-25');
 const cadastro = () => mundo.gravados.find((g) => g.tabela === 'operacao_cedente')?.campos;
 
 beforeEach(() => {
   mundo.podeSalvar = true;
+  mundo.cpf = '52998224725';
   mundo.gravados = [];
 });
 
@@ -98,6 +105,15 @@ describe('salvarCedente: o estado do credor', () => {
   it('sem permissão: não grava nada', async () => {
     mundo.podeSalvar = false;
     expect(await salvar()).toEqual({ ok: false, error: 'Sem permissão.' });
+    expect(mundo.gravados).toEqual([]);
+  });
+
+  it('corrigiram o CPF com esta tela aberta: a chave Pix antiga não volta', async () => {
+    mundo.cpf = '11144477735';
+    expect(await salvar({ pix_tipo: 'cpf', pix_chave: '529.982.247-25' })).toEqual({
+      ok: false,
+      error: expect.stringMatching(/CPF do credor mudou/),
+    });
     expect(mundo.gravados).toEqual([]);
   });
 });

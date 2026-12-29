@@ -139,7 +139,7 @@ const INICIO_REGIME_ANTIGO = '2009-07-01';
 /** Juros da poupança no lugar dos 0,5% fixos (Lei 12.703/2012). */
 const INICIO_JUROS_POUPANCA = '2012-05-01';
 /** TR na Justiça do Trabalho, estados e municípios (Res. 303, art. 21-A §3º). */
-const TR_TRABALHO = { de: '2009-12-01', ate: '2015-03-01' } as const;
+export const TR_TRABALHO = { de: '2009-12-01', ate: '2015-03-01' } as const;
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;

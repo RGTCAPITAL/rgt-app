@@ -13,6 +13,9 @@ const mundo = vi.hoisted(() => ({
   etapa: 'due_diligence_fiscal',
   cartorioEm: null as string | null,
   cpf: '123.456.789-09' as string | null,
+  /** O CPF que o banco tem depois da reserva: alguém corrigiu no meio. */
+  cpfDepois: null as string | null,
+  soltos: [] as Record<string, unknown>[],
   nascimento: '1950-01-31' as string | null,
   uf: 'AL' as string | null,
   tipoPessoa: 'fisica',
@@ -24,17 +27,25 @@ const mundo = vi.hoisted(() => ({
   depois: [] as (() => unknown)[],
 }));
 
+const servidor = vi.hoisted(() => ({ from: null as unknown }));
+
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/server', () => ({ after: (t: () => unknown) => void mundo.depois.push(t) }));
 vi.mock('@/lib/certidoes/puxar', () => ({
-  reservar: vi.fn(async (_sb: unknown, p: { consultas: string[] }) => ({
-    ok: true,
-    quantas: p.consultas.length,
-  })),
+  reservar: vi.fn(async (_sb: unknown, p: { consultas: string[] }) => {
+    if (mundo.cpfDepois) mundo.cpf = mundo.cpfDepois;
+    return { ok: true, quantas: p.consultas.length };
+  }),
   rodarLote: vi.fn(async () => undefined),
   recolher: vi.fn(async () => 0),
 }));
-vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => 'servidor' }));
+vi.mock('@/lib/supabase/service', () => {
+  const solta = (campos: Record<string, unknown>) => ({
+    eq: () => ({ in: async () => void mundo.soltos.push(campos) }),
+  });
+  servidor.from = () => ({ update: solta });
+  return { createServiceClient: () => servidor };
+});
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: 'eu' } } }) },
@@ -137,6 +148,8 @@ beforeEach(() => {
     etapa: 'due_diligence_fiscal',
     cartorioEm: null,
     cpf: '123.456.789-09',
+    cpfDepois: null,
+    soltos: [],
     nascimento: '1950-01-31',
     uf: 'AL',
     tipoPessoa: 'fisica',
@@ -154,6 +167,16 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
+});
+
+it('corrigiram o CPF bem no meio do clique: solta o que reservou e não pede', async () => {
+  mundo.cpfDepois = '111.444.777-35';
+  expect(await puxarCertidoes('op-1')).toEqual({
+    ok: false,
+    error: expect.stringMatching(/CPF do credor mudou/),
+  });
+  expect(mundo.soltos).toEqual([expect.objectContaining({ status: 'falhou', uid: null })]);
+  expect(mundo.depois).toHaveLength(0);
 });
 
 describe('quem puxa e quando', () => {
@@ -356,7 +379,7 @@ describe('o que é pedido', () => {
     const { lote, userId } = vi.mocked(reservar).mock.calls[0][1];
     expect(userId).toBe('eu');
     expect(vi.mocked(rodarLote).mock.calls).toEqual([
-      ['servidor', lote, { cpf: '12345678909', nascimento: '1950-01-31', uf: 'AL' }],
+      [servidor, lote, { cpf: '12345678909', nascimento: '1950-01-31', uf: 'AL' }],
     ]);
   });
 
@@ -383,7 +406,7 @@ describe('a tela aberta acompanha', () => {
     expect(await acompanharCertidoes('op-1')).toEqual({ ok: true, abertas: 2 });
     await rodarDepois();
     expect(vi.mocked(recolher).mock.calls).toEqual([
-      ['servidor', { operacaoId: 'op-1' }, expect.anything(), 45_000],
+      [servidor, { operacaoId: 'op-1' }, expect.anything(), 45_000],
     ]);
   });
 

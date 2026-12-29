@@ -67,6 +67,8 @@ export function PainelProposta({
 
   const campoPreco = (
     <CampoPreco
+      // Preço apagado ou refeito por outra pessoa: o campo recomeça com o de agora.
+      key={`${preco.atual}:${preco.definidoEm}`}
       operacaoId={operacaoId}
       precoAtual={preco.atual}
       justificativaAtual={preco.justificativa}

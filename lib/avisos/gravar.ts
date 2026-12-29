@@ -8,6 +8,7 @@ import {
   avisoPastaNova,
   contarPorDono,
   type ContagemConferencia,
+  type TextoAviso,
 } from './textos';
 
 /**
@@ -165,5 +166,27 @@ export async function avisarConferenciaPronta(
     if (error) avisarFalha('conferencia_pronta', error);
   } catch (e) {
     avisarFalha('conferencia_pronta', e);
+  }
+}
+
+/** Alguém corrigiu os dados da operação: avisa quem tem algo a refazer. */
+export async function avisarCorrecao(
+  p: { operacaoId: string; destinatario: string; texto: TextoAviso },
+  sbTeste?: SupabaseClient,
+): Promise<void> {
+  try {
+    const sb = sbTeste ?? createServiceClient();
+    // Tipo que o banco já aceita: a lista de tipos fica numa trava de lá.
+    const { error } = await sb.from('notificacoes').insert([
+      {
+        destinatario: p.destinatario,
+        tipo: 'etapa_mudou',
+        ...p.texto,
+        link: `/operacoes/${p.operacaoId}`,
+      },
+    ]);
+    if (error) avisarFalha('etapa_mudou', error);
+  } catch (e) {
+    avisarFalha('etapa_mudou', e);
   }
 }

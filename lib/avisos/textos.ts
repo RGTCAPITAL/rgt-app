@@ -122,6 +122,36 @@ export function avisoCertidoes(
   };
 }
 
+/** O preço caiu numa correção de dados: quem é dono da operação refaz. */
+export function avisoRefazerPreco(credor: string): TextoAviso {
+  return {
+    titulo: `${credor.trim() || 'Operação'}: refaça o preço`,
+    descricao: 'Os dados do processo foram corrigidos.',
+  };
+}
+
+/** O CPF mudou: as certidões que já tinham chegado eram do CPF antigo. */
+export function avisoJuntarCertidoes(credor: string): TextoAviso {
+  return {
+    titulo: `${credor.trim() || 'Operação'}: junte as certidões de novo`,
+    descricao: 'O CPF do credor foi corrigido. As certidões e o Serasa de antes não valem.',
+  };
+}
+
+/** Corrigiram um dado enquanto o advogado analisa: ele sabe o que mudou. */
+export function avisoDadosCorrigidos(
+  credor: string,
+  mudou: readonly string[],
+  numeroMudou: boolean,
+): TextoAviso {
+  return {
+    titulo: `${credor.trim() || 'Operação'}: os dados foram corrigidos`,
+    descricao: `Mudou: ${mudou.join(', ')}.${
+      numeroMudou ? ' Se já enviou os autos, envie de novo.' : ''
+    }`,
+  };
+}
+
 /** Quantas linhas em cada situação (lib/conferencia/tipos.ts). Chave que falta = zero. */
 export type ContagemConferencia = Partial<Record<Situacao | 'pendente' | 'erro', number>>;
 

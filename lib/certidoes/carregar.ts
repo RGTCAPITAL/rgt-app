@@ -116,7 +116,7 @@ export async function dadosParaPuxar(
       cedente?.tipo_pessoa === 'juridica'
         ? 'O credor é uma empresa: por enquanto, as certidões dele são à mão.'
         : !cpfValido(cpf)
-          ? 'O CPF do credor está errado no cadastro. Por enquanto, anexe as certidões à mão.'
+          ? 'O CPF do credor está errado. Peça à gestão para usar Corrigir dados.'
           : !/^(19|20)\d{2}-\d{2}-\d{2}$/.test(nascimento) || nascimento >= hojeEmSaoPaulo()
             ? 'Falta a data de nascimento do credor. Preencha em Documentos, etapa 2.'
             : null,
