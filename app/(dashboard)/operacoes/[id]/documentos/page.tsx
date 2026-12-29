@@ -1,11 +1,14 @@
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
+import { usaIaCadastro } from '@/lib/auth/perfis';
+import { cadastroGravado, type LinhaCedente } from '@/lib/cadastro/gravado';
+import { situacaoNaTela } from '@/lib/cadastro/guardar';
+import { documentosQueALe } from '@/lib/cadastro/situacao';
 import { createClient } from '@/lib/supabase/server';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { juditConfigurada } from '@/lib/judit/client';
 import type { RedFlag } from '@/lib/judit/types';
-import { dadosParaPuxar, ufValida } from '@/lib/certidoes/carregar';
+import { dadosParaPuxar } from '@/lib/certidoes/carregar';
 import { documentosSemPapel } from '@/lib/certidoes/situacao';
 import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
 import { podeFazer } from '@/lib/fluxo/passagens';
@@ -13,6 +16,7 @@ import { BLOCOS, itensDoBloco, situacaoBloco, type BlocoDocumentos } from '@/lib
 import { JuditCard } from '../judit-card';
 import { FormCedente } from './form-cedente';
 import { PainelDocumentos, type ArquivoDoc, type BlocoView } from './painel-documentos';
+import { LinkQuePergunta, SairSemSalvar } from './sair-sem-salvar';
 import type { DadosCedente } from './actions';
 
 /**
@@ -33,9 +37,7 @@ type Op = {
   dd_judit_red_flags: RedFlag[] | null;
 };
 
-type Cedente = Omit<DadosCedente, 'data_nascimento' | 'estado_civil'>;
-
-/** As certidões continuam chegando depois da resposta, dentro deste prazo. */
+/** As certidões e a leitura da IA continuam depois da resposta, dentro deste prazo. */
 export const maxDuration = 300;
 
 /** Bloco que abre primeiro, conforme a etapa da operação. */
@@ -79,11 +81,15 @@ export default async function DocumentosPage({
     await Promise.all([
       supabase
         .from('documentos')
-        .select('id, tipo, nome_original, storage_path, uploaded_at, uploaded_by')
+        .select('id, tipo, nome_original, storage_path, mime_type, uploaded_at, uploaded_by')
         .eq('operacao_id', id)
         .order('uploaded_at')
         .returns<ArquivoDoc[]>(),
-      supabase.from('operacao_cedente').select('*').eq('operacao_id', id).maybeSingle<Cedente>(),
+      supabase
+        .from('operacao_cedente')
+        .select('*')
+        .eq('operacao_id', id)
+        .maybeSingle<LinhaCedente>(),
       supabase
         .from('leads')
         .select('telefone, email')
@@ -123,91 +129,87 @@ export default async function DocumentosPage({
     : blocoDaEtapa(op.etapa_atual);
 
   // O formulário já chega com o que a plataforma sabe: do ofício (nascimento,
-  // estado civil) e do lead (telefone, e-mail).
+  // estado civil) e do lead (telefone, e-mail). O do lead vai separado porque
+  // ainda não está no cadastro: salvar tem que gravá-lo.
+  const gravado = cadastroGravado(op, cedente);
+  const doCrm = { telefone: lead?.telefone ?? '', email: lead?.email ?? '' };
   const inicial: DadosCedente = {
-    tipo_pessoa: cedente?.tipo_pessoa ?? 'fisica',
-    rg: cedente?.rg ?? '',
-    rg_orgao: cedente?.rg_orgao ?? '',
-    data_nascimento: op.cedente_data_nascimento ?? '',
-    naturalidade: cedente?.naturalidade ?? '',
-    naturalidade_uf: cedente?.naturalidade_uf ?? '',
-    profissao: cedente?.profissao ?? '',
-    nome_pai: cedente?.nome_pai ?? '',
-    nome_mae: cedente?.nome_mae ?? '',
-    telefone: cedente?.telefone ?? lead?.telefone ?? '',
-    email: cedente?.email ?? lead?.email ?? '',
-    estado_civil: op.cedente_estado_civil ?? '',
-    e_notariado: cedente?.e_notariado ?? false,
-    cep: cedente?.cep ?? '',
-    logradouro: cedente?.logradouro ?? '',
-    numero: cedente?.numero ?? '',
-    complemento: cedente?.complemento ?? '',
-    bairro: cedente?.bairro ?? '',
-    cidade: cedente?.cidade ?? '',
-    uf: ufValida(cedente?.uf) ?? '',
-    banco: cedente?.banco ?? '',
-    agencia: cedente?.agencia ?? '',
-    conta: cedente?.conta ?? '',
-    tipo_conta: cedente?.tipo_conta ?? '',
-    pix_tipo: cedente?.pix_tipo ?? '',
-    pix_chave: cedente?.pix_chave ?? '',
+    ...gravado,
+    telefone: cedente?.telefone ?? doCrm.telefone,
+    email: cedente?.email ?? doCrm.email,
   };
+  // null = a IA está desligada, ou não é para esta pessoa: a tela é a de sempre.
+  const usaIa = usaIaCadastro(role) && gravado.tipo_pessoa === 'fisica';
+  const paraLer = usaIa ? documentosQueALe(op.id, documentos) : [];
+  const ia = usaIa ? await situacaoNaTela(paraLer) : null;
+
+  const pedido = `${sp.bloco ?? ''}:${sp.aviso ?? ''}`;
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <Link
-        href={`/operacoes/${op.id}`}
-        className="mb-4 inline-flex items-center gap-1.5 text-sm text-neutral-600 hover:text-neutral-900"
-      >
-        <ArrowLeft className="size-4" />
-        Voltar à operação
-      </Link>
-      <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Documentos</h1>
-      <p className="mt-1 mb-8 text-base text-neutral-600">
-        {op.cedente_nome} · <span className="font-mono text-sm">{op.numero_processo}</span>
-      </p>
+    <SairSemSalvar>
+      <div className="mx-auto max-w-6xl">
+        <LinkQuePergunta
+          href={`/operacoes/${op.id}`}
+          className="mb-4 inline-flex items-center gap-1.5 text-sm text-neutral-600 hover:text-neutral-900"
+        >
+          <ArrowLeft className="size-4" />
+          Voltar à operação
+        </LinkQuePergunta>
+        <h1 className="text-3xl font-semibold tracking-tight text-neutral-900">Documentos</h1>
+        <p className="mt-1 mb-8 text-base text-neutral-600">
+          {op.cedente_nome} · <span className="font-mono text-sm">{op.numero_processo}</span>
+        </p>
 
-      <PainelDocumentos
-        // O "Abrir" do aviso leva à etapa certa mesmo com esta tela já aberta.
-        key={`${sp.bloco ?? ''}:${sp.aviso ?? ''}`}
-        operacaoId={op.id}
-        blocos={blocos}
-        blocoInicial={blocoInicial}
-        documentos={documentos}
-        naDdFiscal={op.etapa_atual === 'due_diligence_fiscal'}
-        certidoesSemLer={certidoes?.ok === false && !certidoes.semTabela}
-        certidoes={
-          fluxo.ok && certidoes?.ok
-            ? {
-                lista: certidoes.certidoes,
-                podePuxar: podeFazer(fluxo.ctx, 'puxar_certidoes').ok,
-                uf: dados.uf,
-                impede: dados.impede,
-                euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
-              }
-            : null
-        }
-        usuarioAtualId={user.id}
-        isAdmin={role === 'admin'}
-        formularioCedente={
-          <FormCedente
-            operacaoId={op.id}
-            nome={op.cedente_nome}
-            cpf={fmtCpf(op.cedente_cpf)}
-            inicial={inicial}
-            podeEditar={['admin', 'gestao', 'juridico', 'broker', 'comercial'].includes(role)}
-          />
-        }
-        rodapeCertidoes={
-          <JuditCard
-            operacaoId={op.id}
-            numeroProcesso={op.numero_processo}
-            atualizadoEm={op.dd_judit_atualizado_em}
-            redFlags={op.dd_judit_red_flags ?? []}
-            juditConfigurada={juditConfigurada()}
-          />
-        }
-      />
-    </div>
+        <PainelDocumentos
+          // O "Abrir" do aviso leva à etapa certa mesmo com esta tela já aberta. Para quem
+          // usa a IA o painel não é refeito: o que está escrito no formulário continua.
+          key={usaIaCadastro(role) ? 'ia' : pedido}
+          pedido={pedido}
+          operacaoId={op.id}
+          blocos={blocos}
+          blocoInicial={blocoInicial}
+          documentos={documentos}
+          naDdFiscal={op.etapa_atual === 'due_diligence_fiscal'}
+          certidoesSemLer={certidoes?.ok === false && !certidoes.semTabela}
+          certidoes={
+            fluxo.ok && certidoes?.ok
+              ? {
+                  lista: certidoes.certidoes,
+                  podePuxar: podeFazer(fluxo.ctx, 'puxar_certidoes').ok,
+                  uf: dados.uf,
+                  impede: dados.impede,
+                  euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
+                }
+              : null
+          }
+          usuarioAtualId={user.id}
+          isAdmin={role === 'admin'}
+          usaIa={ia !== null}
+          semEstadoCivil={!op.cedente_estado_civil}
+          formularioCedente={
+            <FormCedente
+              operacaoId={op.id}
+              nome={op.cedente_nome}
+              cpf={fmtCpf(op.cedente_cpf)}
+              inicial={inicial}
+              podeEditar={['admin', 'gestao', 'juridico', 'broker', 'comercial'].includes(role)}
+              gravado={gravado}
+              doCrm={doCrm}
+              ia={ia}
+              arquivos={ia ? paraLer : []}
+            />
+          }
+          rodapeCertidoes={
+            <JuditCard
+              operacaoId={op.id}
+              numeroProcesso={op.numero_processo}
+              atualizadoEm={op.dd_judit_atualizado_em}
+              redFlags={op.dd_judit_red_flags ?? []}
+              juditConfigurada={juditConfigurada()}
+            />
+          }
+        />
+      </div>
+    </SairSemSalvar>
   );
 }

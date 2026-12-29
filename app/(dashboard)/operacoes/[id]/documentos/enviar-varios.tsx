@@ -60,6 +60,7 @@ export function EnviarVarios({
   blocos,
   blocoAtual,
   tiposComArquivo,
+  casamentoNaDeNascimento,
 }: {
   operacaoId: string;
   blocos: BlocoView[];
@@ -67,6 +68,8 @@ export function EnviarVarios({
   blocoAtual: BlocoView;
   /** Tipos que já têm arquivo na operação. */
   tiposComArquivo: ReadonlySet<string>;
+  /** Sem estado civil só há a linha de nascimento, e é nela que a IA lê a de casamento. */
+  casamentoNaDeNascimento: boolean;
 }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -190,6 +193,8 @@ export function EnviarVarios({
       return 'Este mesmo arquivo está duas vezes na lista.';
     if (!l.tipo) {
       const sugerido = sugerirTipo(l.file.name);
+      if (casamentoNaDeNascimento && sugerido === 'certidao_casamento')
+        return 'Envie em Certidão de nascimento. A IA confere o estado civil.';
       // Certidão de casamento só aparece para casado; a de nascimento, para os outros.
       return sugerido && !naLista(sugerido)
         ? `Parece ${labelTipoDoc(sugerido).toLowerCase()}, que não está na lista por causa do estado civil do cedente. Confira o estado civil na Etapa 2 ou escolha "Documentos diversos (pessoais)".`

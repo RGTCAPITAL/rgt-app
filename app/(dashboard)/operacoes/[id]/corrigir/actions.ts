@@ -237,6 +237,10 @@ export async function corrigirDados(
     }
   }
 
+  // O CPF podia estar errado e a conta certa: ninguém apaga, a pessoa confere.
+  if (efeitos.certidoesSaem && op.cedente?.conta)
+    avisos.push('Confira a conta do banco em Documentos, etapa 2.');
+
   if (efeitos.apagaPreco && op.dono_id !== quem.userId)
     await avisarCorrecao({
       operacaoId,

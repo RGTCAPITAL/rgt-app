@@ -27,16 +27,21 @@ import {
 import { consultaDoDocumento } from '@/lib/certidoes/tipos';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import type { BlocoDocumentos, ItemDocumento, SituacaoBloco } from '@/lib/documentos/blocos';
+import { labelTipoDoc } from '@/lib/documentos-checklist';
+import { cn } from '@/lib/utils';
 import { deletarDocumento, getSignedUrl } from '../documentos-actions';
 import { enviarDocumento } from '../enviar-documento';
 import { PuxarCertidoes, usePuxar, type CertidoesView } from '../puxar-certidoes';
 import { EnviarVarios } from './enviar-varios';
+import { ABAIXO_DA_FAIXA } from './faixa-ia';
 
 export type ArquivoDoc = {
   id: string;
   tipo: string;
   nome_original: string;
   storage_path: string;
+  /** Diz ao "Ver" se é foto ou PDF. */
+  mime_type: string | null;
   uploaded_at: string;
   uploaded_by: string | null;
 };
@@ -83,6 +88,13 @@ const DICA_PUXAR: TopicoAjuda = {
   texto: 'Federais, trabalhista e impostos vêm sozinhas. As dos TJs e o Serasa são à mão.',
 };
 
+/** Só para quem usa a IA. */
+const DICA_IA: TopicoAjuda = {
+  titulo: 'Preencher com IA',
+  texto:
+    'Ela lê o documento, a certidão, a conta de luz e o comprovante do banco. Você confere e salva.',
+};
+
 /** Linhas que nenhum botão preenche (o "diversos" é livre, não conta). */
 const A_MAO = new Set([
   'certidao_civel_tj_estadual',
@@ -100,22 +112,29 @@ const DICA_DEVOLUCAO: TopicoAjuda = {
 const fmtData = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
+const CERTIDOES_DE_ESTADO_CIVIL = ['certidao_nascimento', 'certidao_casamento'];
+
 export function PainelDocumentos({
   operacaoId,
   blocos,
   blocoInicial,
+  pedido,
   documentos,
   certidoes,
   naDdFiscal,
   certidoesSemLer,
   usuarioAtualId,
   isAdmin,
+  usaIa,
+  semEstadoCivil,
   formularioCedente,
   rodapeCertidoes,
 }: {
   operacaoId: string;
   blocos: BlocoView[];
   blocoInicial: BlocoDocumentos;
+  /** Muda quando o "Abrir" de um aviso traz para cá: vai para o `blocoInicial`. */
+  pedido: string;
   documentos: ArquivoDoc[];
   /** O que os órgãos responderam (null = a busca ainda não existe no banco). */
   certidoes: CertidoesView | null;
@@ -124,14 +143,32 @@ export function PainelDocumentos({
   naDdFiscal: boolean;
   usuarioAtualId: string;
   isAdmin: boolean;
+  /** A IA lê os documentos do credor para esta pessoa. */
+  usaIa: boolean;
+  /** O estado civil não está no cadastro. */
+  semEstadoCivil: boolean;
   /** Formulário "Informações do cedente", mostrado no bloco 2. */
   formularioCedente: ReactNode;
   /** Consulta da Judit, mostrada no bloco 3. */
   rodapeCertidoes: ReactNode;
 }) {
   const [atual, setAtual] = useState<BlocoDocumentos>(blocoInicial);
+  const [pedidoVisto, setPedidoVisto] = useState(pedido);
+  if (pedido !== pedidoVisto) {
+    setPedidoVisto(pedido);
+    setAtual(blocoInicial);
+  }
   const bloco = blocos.find((b) => b.key === atual)!;
   const porTipo = (tipo: string) => documentos.filter((d) => d.tipo === tipo);
+  /**
+   * O que a linha mostra. O estado civil escolhe se a linha é a de nascimento ou a
+   * de casamento, e o arquivo da outra sumia da tela. O que conta como entregue
+   * continua sendo só `porTipo`.
+   */
+  const naLinha = (tipo: string) =>
+    usaIa && CERTIDOES_DE_ESTADO_CIVIL.includes(tipo)
+      ? documentos.filter((d) => CERTIDOES_DE_ESTADO_CIVIL.includes(d.tipo))
+      : porTipo(tipo);
   const tiposComArquivo = new Set(documentos.map((d) => d.tipo));
   const { puxar, pending: pedindo, pergunta } = usePuxar(operacaoId, certidoes?.uf ?? null);
   const certidaoDe = (tipo: string) => {
@@ -153,7 +190,7 @@ export function PainelDocumentos({
   }
 
   async function baixarTudo() {
-    const docs = bloco.itens.flatMap((i) => porTipo(i.tipo));
+    const docs = bloco.itens.flatMap((i) => naLinha(i.tipo));
     if (docs.length === 0) {
       toast.info('Nenhum documento enviado neste bloco ainda.');
       return;
@@ -239,11 +276,17 @@ export function PainelDocumentos({
                 blocos={blocos}
                 blocoAtual={bloco}
                 tiposComArquivo={tiposComArquivo}
+                casamentoNaDeNascimento={usaIa && semEstadoCivil}
               />
             </div>
           </div>
 
-          {atual === 'cedente' && formularioCedente}
+          {/* Com a IA, trocar de etapa só esconde o formulário: o que está escrito
+              e a leitura que está andando continuam. `contents` deixa a faixa da IA
+              acompanhar a rolagem também sobre a lista de baixo. */}
+          {(usaIa || atual === 'cedente') && (
+            <div className={atual === 'cedente' ? 'contents' : 'hidden'}>{formularioCedente}</div>
+          )}
 
           {atual === 'certidoes' && certidoesSemLer && (
             <p className="flex items-center gap-2 rounded-lg bg-amber-50 p-4 text-sm text-amber-900">
@@ -255,13 +298,18 @@ export function PainelDocumentos({
             <PuxarCertidoes operacaoId={operacaoId} certidoes={certidoes} destaque />
           )}
 
-          <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-5">
+          <div
+            className={cn(
+              'space-y-3 rounded-xl border border-neutral-200 bg-white p-5',
+              usaIa && atual === 'cedente' && ABAIXO_DA_FAIXA,
+            )}
+          >
             {bloco.itens.map((item) => (
               <LinhaDocumento
                 key={item.tipo}
                 operacaoId={operacaoId}
                 item={item}
-                arquivos={porTipo(item.tipo)}
+                arquivos={naLinha(item.tipo)}
                 podeApagar={(d) => isAdmin || d.uploaded_by === usuarioAtualId}
                 onBaixar={baixar}
                 certidao={certidaoDe(item.tipo)}
@@ -330,6 +378,7 @@ export function PainelDocumentos({
               ...(atual === 'certidoes' && certidoes?.podePuxar
                 ? [DICA_PUXAR, ...DICAS[atual].slice(1)]
                 : DICAS[atual]),
+              ...(atual === 'cedente' && usaIa ? [DICA_IA] : []),
               DICA_DEVOLUCAO,
             ]}
           />
@@ -368,7 +417,7 @@ function LinhaDocumento({
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
-  const enviado = arquivos.length > 0;
+  const enviado = arquivos.some((d) => d.tipo === item.tipo);
   const selo = certidao ? seloDa(certidao) : null;
   const cor = selo?.cor ?? (enviado ? 'verde' : 'nenhuma');
 
@@ -504,6 +553,9 @@ function LinhaDocumento({
                   <div className="truncate text-sm font-medium text-neutral-800">
                     {d.nome_original}
                   </div>
+                  {d.tipo !== item.tipo && (
+                    <div className="text-sm text-neutral-700">{labelTipoDoc(d.tipo)}</div>
+                  )}
                   <div className="text-xs text-neutral-500">
                     Enviado em {fmtData(d.uploaded_at)}
                   </div>

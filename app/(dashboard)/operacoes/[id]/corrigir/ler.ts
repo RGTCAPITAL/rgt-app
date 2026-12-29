@@ -6,7 +6,7 @@ export type OperacaoLida = OperacaoParaCorrigir &
   OpParaMover & {
     updated_at: string;
     dono_id: string;
-    cedente: { pix_tipo: string | null; pix_chave: string | null } | null;
+    cedente: { pix_tipo: string | null; pix_chave: string | null; conta: string | null } | null;
   };
 
 /** A operação como está agora: a tela preenche com ela e o servidor compara. */
@@ -25,7 +25,7 @@ export async function lerParaCorrigir(
        cedente_nome, cedente_cpf, observacoes,
        etapa_atual, preco_proposto, preco_aceito, updated_at, dono_id, juridico_id,
        juridico:usuarios!operacoes_juridico_id_fkey(ativo),
-       cedente:operacao_cedente(pix_tipo, pix_chave)`,
+       cedente:operacao_cedente(pix_tipo, pix_chave, conta)`,
     )
     .eq('id', operacaoId)
     .maybeSingle<OperacaoLida>();

@@ -349,6 +349,20 @@ describe('CPF', () => {
     expect(historico()[0]).toContain('Chave Pix: estava 529.982.247-25, fica 111.444.777-35');
   });
 
+  it('com conta do banco preenchida, pede para conferir; não apaga', async () => {
+    const cedente = { pix_tipo: null, pix_chave: null, conta: '56789-0' };
+    op().cedente = cedente;
+    expect(await corrigir({ s1: { cedente_nome: 'Outra Credora' } })).toEqual({ ok: true });
+    op().updated_at = 'v1';
+    expect(await corrigir(novo)).toEqual({
+      ok: true,
+      aviso: 'Confira a conta do banco em Documentos, etapa 2.',
+    });
+    // O CPF antigo não fecha a conta dos números: foi erro de digitação, não outra pessoa.
+    montar('aceite', { cedente_cpf: '12345678900', cedente });
+    expect(await corrigir(novo)).toEqual({ ok: true });
+  });
+
   const tarefa = (status: string) => ({
     id: 't',
     operacao_id: 'op',

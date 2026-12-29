@@ -39,6 +39,16 @@ export function recebeCredor(role: string | null | undefined): boolean {
   return RECEBE_CREDOR.some((r) => r === role);
 }
 
+/**
+ * Quem usa a IA que lê os documentos do credor (etapa 2 de Documentos). O
+ * parceiro externo e o jurídico preenchem à mão, como sempre.
+ */
+export const USA_IA_CADASTRO: readonly Role[] = ['admin', 'gestao', 'comercial'];
+
+export function usaIaCadastro(role: string | null | undefined): boolean {
+  return USA_IA_CADASTRO.some((r) => r === role);
+}
+
 /** Nome curto na tela. */
 export const NOME_PERFIL: Record<Role, string> = {
   admin: 'Admin',

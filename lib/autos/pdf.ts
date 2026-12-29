@@ -11,7 +11,8 @@ export async function lerPaginas(bytes: Uint8Array, arquivo: number): Promise<Pa
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
   try {
     // A biblioteca toma posse dos bytes: vai uma cópia, o original ainda é recortado.
-    pdf = await getDocumentProxy(bytes.slice(), { verbosity: 0 });
+    // Não usar slice(): num Buffer do Node ele não copia, e o original ficaria vazio.
+    pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
   } catch (e) {
     throw new PdfError(
       e instanceof Error && e.name === 'PasswordException'
