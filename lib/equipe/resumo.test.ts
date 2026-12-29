@@ -232,6 +232,18 @@ describe('linhaDoTempo', () => {
     expect(itens.every((i) => i.href === '/crm?lead=L1')).toBe(true);
   });
 
+  it('virar operação não aparece como "Ganho"', () => {
+    const [i] = linhaDoTempo({
+      ...vazio,
+      nomes,
+      atividades: [at({ tipo: 'etapa', de: 'qualificado', para: 'ganho' })],
+    });
+    expect(i).toMatchObject({
+      texto: 'Abriu a operação de Credor A',
+      detalhe: 'Estava em Qualificado',
+    });
+  });
+
   it('credor recebido da gestão entra na linha, mas não conta como ação da pessoa', () => {
     const [i] = linhaDoTempo({
       ...vazio,

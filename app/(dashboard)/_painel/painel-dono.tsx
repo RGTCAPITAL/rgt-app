@@ -13,7 +13,6 @@ import {
   MessageCircle,
   Plus,
   Scale,
-  UserCheck,
   Wallet,
 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
@@ -23,9 +22,11 @@ import { CARTAO_VIVO, ICONE, TOPO, TEXTO, type Tom } from '@/components/ui/tons'
 import { separarCargo } from '@/lib/crm/pastas';
 import { fraseEsperando, type LinhaEquipe, type MedidaEquipe } from '@/lib/equipe/medidas';
 import { iniciais } from '@/lib/equipe/nomes';
+import { CAMINHO, type EtapaCaminho, type Placar } from '@/lib/painel/caminho';
 import {
   PERIODOS,
   PRAZO_ETAPA,
+  TITULO_MUDOU,
   TRILHO,
   labelPeriodo,
   passouDoPrazo,
@@ -35,7 +36,6 @@ import {
   type EventoMudou,
   type ItemAtencao,
   type Periodo,
-  type Placar,
   type SituacaoPessoa,
 } from '@/lib/painel/painel-dono';
 import { META_DIARIA } from '@/lib/prospeccao/distribuir';
@@ -168,9 +168,9 @@ export function HeroInicio({
  */
 const TOPICOS_PAINEL: TopicoAjuda[] = [
   {
-    titulo: 'Os seis números',
+    titulo: 'Agora',
     texto:
-      'Mostram o que está aberto agora, do Banco ao pagamento. Clique num número para abrir a lista.',
+      'O que está aberto neste momento, do Banco ao pagamento. Clique num número para abrir a lista. Esperando o credor é a proposta enviada e sem resposta. O valor ali e em Prontas pra pagar é o preço ao credor; em Operações abertas, o do precatório.',
   },
   {
     titulo: 'Hoje, 7 dias, 30 dias, Este mês',
@@ -179,11 +179,11 @@ const TOPICOS_PAINEL: TopicoAjuda[] = [
   },
   {
     titulo: 'Pede sua atenção',
-    texto: `DD parada há mais de ${PRAZO_ETAPA.due_diligence_juridica} dias, aceite sem resposta há mais de ${PRAZO_ETAPA.aceite} dias e credor sem dono. Some quando alguém resolve. Se o robô do Diário ficar mais de um dia sem rodar, o aviso aparece aqui também.`,
+    texto: `DD parada há mais de ${PRAZO_ETAPA.due_diligence_juridica} dias, proposta parada há mais de ${PRAZO_ETAPA.aceite} dias e credor sem dono. Some quando alguém resolve. Se o robô do Diário ficar mais de um dia sem rodar, o aviso aparece aqui também.`,
   },
   {
     titulo: 'Operações em andamento',
-    texto: `As mais paradas aparecem primeiro. Dias em vermelho passaram do prazo. A barrinha mostra a etapa: ${TRILHO.map((e) => e.label).join(' · ')}.`,
+    texto: `As mais paradas aparecem primeiro. Dias em vermelho passaram do prazo. A barrinha mostra a etapa: ${TRILHO.map((e) => e.label).join(' · ')}. Aceite é a proposta com o credor; DD Jurídica, com o advogado; DD Fiscal, as certidões.`,
   },
   {
     titulo: 'Equipe',
@@ -192,7 +192,7 @@ const TOPICOS_PAINEL: TopicoAjuda[] = [
   {
     titulo: 'O que mudou',
     texto:
-      'Credor que mudou de etapa, operação que andou e processo novo trazido pelo robô do Diário.',
+      'Cada linha conta quem chegou naquela etapa no período. Uma proposta enviada ontem e aceita hoje aparece hoje só em Propostas aceitas. Ela conta como aceita quando vai para o jurídico. Se a operação volta de etapa, o que foi desfeito sai da conta, menos a proposta, que foi mesmo enviada. O valor é o preço ao credor, não o do precatório.',
   },
 ];
 
@@ -230,59 +230,62 @@ export const ICONES_REGUA = {
  */
 export function ReguaDoFluxo({ passos }: { passos: PassoRegua[] }) {
   return (
-    <nav
-      aria-label="Do Banco de processos ao pagamento"
-      className="grid grid-cols-2 gap-4 min-[1400px]:grid-cols-6 sm:grid-cols-3"
-    >
-      {passos.map((p) => {
-        const Icon = p.icon;
-        return (
-          <Link
-            key={p.titulo}
-            href={p.href}
-            className={cn(
-              'flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-5 shadow-sm',
-              CARTAO_VIVO,
-            )}
-          >
-            <span
+    <section>
+      <Titulo>Agora</Titulo>
+      <nav
+        aria-label="Do Banco de processos ao pagamento"
+        className="grid grid-cols-2 gap-4 min-[1400px]:grid-cols-6 sm:grid-cols-3"
+      >
+        {passos.map((p) => {
+          const Icon = p.icon;
+          return (
+            <Link
+              key={p.titulo}
+              href={p.href}
               className={cn(
-                'flex size-9 shrink-0 items-center justify-center rounded-full',
-                ICONE[p.tom],
+                'flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-5 shadow-sm',
+                CARTAO_VIVO,
               )}
             >
-              <Icon className="size-4" />
-            </span>
-            <div
-              className={cn(
-                'mt-4 text-3xl font-semibold tabular-nums',
-                p.valor ? 'text-neutral-950' : 'text-neutral-500',
-              )}
-            >
-              {num(p.valor)}
-            </div>
-            <div className="mt-1 text-sm font-medium text-neutral-700">{p.titulo}</div>
-            {p.sub && (
-              <div
+              <span
                 className={cn(
-                  'mt-2 flex items-center gap-1.5 text-sm tabular-nums',
-                  p.subTom === 'alerta'
-                    ? 'font-medium text-amber-700'
-                    : p.subTom === 'bom'
-                      ? 'font-medium text-green-700'
-                      : 'text-neutral-500',
+                  'flex size-9 shrink-0 items-center justify-center rounded-full',
+                  ICONE[p.tom],
                 )}
               >
-                {p.subTom === 'alerta' && (
-                  <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+                <Icon className="size-4" />
+              </span>
+              <div
+                className={cn(
+                  'mt-4 text-3xl font-semibold tabular-nums',
+                  p.valor ? 'text-neutral-950' : 'text-neutral-500',
                 )}
-                {p.sub}
+              >
+                {num(p.valor)}
               </div>
-            )}
-          </Link>
-        );
-      })}
-    </nav>
+              <div className="mt-1 text-sm font-medium text-neutral-700">{p.titulo}</div>
+              {p.sub && (
+                <div
+                  className={cn(
+                    'mt-2 flex items-center gap-1.5 text-sm tabular-nums',
+                    p.subTom === 'alerta'
+                      ? 'font-medium text-amber-700'
+                      : p.subTom === 'bom'
+                        ? 'font-medium text-green-700'
+                        : 'text-neutral-500',
+                  )}
+                >
+                  {p.subTom === 'alerta' && (
+                    <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
+                  )}
+                  {p.sub}
+                </div>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+    </section>
   );
 }
 
@@ -490,7 +493,7 @@ export function OperacoesAndamento({
         <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-6">
           <div className="text-base font-medium text-neutral-950">Nenhuma operação aberta</div>
           <p className="mt-1 text-sm text-neutral-700">
-            Ela nasce no CRM: abra o credor que aceitou e use{' '}
+            Ela nasce no CRM: abra o credor qualificado e use{' '}
             <b className="font-semibold text-neutral-950">Virar operação</b>.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -757,108 +760,116 @@ const PONTO: Record<EventoMudou['tom'], string> = {
   sistema: 'bg-neutral-300 ring-neutral-200',
 };
 
+/** A cor do número: petróleo no CRM, violeta na operação, verde no pago. */
+const TOM_CAMINHO: Record<EtapaCaminho, Tom> = {
+  contatado: 'crm',
+  enviada: 'crm',
+  aceita: 'operacoes',
+  juridico: 'operacoes',
+  compra: 'operacoes',
+  paga: 'verde',
+};
+
+/**
+ * O caminho do credor no período: quantos chegaram em cada etapa e por quanto.
+ * Uma linha por etapa, sem seta nem barra: não é funil (quem aceitou hoje pode
+ * ter recebido a proposta na semana passada).
+ */
+function Caminho({ caminho }: { caminho: Record<EtapaCaminho, Placar> }) {
+  return (
+    <div className="mb-6 rounded-xl border border-neutral-200 bg-white shadow-sm">
+      <div className="border-b border-neutral-200 px-5 py-2.5 text-right text-sm font-medium text-neutral-500">
+        Preço ao credor
+      </div>
+      <ol className="divide-y divide-neutral-100">
+        {CAMINHO.map(({ chave, nome }) => {
+          const { qtd, valor } = caminho[chave];
+          return (
+            <li key={chave} className="flex items-center gap-3 px-5 py-2.5">
+              <span
+                className={cn(
+                  'flex h-9 min-w-9 shrink-0 items-center justify-center rounded-full px-2 text-base font-semibold tabular-nums',
+                  qtd ? ICONE[TOM_CAMINHO[chave]] : 'bg-neutral-100 text-neutral-500',
+                )}
+              >
+                {num(qtd)}
+              </span>
+              <span
+                className={cn(
+                  'min-w-0 flex-1 text-sm font-medium',
+                  qtd ? 'text-neutral-950' : 'text-neutral-500',
+                )}
+              >
+                {nome}
+              </span>
+              {valor > 0 && (
+                <span
+                  className={cn(
+                    'text-sm font-semibold whitespace-nowrap tabular-nums',
+                    chave === 'paga' ? 'text-green-700' : 'text-neutral-950',
+                  )}
+                >
+                  {reais(valor)}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 export function OQueMudou({
   periodo,
-  placar,
+  caminho,
   eventos,
   hoje,
 }: {
   periodo: Periodo;
-  placar: { ganhos: Placar; pagas: Placar; propostas: Placar };
+  caminho: Record<EtapaCaminho, Placar>;
   eventos: EventoMudou[];
   hoje: string;
 }) {
-  // Ícone na cor da área de onde o número vem; o valor das pagas fica verde.
-  const placares: {
-    titulo: string;
-    p: Placar;
-    verde: boolean;
-    icon: LucideIcon;
-    tom: Tom;
-  }[] = [
-    { titulo: 'Credores ganhos', p: placar.ganhos, verde: false, icon: UserCheck, tom: 'crm' },
-    { titulo: 'Operações pagas', p: placar.pagas, verde: true, icon: Wallet, tom: 'operacoes' },
-    {
-      titulo: 'Propostas enviadas',
-      p: placar.propostas,
-      verde: false,
-      icon: FileText,
-      tom: 'crm',
-    },
-  ];
   return (
     <section>
-      <Titulo pilula={<PilulaPeriodo periodo={periodo} />}>O que mudou</Titulo>
-      {/* Uma linha por placar, e não 3 colunas: na coluna estreita o valor em
-          reais ficava cortado. Aqui ele aparece inteiro, com centavos. */}
-      <div className="mb-6 divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white shadow-sm">
-        {placares.map((c) => {
-          const Icon = c.icon;
-          return (
-            <div key={c.titulo} className="flex items-center gap-3 px-5 py-3.5">
-              <span
-                className={cn(
-                  'flex size-9 shrink-0 items-center justify-center rounded-full',
-                  ICONE[c.tom],
-                )}
-              >
-                <Icon className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1 text-sm font-medium text-neutral-700">{c.titulo}</div>
-              <div className="text-right">
-                <div
-                  className={cn(
-                    'text-2xl font-semibold tabular-nums',
-                    c.p.qtd ? 'text-neutral-950' : 'text-neutral-500',
-                  )}
-                >
-                  {num(c.p.qtd)}
-                </div>
-                <div
-                  className={cn(
-                    'text-sm whitespace-nowrap tabular-nums',
-                    c.verde && c.p.valor > 0 ? 'font-medium text-green-700' : 'text-neutral-500',
-                  )}
-                >
-                  {reais(c.p.valor)}
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <Titulo>{TITULO_MUDOU[periodo]}</Titulo>
+      <Caminho caminho={caminho} />
       {eventos.length === 0 ? (
         <p className="text-sm text-neutral-500">
           Nada andou {periodo === 'hoje' ? 'hoje' : 'no período'}
         </p>
       ) : (
-        <ol className="relative space-y-4 pl-5 text-sm before:absolute before:top-1 before:bottom-1 before:left-[5px] before:w-px before:bg-neutral-200">
-          {eventos.map((e, i) => (
-            <li key={`${e.quando}-${i}`} className="relative">
-              <span
-                className={cn(
-                  'absolute top-1 -left-5 size-[11px] rounded-full border-2 border-white ring-1',
-                  PONTO[e.tom],
-                )}
-              />
-              <div className="text-neutral-800">
-                {e.quem && <b className="font-semibold text-neutral-950">{e.quem}</b>} {e.texto}
-                {e.valor !== null && e.valor > 0 && (
-                  <>
-                    {' · '}
-                    <span className="font-medium whitespace-nowrap tabular-nums">
-                      {reais(e.valor)}
-                    </span>
-                  </>
-                )}
-              </div>
-              <div className="mt-0.5 text-xs text-neutral-500">
-                {quandoCurto(e.quando, hoje)}
-                {e.extra ? ` · ${e.extra}` : ''}
-              </div>
-            </li>
-          ))}
-        </ol>
+        <>
+          <h3 className="mb-3 text-sm font-semibold text-neutral-950">Mais recentes</h3>
+          <ol className="relative space-y-4 pl-5 text-sm before:absolute before:top-1 before:bottom-1 before:left-[5px] before:w-px before:bg-neutral-200">
+            {eventos.map((e, i) => (
+              <li key={`${e.quando}-${i}`} className="relative">
+                <span
+                  className={cn(
+                    'absolute top-1 -left-5 size-[11px] rounded-full border-2 border-white ring-1',
+                    PONTO[e.tom],
+                  )}
+                />
+                <div className="text-neutral-800">
+                  {e.quem && <b className="font-semibold text-neutral-950">{e.quem}</b>} {e.texto}
+                  {e.valor !== null && e.valor > 0 && (
+                    <>
+                      {' · '}
+                      <span className="font-medium whitespace-nowrap tabular-nums">
+                        {reais(e.valor)}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div className="mt-0.5 text-xs text-neutral-500">
+                  {quandoCurto(e.quando, hoje)}
+                  {e.extra ? ` · ${e.extra}` : ''}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
     </section>
   );

@@ -8,7 +8,6 @@ import {
   metaDoPeriodo,
   montarAtencao,
   montarMudancas,
-  placarDoPeriodo,
   progresso,
   quandoCurto,
   resumirTrabalho,
@@ -101,6 +100,7 @@ describe('montarAtencao', () => {
     etapa_atual: etapa,
     valor_total: '412380.44',
     desde,
+    preco_aceito: null,
     juridico_id: null,
     responsavel_atual_id: null,
     com: 'Pessoa A',
@@ -141,7 +141,7 @@ describe('montarAtencao', () => {
       'Credor de teste · 0000000-00.2020.8.02.0001 · com Advogada B há 3 dias',
     );
     expect(itens[1]).toMatchObject({
-      titulo: 'Aceite sem resposta há',
+      titulo: 'Esperando o credor há',
       acao: { texto: 'Pedir retorno', href: '/operacoes/a' },
       grave: false,
     });
@@ -170,6 +170,20 @@ describe('montarAtencao', () => {
     // Na DD Fiscal o advogado já terminou: quem junta as certidões é o estagiário.
     expect(texto('due_diligence_fiscal', adv)).toBe('Cobrar estagiário');
   });
+
+  it('parada no Aceite: não diz "esperando" de quem já respondeu', () => {
+    const item = (preco_aceito: boolean | null) => {
+      const i = montarAtencao(
+        [op('x', 'aceite', '2026-12-06T12:00:00Z', { preco_aceito })],
+        { qtd: 0, valor: 0, maisAntigo: null },
+        agora,
+      )[0];
+      return `${i.titulo} ${i.destaque}: ${i.acao.texto}`;
+    };
+    expect(item(null)).toBe('Esperando o credor há 10 dias: Pedir retorno');
+    expect(item(true)).toBe('Proposta aceita, parada há 10 dias: Mandar ao jurídico');
+    expect(item(false)).toBe('Credor recusou, parada há 10 dias: Refazer a proposta');
+  });
 });
 
 describe('esperandoParecer', () => {
@@ -196,22 +210,16 @@ describe('o que mudou', () => {
     ...p,
   });
 
-  it('placar soma ganhos, propostas e pagas', () => {
-    const placar = placarDoPeriodo(
-      [at({ para: 'proposta_enviada' }), at({ para: 'ganho' }), at({ para: 'em_contato' })],
-      [
-        {
-          etapa: 'finalizada',
-          entrou_em: '2026-12-16T14:05:00Z',
-          autorizado_por: null,
-          operacao: { cedente_nome: 'Credor Y', valor_total: 154877.03 },
-        },
-      ],
-    );
-    expect(placar.propostas).toEqual({ qtd: 1, valor: 97640.12 });
-    expect(placar.ganhos).toEqual({ qtd: 1, valor: 97640.12 });
-    expect(placar.pagas).toEqual({ qtd: 1, valor: 154877.03 });
+  const passo = (etapa: string, de: string | null, entrou_em: string) => ({
+    operacao_id: 'op',
+    etapa,
+    de,
+    entrou_em,
+    autorizado_por_id: 'u',
+    autorizado_por: { nome: 'Pessoa B (Gestão)' },
+    operacao: { cedente_nome: 'Credor Y', preco_proposto: '97640.12' },
   });
+  const linha = (e: ReturnType<typeof montarMudancas>[number]) => `${e.quem} ${e.texto}`;
 
   it('linha do tempo junta credores, distribuição, operações e robô, mais novo primeiro', () => {
     const eventos = montarMudancas(
@@ -221,26 +229,61 @@ describe('o que mudou', () => {
         at({ tipo: 'recebeu', detalhe: 'distribuido', created_at: '2026-12-16T10:00:00Z' }),
         at({ tipo: 'recebeu', detalhe: 'distribuido', created_at: '2026-12-16T10:01:00Z' }),
       ],
-      [
-        {
-          etapa: 'finalizada',
-          entrou_em: '2026-12-16T14:05:00Z',
-          autorizado_por: null,
-          operacao: { cedente_nome: 'Credor Y', valor_total: 154877.03 },
-        },
-      ],
+      [passo('finalizada', 'pagamento', '2026-12-16T14:05:00Z')],
       [
         { terminado_em: '2026-12-16T09:12:00Z', novos: 30 },
         { terminado_em: '2026-12-16T09:10:00Z', novos: 8 },
       ],
     );
-    expect(eventos.map((e) => `${e.quem} ${e.texto}`)).toEqual([
+    expect(eventos.map(linha)).toEqual([
       'Pessoa enviou proposta a Credor X',
-      'Pagamento concluído a Credor Y',
+      'Compra paga · Credor Y',
       'Pessoa distribuiu 2 credores pras pastas',
       'Robô do Diário trouxe 38 processos novos',
     ]);
-    expect(eventos[1].tom).toBe('pago');
+    // O preço pago ao credor, não o valor do precatório.
+    expect(eventos[1]).toMatchObject({ tom: 'pago', valor: 97640.12, extra: 'por Pessoa' });
+  });
+
+  it('a operação fala com as palavras do caminho: avançou, voltou, cancelou, reabriu', () => {
+    const quando = '2026-12-16T14:05:00Z';
+    const frase = (etapa: string, de: string | null) =>
+      linha(montarMudancas([], [passo(etapa, de, quando)], [])[0]);
+    expect(frase('precificacao', null)).toBe('Nova operação de Credor Y');
+    expect(frase('aceite', 'precificacao')).toBe('Proposta enviada a Credor Y');
+    expect(frase('due_diligence_juridica', 'aceite')).toBe('Proposta aceita por Credor Y');
+    expect(frase('due_diligence_juridica', 'due_diligence_fiscal')).toBe(
+      'Voltou para o jurídico · Credor Y',
+    );
+    expect(frase('due_diligence_juridica', 'cancelada')).toBe('Operação reaberta · Credor Y');
+    expect(frase('cancelada', 'aceite')).toBe('Operação cancelada · Credor Y');
+    expect(frase('cartorio', 'analise_investimento')).toBe('Compra aprovada · Credor Y');
+  });
+
+  it('o credor no CRM: primeiro contato, volta e perda; virar operação não repete', () => {
+    const frase = (de: string, para: string) => {
+      const e = montarMudancas([at({ de, para })], [], [])[0];
+      return e ? linha(e) : null;
+    };
+    expect(frase('novo', 'em_contato')).toBe('Pessoa fez o primeiro contato com Credor X');
+    expect(frase('perdido', 'em_contato')).toBe('Pessoa voltou a procurar Credor X');
+    expect(frase('perdido', 'novo')).toBe('Pessoa trouxe Credor X de volta para Novo');
+    expect(frase('qualificado', 'em_contato')).toBe('Pessoa voltou Credor X para Em contato');
+    expect(frase('em_contato', 'perdido')).toBe('Pessoa marcou Credor X como perdido');
+    expect(frase('qualificado', 'ganho')).toBeNull();
+  });
+
+  it('distribuição da noite conta no dia do Brasil', () => {
+    const eventos = montarMudancas(
+      [
+        // 20h e 21h30 do mesmo dia em São Paulo (dias diferentes em Londres).
+        at({ tipo: 'recebeu', detalhe: 'distribuido', created_at: '2026-12-16T23:00:00Z' }),
+        at({ tipo: 'recebeu', detalhe: 'distribuido', created_at: '2026-12-17T00:30:00Z' }),
+      ],
+      [],
+      [],
+    );
+    expect(eventos.map((e) => e.texto)).toEqual(['distribuiu 2 credores pras pastas']);
   });
 
   it('quando curto', () => {

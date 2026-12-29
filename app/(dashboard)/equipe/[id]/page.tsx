@@ -297,7 +297,7 @@ export default async function ResumoFuncionarioPage({
           )}
           {mostraCredores && (
             <KpiTile
-              label="Ganhos / perdidos"
+              label="Viraram operação / perdidos"
               value={`${num(numeros.ganhos)} / ${num(numeros.perdidos)}`}
               sub="credores, desde o início"
               icon={CheckCircle2}

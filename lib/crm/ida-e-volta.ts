@@ -7,6 +7,7 @@
  * virava "marcou como perdido" e uma proposta nova.
  *
  * Puro. Devolve as mesmas linhas, na mesma ordem, sem os pares A→B e B→A.
+ * `ehEngano` aperta a regra: diz se aquele par é mesmo clique errado.
  */
 import { diaSP } from './registro-hoje';
 
@@ -19,7 +20,7 @@ export function semIdaEVolta<
     autor_id: string | null;
     created_at: string;
   },
->(atividades: readonly T[]): T[] {
+>(atividades: readonly T[], ehEngano: (ida: T, volta: T) => boolean = () => true): T[] {
   const fora = new Set<T>();
   const andando = new Map<string, T[]>();
   const etapas = atividades
@@ -34,7 +35,8 @@ export function semIdaEVolta<
       ida.autor_id === a.autor_id &&
       ida.para === a.de &&
       ida.de === a.para &&
-      diaSP(ida.created_at) === diaSP(a.created_at)
+      diaSP(ida.created_at) === diaSP(a.created_at) &&
+      ehEngano(ida, a)
     ) {
       pilha.pop();
       fora.add(ida).add(a);

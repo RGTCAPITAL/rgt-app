@@ -25,6 +25,16 @@ import {
   resumirEspera,
   type TarefaLida,
 } from '@/lib/equipe/medidas';
+import {
+  caminhoNoPeriodo,
+  historicoLimpo,
+  operacaoDoCredor,
+  operacoesPorProcesso,
+  semPropostaRepetida,
+  type MudancaCredor,
+  type OperacaoLida,
+  type PassoComPreco,
+} from '@/lib/painel/caminho';
 import { operacoesPorEtapa, totalAberto } from '@/lib/painel/painel';
 import {
   diasDesde,
@@ -36,7 +46,6 @@ import {
   montarAtencao,
   montarMudancas,
   passouDoPrazo,
-  placarDoPeriodo,
   quandoCurto,
   reais,
   resumirTrabalho,
@@ -74,12 +83,17 @@ type OpLida = {
   tipo: string;
   etapa_atual: string;
   valor_total: number | string | null;
+  preco_proposto: number | string | null;
+  preco_aceito: boolean | null;
   updated_at: string;
   juridico_id: string | null;
   responsavel_atual_id: string | null;
   dono: { nome: string | null } | null;
   responsavel: { nome: string | null } | null;
 };
+
+/** Linha de lead_atividades do período, com quem fez. */
+type AtividadeDoPeriodo = AtividadeLida & { lead_id: string; autor_id: string | null };
 
 type OpResumo = {
   id: string;
@@ -295,12 +309,15 @@ export default async function DashboardPage({
   const [
     linhasCredores,
     opsAbertas,
+    opsTodas,
     banco,
     bancoSemana,
     leadsExtras,
-    atividades,
+    mudancasCredor,
+    distribuicoes,
+    outrosMovimentos,
     mensagens,
-    passos,
+    andaram,
     coletas,
     ultimaColeta,
   ] = await Promise.all([
@@ -309,9 +326,17 @@ export default async function DashboardPage({
       supabase
         .from('operacoes')
         .select(
-          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, updated_at, juridico_id, responsavel_atual_id, dono:usuarios!operacoes_dono_id_fkey(nome), responsavel:usuarios!operacoes_responsavel_atual_id_fkey(nome)',
+          'id, numero_processo, cedente_nome, tipo, etapa_atual, valor_total, preco_proposto, preco_aceito, updated_at, juridico_id, responsavel_atual_id, dono:usuarios!operacoes_dono_id_fkey(nome), responsavel:usuarios!operacoes_responsavel_atual_id_fkey(nome)',
         )
         .not('etapa_atual', 'in', '(finalizada,cancelada)')
+        .order('id')
+        .range(de, ate),
+    ),
+    // Todas, até as encerradas: diz se o credor do CRM já tem operação.
+    lerTudo<OperacaoLida>('operacoes (processos)', (de, ate) =>
+      supabase
+        .from('operacoes')
+        .select('id, numero_processo, cedente_nome, cedente_cpf')
         .order('id')
         .range(de, ate),
     ),
@@ -323,7 +348,12 @@ export default async function DashboardPage({
     // Valores que as pastas não trazem: soma das propostas enviadas e dos
     // processos dos credores sem dono.
     lerTudo<{
+      id: string;
       dono_id: string | null;
+      nome: string | null;
+      cpf_cnpj: string | null;
+      operacao_id: string | null;
+      numero_processo: string | null;
       status: string;
       valor_processo: number | string | null;
       valor_proposta_indicativa: number | string | null;
@@ -331,46 +361,82 @@ export default async function DashboardPage({
     }>('leads (valores)', (de, ate) =>
       supabase
         .from('leads')
-        .select('dono_id, status, valor_processo, valor_proposta_indicativa, created_at')
+        .select(
+          'id, dono_id, nome, cpf_cnpj, operacao_id, numero_processo, status, valor_processo, valor_proposta_indicativa, created_at',
+        )
         .neq('status', 'perdido')
         .or('dono_id.is.null,status.eq.proposta_enviada')
         .order('id')
         .range(de, ate),
     ),
-    // Daqui pra baixo é o período: se falhar, a seção só fica vazia.
-    supabase
-      .from('lead_atividades')
-      .select(
-        'tipo, de, para, detalhe, created_at, lead_id, autor_id, autor:usuarios(nome), lead:leads(nome, valor_proposta_indicativa)',
-      )
-      .gte('created_at', inicio)
-      .order('created_at', { ascending: false })
-      .limit(5000)
-      .returns<(AtividadeLida & { lead_id: string; autor_id: string | null })[]>(),
-    supabase
-      .from('whatsapp_mensagens')
-      .select('autor_id, lead_id, created_at')
-      .eq('direcao', 'saida')
-      .not('autor_id', 'is', null)
-      .gte('created_at', inicio)
-      .limit(5000)
-      .returns<{ autor_id: string; lead_id: string | null; created_at: string }[]>(),
-    supabase
-      .from('etapas_operacao')
-      .select(
-        'etapa, entrou_em, autorizado_por:usuarios(nome), operacao:operacoes(cedente_nome, valor_total)',
-      )
-      .gte('entrou_em', inicio)
-      .order('entrou_em', { ascending: false })
-      .limit(500)
-      .returns<PassoOperacaoLido[]>(),
-    supabase
-      .from('diario_coletas')
-      .select('terminado_em, novos')
-      .eq('status', 'feito')
-      .gte('terminado_em', inicio)
-      .limit(2000)
-      .returns<ColetaLida[]>(),
+    // Daqui pra baixo é o período, página por página: o banco corta em 1000
+    // sem avisar. Se uma leitura falhar, a tela pede para tentar de novo: um
+    // "0 compras pagas" que é falha de leitura seria pior do que nada.
+    lerTudo<AtividadeDoPeriodo & MudancaCredor>('lead_atividades (etapa)', (de, ate) =>
+      supabase
+        .from('lead_atividades')
+        .select(
+          'tipo, de, para, detalhe, created_at, lead_id, autor_id, autor:usuarios(nome), lead:leads(nome, cpf_cnpj, valor_proposta_indicativa, operacao_id, numero_processo)',
+        )
+        .eq('tipo', 'etapa')
+        .gte('created_at', inicio)
+        .order('created_at')
+        .order('id')
+        .range(de, ate),
+    ),
+    semDerrubar(
+      lerTudo<Omit<AtividadeDoPeriodo, 'lead'>>('lead_atividades (distribuição)', (de, ate) =>
+        supabase
+          .from('lead_atividades')
+          .select('tipo, de, para, detalhe, created_at, lead_id, autor_id, autor:usuarios(nome)')
+          .eq('tipo', 'recebeu')
+          .eq('detalhe', 'distribuido')
+          .gte('created_at', inicio)
+          .order('created_at')
+          .order('id')
+          .range(de, ate),
+      ),
+    ),
+    lerTudo<Movimento>('lead_atividades (trabalho)', (de, ate) =>
+      supabase
+        .from('lead_atividades')
+        .select('autor_id, lead_id, tipo, created_at')
+        .in('tipo', ['abriu', 'dados'])
+        .gte('created_at', inicio)
+        .order('created_at')
+        .order('id')
+        .range(de, ate),
+    ),
+    lerTudo<Omit<Movimento, 'tipo'>>('whatsapp_mensagens (equipe)', (de, ate) =>
+      supabase
+        .from('whatsapp_mensagens')
+        .select('autor_id, lead_id, created_at')
+        .eq('direcao', 'saida')
+        .not('autor_id', 'is', null)
+        .gte('created_at', inicio)
+        .order('created_at')
+        .order('id')
+        .range(de, ate),
+    ),
+    lerTudo<{ operacao_id: string }>('etapas_operacao (período)', (de, ate) =>
+      supabase
+        .from('etapas_operacao')
+        .select('operacao_id')
+        .gte('entrou_em', inicio)
+        .order('id')
+        .range(de, ate),
+    ),
+    semDerrubar(
+      lerTudo<ColetaLida>('diario_coletas (período)', (de, ate) =>
+        supabase
+          .from('diario_coletas')
+          .select('terminado_em, novos')
+          .eq('status', 'feito')
+          .gte('terminado_em', inicio)
+          .order('id')
+          .range(de, ate),
+      ),
+    ),
     supabase
       .from('diario_coletas')
       .select('terminado_em')
@@ -383,7 +449,7 @@ export default async function DashboardPage({
   // Quando cada operação aberta entrou na etapa em que está (dias na etapa) e,
   // das que estão com o advogado, quando chegaram para ele.
   const comAdvogado = opsAbertas.filter(esperandoParecer);
-  const [entrouEm, tarefasParecer] = await Promise.all([
+  const [entrouEm, tarefasParecer, historico] = await Promise.all([
     lerEntradas(
       supabase,
       opsAbertas.map((o) => o.id),
@@ -391,6 +457,22 @@ export default async function DashboardPage({
     lerTarefasDeParecer(
       supabase,
       comAdvogado.map((o) => o.id),
+    ),
+    // O histórico inteiro das operações que andaram: a etapa anterior diz se
+    // ela avançou, voltou ou foi reaberta.
+    lerEmLotes<PassoOperacaoLido & PassoComPreco>(
+      'etapas_operacao (histórico)',
+      [...new Set(andaram.map((a) => a.operacao_id))],
+      (lote, de, ate) =>
+        supabase
+          .from('etapas_operacao')
+          .select(
+            'operacao_id, etapa, entrou_em, autorizado_por_id, autorizado_por:usuarios(nome), operacao:operacoes(cedente_nome, preco_proposto)',
+          )
+          .in('operacao_id', lote)
+          .order('entrou_em')
+          .order('id')
+          .range(de, ate),
     ),
   ]);
 
@@ -403,7 +485,8 @@ export default async function DashboardPage({
   // ── Régua (agora) ──
   const etapasOps = operacoesPorEtapa(opsAbertas);
   const aberto = totalAberto(etapasOps);
-  const pagar = etapasOps.find((e) => e.etapa === 'pagamento') ?? { qtd: 0, valor: 0 };
+  // Pelo preço: é o dinheiro que a RGT vai pagar, o mesmo de "Compras pagas".
+  const pagar = opsAbertas.filter((o) => o.etapa_atual === 'pagamento');
   const comDono = contar(
     linhasCredores.filter((l) => l.dono_id),
     hoje,
@@ -411,10 +494,13 @@ export default async function DashboardPage({
   const emConversa = linhasCredores.filter(
     (l) => l.status === 'em_contato' || l.status === 'qualificado',
   ).length;
-  const propostas = leadsExtras.filter((l) => l.status === 'proposta_enviada');
-  const valorPropostas = propostas.reduce(
-    (s, l) => s + (Number(l.valor_proposta_indicativa) || 0),
-    0,
+  // Proposta mandada e sem resposta: a da operação e a marcada só no CRM.
+  const opsEsperando = opsAbertas.filter(
+    (o) => o.etapa_atual === 'aceite' && o.preco_proposto !== null && o.preco_aceito === null,
+  );
+  const operacaoDoProcesso = operacoesPorProcesso(opsTodas);
+  const soNoCrm = leadsExtras.filter(
+    (l) => l.status === 'proposta_enviada' && !operacaoDoCredor(l, operacaoDoProcesso),
   );
   const semDonoLinhas = leadsExtras.filter((l) => !l.dono_id);
   const semDono = {
@@ -436,6 +522,7 @@ export default async function DashboardPage({
       etapa_atual: o.etapa_atual,
       valor_total: o.valor_total,
       desde: entrouEm.get(o.id) ?? o.updated_at,
+      preco_aceito: o.preco_aceito,
       juridico_id: o.juridico_id,
       responsavel_atual_id: o.responsavel_atual_id,
       com: (o.responsavel ?? o.dono)?.nome ?? null,
@@ -478,15 +565,12 @@ export default async function DashboardPage({
 
   // ── Equipe e o que mudou (período) ──
   // Clique errado e desfeito não conta como movimento.
-  const listaAtividades = semIdaEVolta(atividades.data ?? []);
+  // Voltar para Perdido pede motivo: quem tirou de lá e devolveu falou com ele.
+  const mudancas = semIdaEVolta(mudancasCredor, (_, volta) => volta.para !== 'perdido');
   const movimentos: Movimento[] = [
-    ...listaAtividades.map((a) => ({
-      autor_id: a.autor_id,
-      lead_id: a.lead_id,
-      tipo: a.tipo,
-      created_at: a.created_at,
-    })),
-    ...(mensagens.data ?? []).map((m) => ({ ...m, tipo: 'mensagem' })),
+    ...mudancas,
+    ...outrosMovimentos,
+    ...mensagens.map((m) => ({ ...m, tipo: 'mensagem' })),
   ];
   const noPeriodo = resumirTrabalho(movimentos, inicio);
   const deHoje = resumirTrabalho(movimentos, inicioHoje);
@@ -505,9 +589,14 @@ export default async function DashboardPage({
     agora,
   });
 
-  const listaPassos = passos.data ?? [];
-  const placar = placarDoPeriodo(listaAtividades, listaPassos);
-  const mudancas = montarMudancas(listaAtividades, listaPassos, coletas.data ?? []);
+  const passos = historicoLimpo(historico);
+  const doCrm = semPropostaRepetida(mudancas, passos, operacaoDoProcesso);
+  const caminho = caminhoNoPeriodo({ desde: inicio, mudancas: doCrm, historico: passos });
+  const eventos = montarMudancas(
+    [...doCrm, ...distribuicoes.map((d) => ({ ...d, lead: null }))],
+    passos.filter((p) => Date.parse(p.entrou_em) >= Date.parse(inicio)),
+    coletas,
+  );
 
   return (
     <div>
@@ -549,10 +638,22 @@ export default async function DashboardPage({
             tom: 'crm',
           },
           {
-            titulo: 'Proposta enviada',
-            valor: propostas.length,
-            sub: reais(valorPropostas),
-            href: '/crm',
+            titulo: 'Esperando o credor',
+            // O número é o que o clique abre: as operações, e o credor marcado
+            // só no CRM vai no texto (ou vira o número, se não há operação).
+            ...(opsEsperando.length || !soNoCrm.length
+              ? {
+                  valor: opsEsperando.length,
+                  sub:
+                    reais(soma(opsEsperando.map((o) => o.preco_proposto))) +
+                    (soNoCrm.length ? ` · +${num(soNoCrm.length)} no CRM` : ''),
+                  href: '/operacoes?etapa=aceite&esperando=credor',
+                }
+              : {
+                  valor: soNoCrm.length,
+                  sub: reais(soma(soNoCrm.map((l) => l.valor_proposta_indicativa))),
+                  href: '/crm?etapa=proposta_enviada',
+                }),
             icon: ICONES_REGUA.proposta,
             tom: 'crm',
           },
@@ -566,8 +667,8 @@ export default async function DashboardPage({
           },
           {
             titulo: 'Prontas pra pagar',
-            valor: pagar.qtd,
-            sub: reais(pagar.valor),
+            valor: pagar.length,
+            sub: reais(soma(pagar.map((o) => o.preco_proposto))),
             href: '/operacoes?etapa=pagamento',
             icon: ICONES_REGUA.pagar,
             tom: 'operacoes',
@@ -581,8 +682,9 @@ export default async function DashboardPage({
           <OperacoesAndamento linhas={linhasTabela} total={aberto} />
         </div>
         <aside className="min-w-0 space-y-8 lg:col-span-5">
+          {/* Antes da equipe: com 15 pessoas na lista, o caminho sumia lá embaixo. */}
+          <OQueMudou periodo={periodo} caminho={caminho} eventos={eventos} hoje={hoje} />
           <EquipeHoje pessoas={equipe} periodo={periodo} />
-          <OQueMudou periodo={periodo} placar={placar} eventos={mudancas} hoje={hoje} />
         </aside>
       </div>
     </div>
@@ -590,6 +692,14 @@ export default async function DashboardPage({
 }
 
 // ───────── Leituras ─────────
+
+/** Leitura que só alimenta a linha do tempo: se falhar, a tela segue sem ela. */
+function semDerrubar<T>(leitura: Promise<T[]>): Promise<T[]> {
+  return leitura.catch((e: unknown) => {
+    console.error('[painel]', e);
+    return [];
+  });
+}
 
 /** Quando cada operação entrou na etapa em que está. */
 async function lerEntradas(supabase: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
@@ -628,6 +738,10 @@ function lerTarefasDeParecer(supabase: SupabaseClient, ids: string[]): Promise<T
 
 function num(n: number): string {
   return n.toLocaleString('pt-BR');
+}
+
+function soma(valores: readonly (number | string | null)[]): number {
+  return valores.reduce<number>((s, v) => s + (Number(v) || 0), 0);
 }
 
 type LucideIcon = React.ComponentType<{ className?: string }>;

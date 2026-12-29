@@ -362,9 +362,14 @@ export function Kanban({
     // o atalho. Antes o drop era aceito, ia até o servidor e voltava com erro:
     // agora explicamos na hora e apontamos o caminho certo.
     if (novoStatus === 'ganho') {
-      toast.error('Para marcar como Ganho, use o botão “Operação” do cartão.', {
-        description: 'O credor só vira ganho quando a operação é criada de fato.',
-      });
+      if (podeMudarEtapa)
+        toast.error('Use o botão “Operação” do cartão.', {
+          description: 'O credor vem para cá quando a operação é criada.',
+        });
+      else
+        toast.error('Para marcar como Ganho, use o botão “Operação” do cartão.', {
+          description: 'O credor só vira ganho quando a operação é criada de fato.',
+        });
       return;
     }
 
@@ -768,8 +773,10 @@ export function Kanban({
               )}
             >
               <div className="flex items-center gap-2 text-sm font-semibold text-neutral-900">
-                <span className="size-2.5 rounded-full bg-green-600" />
-                Ganho
+                <span className="size-2.5 shrink-0 rounded-full bg-green-600" />
+                {/* Aqui o credor ainda nem recebeu o preço: "Ganho" enganava
+                    (29/12/2026). O parceiro externo continua como estava. */}
+                {podeMudarEtapa ? 'Viraram operação' : 'Ganho'}
                 <span className="font-normal text-neutral-500 tabular-nums">
                   {resumoMes.ganhos.length}
                 </span>
@@ -881,8 +888,9 @@ export function Kanban({
                   : 'Arraste o cartão para Ganho ou Perdido.'}
               </p>
               <ComoFunciona titulo="Como fechar" className="mt-3">
-                Perdido pede o motivo. Ganho é pelo botão “Operação” do cartão: o credor só vira
-                ganho quando a operação é criada.
+                {podeMudarEtapa
+                  ? 'Perdido pede o motivo. Para virar operação, use o botão “Operação” do cartão.'
+                  : 'Perdido pede o motivo. Ganho é pelo botão “Operação” do cartão: o credor só vira ganho quando a operação é criada.'}
               </ComoFunciona>
             </div>
           </div>

@@ -50,6 +50,16 @@ describe('semIdaEVolta', () => {
       expect(semIdaEVolta([ida, volta])).toHaveLength(2);
   });
 
+  it('quem chama pode dizer que o par não é engano', () => {
+    const recuperou = etapa('perdido', 'em_contato', '09:00');
+    const recusou = etapa('em_contato', 'perdido', '16:00');
+    expect(semIdaEVolta([recuperou, recusou])).toEqual([]);
+    expect(semIdaEVolta([recuperou, recusou], (_, volta) => volta.para !== 'perdido')).toEqual([
+      recuperou,
+      recusou,
+    ]);
+  });
+
   it('o que não é etapa passa direto, na mesma ordem', () => {
     const abriu = { ...etapa('novo', 'em_contato', '13:00'), tipo: 'abriu', de: null, para: null };
     const ganho = etapa('proposta_enviada', 'ganho', '16:00');

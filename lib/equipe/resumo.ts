@@ -316,7 +316,10 @@ export function linhaDoTempo(p: {
         break;
       case 'etapa':
         add(
-          `Mudou ${credor} pra ${labelStatus(a.para ?? '')}`,
+          // "Ganho" é a operação nascendo, antes de o credor aceitar.
+          a.para === 'ganho'
+            ? `Abriu a operação de ${credor}`
+            : `Mudou ${credor} pra ${labelStatus(a.para ?? '')}`,
           a.de
             ? `Estava em ${labelStatus(a.de)}${a.detalhe ? ` · Motivo: ${a.detalhe}` : ''}`
             : null,

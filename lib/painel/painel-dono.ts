@@ -4,8 +4,11 @@
  * desenhar. A tela só desenha (e os testes não precisam de banco).
  */
 import { META_DIARIA } from '@/lib/prospeccao/distribuir';
+import { diaSP } from '@/lib/crm/registro-hoje';
 import { somarDias } from '@/lib/datas';
+import { labelStatus, STATUS_LEAD } from '@/lib/leads';
 import { ETAPAS_FLUXO } from '@/lib/workflow';
+import { movimentoDoPasso, type Passo, type PassoLido } from './caminho';
 
 /** Sempre com centavos: "R$ 412.380,44" (nunca "mil"/"mi"). */
 export function reais(v: number): string {
@@ -36,6 +39,14 @@ export function lerPeriodo(v: string | string[] | undefined): Periodo {
 export function labelPeriodo(p: Periodo): string {
   return PERIODOS.find((x) => x.value === p)?.label ?? 'Hoje';
 }
+
+/** O período no título, para não confundir com a régua do alto, que é "Agora". */
+export const TITULO_MUDOU: Record<Periodo, string> = {
+  hoje: 'O que mudou hoje',
+  '7d': 'O que mudou em 7 dias',
+  '30d': 'O que mudou em 30 dias',
+  mes: 'O que mudou neste mês',
+};
 
 /** Primeiro dia (YYYY-MM-DD) do período; todo período termina hoje. */
 export function inicioDoPeriodo(p: Periodo, hoje: string): string {
@@ -192,6 +203,8 @@ export type OpAberta = {
   valor_total: number | string | null;
   /** Quando entrou na etapa atual (etapas_operacao); sem histórico, o updated_at. */
   desde: string;
+  /** true = o credor aceitou, false = recusou, null = ainda não respondeu. */
+  preco_aceito: boolean | null;
   juridico_id: string | null;
   responsavel_atual_id: string | null;
   /** Nome de quem está com ela agora (o responsável; sem ele, o dono). */
@@ -220,6 +233,16 @@ function acaoDaDD(op: OpAberta): string {
   return esperandoParecer(op) ? 'Cobrar jurídico' : 'Cobrar estagiário';
 }
 
+/** Parada no Aceite: diz o que o credor respondeu. */
+const ACEITE_PARADO = {
+  sem: { titulo: 'Esperando o credor há', acao: 'Pedir retorno' },
+  sim: { titulo: 'Proposta aceita, parada há', acao: 'Mandar ao jurídico' },
+  nao: { titulo: 'Credor recusou, parada há', acao: 'Refazer a proposta' },
+};
+function aceiteParado(op: Pick<OpAberta, 'preco_aceito'>) {
+  return ACEITE_PARADO[op.preco_aceito === null ? 'sem' : op.preco_aceito ? 'sim' : 'nao'];
+}
+
 /**
  * O que pede decisão do dono, o mais parado primeiro: DD travada (> 14 dias),
  * aceite sem resposta (> 7 dias) e credores sem dono esperando distribuição.
@@ -239,7 +262,7 @@ export function montarAtencao(
       tipo: dd ? 'dd' : 'aceite',
       titulo: dd
         ? `${op.etapa_atual === 'due_diligence_fiscal' ? 'DD Fiscal' : 'DD Jurídica'} parada há`
-        : 'Aceite sem resposta há',
+        : aceiteParado(op).titulo,
       destaque: `${dias} dias`,
       detalhe: [
         op.cedente_nome,
@@ -249,7 +272,7 @@ export function montarAtencao(
         .filter(Boolean)
         .join(' · '),
       valor: Number(op.valor_total) || 0,
-      acao: { texto: dd ? acaoDaDD(op) : 'Pedir retorno', href: `/operacoes/${op.id}` },
+      acao: { texto: dd ? acaoDaDD(op) : aceiteParado(op).acao, href: `/operacoes/${op.id}` },
       grave: dd,
       dias,
     });
@@ -282,13 +305,13 @@ export function montarAtencao(
 
 export type EventoMudou = {
   quando: string;
-  /** Quem fez (nome curto) ou o sistema. */
+  /** O que vem em negrito: quem fez (nome curto), o sistema, ou a etapa. */
   quem: string | null;
   texto: string;
   valor: number | null;
   /** 'pago' = verde, 'equipe' = preto, 'sistema' = cinza. */
   tom: 'pago' | 'equipe' | 'sistema';
-  /** Linha de baixo extra ("Cartório → Pagamento"). */
+  /** Quem mudou a etapa da operação ("por Fulano"). */
   extra?: string;
 };
 
@@ -332,48 +355,72 @@ export type AtividadeLida = {
   lead: { nome: string | null; valor_proposta_indicativa: number | string | null } | null;
 };
 
-export type PassoOperacaoLido = {
-  etapa: string;
-  entrou_em: string;
+export type PassoOperacaoLido = PassoLido & {
   autorizado_por: { nome: string | null } | null;
-  operacao: { cedente_nome: string | null; valor_total: number | string | null } | null;
+  operacao: { cedente_nome: string | null; preco_proposto: number | string | null } | null;
 };
 
 export type ColetaLida = { terminado_em: string | null; novos: number | null };
 
-export type Placar = { qtd: number; valor: number };
+const ORDEM_STATUS = new Map<string, number>(STATUS_LEAD.map((s, i) => [s.value, i]));
 
-/** Os três números do topo do "O que mudou", no período. */
-export function placarDoPeriodo(
-  atividades: readonly AtividadeLida[],
-  passos: readonly PassoOperacaoLido[],
-): { ganhos: Placar; pagas: Placar; propostas: Placar } {
-  const ganhos = { qtd: 0, valor: 0 };
-  const propostas = { qtd: 0, valor: 0 };
-  const pagas = { qtd: 0, valor: 0 };
-  for (const a of atividades) {
-    if (a.tipo !== 'etapa') continue;
-    const v = Number(a.lead?.valor_proposta_indicativa) || 0;
-    const alvo = a.para === 'ganho' ? ganhos : a.para === 'proposta_enviada' ? propostas : null;
-    if (!alvo) continue;
-    alvo.qtd++;
-    alvo.valor += v;
-  }
-  for (const p of passos) {
-    if (p.etapa !== 'finalizada') continue;
-    pagas.qtd++;
-    pagas.valor += Number(p.operacao?.valor_total) || 0;
-  }
-  return { ganhos, pagas, propostas };
+/**
+ * A frase do credor que mudou de etapa no CRM; null = não aparece. "Ganho" fica
+ * de fora: é a operação nascendo, e a linha "Nova operação" já conta isso.
+ */
+function fraseDoCredor(a: Pick<AtividadeLida, 'de' | 'para'>, credor: string): string | null {
+  if (!a.para || a.para === 'ganho') return null;
+  if (a.para === 'perdido') return `marcou ${credor} como perdido`;
+  if (a.de === 'perdido')
+    return a.para === 'novo'
+      ? `trouxe ${credor} de volta para Novo`
+      : `voltou a procurar ${credor}`;
+  const recuou = (ORDEM_STATUS.get(a.para) ?? 0) < (ORDEM_STATUS.get(a.de ?? '') ?? 0);
+  if (recuou) return `voltou ${credor} para ${labelStatus(a.para)}`;
+  if (a.para === 'em_contato') return `fez o primeiro contato com ${credor}`;
+  if (a.para === 'qualificado') return `qualificou ${credor}`;
+  if (a.para === 'proposta_enviada') return `enviou proposta a ${credor}`;
+  return null;
 }
 
-const FRASE_ETAPA_LEAD: Record<string, string> = {
-  em_contato: 'começou a conversar com',
-  qualificado: 'qualificou',
-  proposta_enviada: 'enviou proposta a',
-  ganho: 'fechou com',
-  perdido: 'marcou como perdido',
+/** Avanço da operação: as mesmas palavras da caixa do período (caminho.ts). */
+const FRASE_AVANCO: Record<string, { quem: string; liga: string; comPreco?: boolean }> = {
+  aceite: { quem: 'Proposta enviada', liga: 'a', comPreco: true },
+  due_diligence_juridica: { quem: 'Proposta aceita', liga: 'por', comPreco: true },
+  due_diligence_fiscal: { quem: 'Aprovada no jurídico', liga: '·' },
+  analise_investimento: { quem: 'Esperando a decisão da compra', liga: '·' },
+  cartorio: { quem: 'Compra aprovada', liga: '·', comPreco: true },
+  pagamento: { quem: 'Pronta pra pagar', liga: '·', comPreco: true },
+  finalizada: { quem: 'Compra paga', liga: '·', comPreco: true },
 };
+
+const VOLTOU_PARA: Record<string, string> = {
+  precificacao: 'Voltou para o preço',
+  aceite: 'Voltou para a proposta',
+  due_diligence_juridica: 'Voltou para o jurídico',
+  due_diligence_fiscal: 'Voltou para as certidões',
+  analise_investimento: 'Voltou para a decisão da compra',
+  cartorio: 'Voltou para o cartório',
+};
+
+function fraseDaOperacao(p: Pick<Passo, 'de' | 'etapa'>): {
+  quem: string;
+  liga: string;
+  comPreco?: boolean;
+} {
+  switch (movimentoDoPasso(p)) {
+    case 'nova':
+      return { quem: 'Nova operação', liga: 'de' };
+    case 'cancelada':
+      return { quem: 'Operação cancelada', liga: '·' };
+    case 'reaberta':
+      return { quem: 'Operação reaberta', liga: '·' };
+    case 'voltou':
+      return { quem: VOLTOU_PARA[p.etapa] ?? 'Operação voltou de etapa', liga: '·' };
+    case 'avancou':
+      return FRASE_AVANCO[p.etapa] ?? { quem: 'Operação andou', liga: '·' };
+  }
+}
 
 /**
  * Linha do tempo do período, mais novo primeiro: credor mudou de etapa,
@@ -382,7 +429,7 @@ const FRASE_ETAPA_LEAD: Record<string, string> = {
  */
 export function montarMudancas(
   atividades: readonly AtividadeLida[],
-  passos: readonly PassoOperacaoLido[],
+  passos: readonly Passo<PassoOperacaoLido>[],
   coletas: readonly ColetaLida[],
   limite = 8,
 ): EventoMudou[] {
@@ -393,18 +440,19 @@ export function montarMudancas(
 
   for (const a of atividades) {
     const quem = primeiroNome(a.autor?.nome);
-    if (a.tipo === 'etapa' && a.para && FRASE_ETAPA_LEAD[a.para]) {
-      const credor = a.lead?.nome?.trim() || 'um credor';
+    if (a.tipo === 'etapa') {
+      const texto = fraseDoCredor(a, a.lead?.nome?.trim() || 'um credor');
+      if (!texto) continue;
       const v = Number(a.lead?.valor_proposta_indicativa) || 0;
       eventos.push({
         quando: a.created_at,
-        quem: quem ?? 'Robô do WhatsApp',
-        texto: `${FRASE_ETAPA_LEAD[a.para]} ${credor}`,
-        valor: (a.para === 'proposta_enviada' || a.para === 'ganho') && v > 0 ? v : null,
+        quem: quem ?? 'Sistema',
+        texto,
+        valor: a.para === 'proposta_enviada' && v > 0 ? v : null,
         tom: quem ? 'equipe' : 'sistema',
       });
     } else if (a.tipo === 'recebeu' && a.detalhe === 'distribuido') {
-      const chave = `${a.created_at.slice(0, 10)}|${quem ?? ''}`;
+      const chave = `${diaSP(a.created_at)}|${quem ?? ''}`;
       const d = distrib.get(chave);
       if (d) {
         d.qtd++;
@@ -423,21 +471,16 @@ export function montarMudancas(
   }
 
   for (const p of passos) {
-    const credor = p.operacao?.cedente_nome?.trim() || 'uma operação';
-    const label = ETAPAS_FLUXO.find((e) => e.value === p.etapa)?.label ?? p.etapa;
-    const pago = p.etapa === 'finalizada';
-    // A primeira etapa é a operação nascendo (o trigger grava ao criar).
-    const nova = p.etapa === 'precificacao';
+    const credor = p.operacao?.cedente_nome?.trim() || 'credor sem nome';
+    const frase = fraseDaOperacao(p);
+    const por = primeiroNome(p.autorizado_por?.nome);
     eventos.push({
       quando: p.entrou_em,
-      quem: pago ? 'Pagamento concluído' : nova ? 'Nova operação' : 'Operação andou',
-      texto: pago ? `a ${credor}` : `de ${credor}`,
-      valor: pago ? Number(p.operacao?.valor_total) || 0 : null,
-      tom: pago ? 'pago' : 'equipe',
-      extra:
-        pago || nova
-          ? undefined
-          : `→ ${label}${p.autorizado_por?.nome ? ` · por ${primeiroNome(p.autorizado_por.nome)}` : ''}`,
+      quem: frase.quem,
+      texto: `${frase.liga} ${credor}`,
+      valor: frase.comPreco ? Number(p.operacao?.preco_proposto) || null : null,
+      tom: p.etapa === 'finalizada' ? 'pago' : 'equipe',
+      extra: por ? `por ${por}` : undefined,
     });
   }
 
@@ -445,7 +488,7 @@ export function montarMudancas(
   const noites = new Map<string, { quando: string; novos: number }>();
   for (const c of coletas) {
     if (!c.terminado_em) continue;
-    const dia = c.terminado_em.slice(0, 10);
+    const dia = diaSP(c.terminado_em);
     const n = noites.get(dia) ?? { quando: c.terminado_em, novos: 0 };
     n.novos += c.novos ?? 0;
     if (c.terminado_em > n.quando) n.quando = c.terminado_em;
