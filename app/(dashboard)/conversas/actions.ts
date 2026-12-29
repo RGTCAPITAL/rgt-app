@@ -7,6 +7,9 @@ import { exigirPerfil } from '@/lib/auth/roles';
 import { estadoJanela, LIMITE_TEXTO_WHATSAPP } from '@/lib/whatsapp/conversas';
 import { enviarTexto, whatsappConectado } from '@/lib/whatsapp/cloud-api';
 import { repassarTarefasDeRegra } from '@/lib/tarefas/repassar';
+import { comResposta, statusPelaResposta, type ValorResposta } from '@/lib/crm/qualificacao';
+import type { DadosColetados } from '@/lib/whatsapp/robo/schema';
+import { mudarStatusLead } from '../crm/actions';
 
 type Resultado = { ok: true } | { ok: false; error: string };
 
@@ -98,6 +101,58 @@ export async function assumirConversa(conversaId: string): Promise<Resultado> {
   if (!data?.length)
     return { ok: false, error: 'Conversa não encontrada ou já está com um humano.' };
 
+  revalidatePath('/conversas');
+  return { ok: true };
+}
+
+/**
+ * O que o credor respondeu às perguntas da fase Qualificar, marcado por quem
+ * conversa. `null` desfaz. Só com o robô parado: enquanto ele conversa, é ele
+ * quem grava os dados, e a próxima mensagem apagaria a marca da pessoa.
+ */
+export async function responderQualificacao(
+  conversaId: string,
+  campo: string,
+  valor: ValorResposta | null,
+): Promise<Resultado> {
+  const auth = await exigirPerfil(['admin', 'gestao', 'comercial']);
+  if (!auth.ok) return { ok: false, error: auth.error };
+
+  const supabase = await createClient();
+  // A RLS só mostra ao estagiário a conversa dos credores dele.
+  const { data: conversa } = await supabase
+    .from('whatsapp_conversas')
+    .select('id, bot_pausado, dados_coletados, lead:leads(id, status, operacao_id)')
+    .eq('id', conversaId)
+    .maybeSingle<{
+      id: string;
+      bot_pausado: boolean;
+      dados_coletados: DadosColetados | null;
+      lead: { id: string; status: string; operacao_id: string | null } | null;
+    }>();
+  if (!conversa?.lead) return { ok: false, error: 'Conversa não encontrada.' };
+  if (conversa.lead.operacao_id)
+    return { ok: false, error: 'Este credor já virou operação. Continue por ela.' };
+  if (!conversa.bot_pausado)
+    return { ok: false, error: 'O robô ainda está conversando. Assuma a conversa primeiro.' };
+
+  const dados = comResposta(conversa.dados_coletados, campo, valor);
+  if (!dados) return { ok: false, error: 'Resposta inválida.' };
+
+  const { data: gravou, error } = await supabase
+    .from('whatsapp_conversas')
+    .update({ dados_coletados: dados })
+    .eq('id', conversaId)
+    .eq('bot_pausado', true)
+    .select('id');
+  if (error) return { ok: false, error: error.message };
+  if (!gravou?.length) return { ok: false, error: 'Não deu para gravar. Tente de novo.' };
+
+  const status = statusPelaResposta(campo, valor, conversa.lead.status);
+  if (status) {
+    const r = await mudarStatusLead(conversa.lead.id, status);
+    if (!r.ok) return r;
+  }
   revalidatePath('/conversas');
   return { ok: true };
 }

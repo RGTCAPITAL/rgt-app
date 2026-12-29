@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Send } from 'lucide-react';
@@ -9,6 +9,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { LIMITE_TEXTO_WHATSAPP } from '@/lib/whatsapp/conversas';
 import { responderConversa } from './actions';
+import { ID_RESPOSTA, useRascunho } from './rascunho';
 
 /**
  * Caixa de resposta do broker. `bloqueio` vem do servidor já com o motivo em
@@ -23,7 +24,7 @@ export function Composer({
   bloqueio: string | null;
 }) {
   const router = useRouter();
-  const [texto, setTexto] = useState('');
+  const { texto, setTexto } = useRascunho();
   const [pending, startTransition] = useTransition();
 
   function enviar() {
@@ -56,6 +57,8 @@ export function Composer({
       }}
     >
       <Textarea
+        id={ID_RESPOSTA}
+        aria-label="Resposta ao credor"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
         onKeyDown={(e) => {
@@ -68,7 +71,8 @@ export function Composer({
         maxLength={LIMITE_TEXTO_WHATSAPP}
         rows={2}
         placeholder="Escreva a resposta… (Ctrl+Enter envia)"
-        className="min-h-0 flex-1 resize-none"
+        // O pedido de documentos tem várias linhas: cresce até aqui e depois rola.
+        className="max-h-72 min-h-0 flex-1 resize-none"
         disabled={pending}
       />
       {/* Ícone e palavra: quem não conhece o aviãozinho sabe o que o botão faz. */}

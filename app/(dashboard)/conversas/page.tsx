@@ -9,6 +9,9 @@ import { fmtTelefone } from '@/lib/formatters';
 import { cn } from '@/lib/utils';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { STATUS_LEAD, labelOrigem, labelStatus } from '@/lib/leads';
+import { certidoesDaOperacao } from '@/lib/certidoes/carregar';
+import { documentosSemPapel } from '@/lib/certidoes/situacao';
+import { checklistDaFase } from '@/lib/crm/checklist-fase';
 import { caixaTitulo, devedorCurto } from '@/lib/prospeccao/devedor-curto';
 import { esperaBroker, estadoJanela } from '@/lib/whatsapp/conversas';
 import { iniciais, maisAntigaEsperando, tempoDesde } from '@/lib/whatsapp/filtros-conversas';
@@ -22,21 +25,30 @@ import {
   type ConversaLinha,
   type CredorContexto,
   type MensagemLinha,
+  type OperacaoAberta,
 } from './tipos';
 import { Composer } from './composer';
 import { AssumirConversa } from './assumir';
 import { ConversasAoVivo } from './ao-vivo';
 import { AtribuirDono } from './atribuir-dono';
 import { ListaConversas } from './lista-conversas';
-import { BotaoModelo, BotaoRetorno } from './atalhos-credor';
+import { BotaoModelo } from './atalhos-credor';
+import { ChecklistEmLinha, type PropsFase } from './checklist-fase';
+import { PainelFase, ResumoNegocio } from './painel-fase';
+import {
+  Linha,
+  SecaoDados,
+  SecaoRetorno,
+  TITULO_SECAO,
+  dadosPreenchidos,
+  fmtBRL,
+} from './pecas-painel';
+import { RascunhoDaConversa } from './rascunho';
 import { veSoOSeu } from '@/lib/auth/perfis';
 
 type SearchParams = { c?: string; demo?: string };
 
 const FUSO = 'America/Sao_Paulo';
-
-const fmtBRL = (v: number) =>
-  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
 
 /** Hoje mostra a hora; antes disso, o dia. */
 function quando(iso: string, agora: Date): string {
@@ -126,7 +138,13 @@ async function carregarCredor(
   supabase: Awaited<ReturnType<typeof createClient>>,
   leadId: string,
 ): Promise<CredorContexto | null> {
-  type Linha = Omit<CredorContexto, 'retornos' | 'processo'> & {
+  type Linha = Omit<CredorContexto, 'retornos' | 'processo' | 'operacao'> & {
+    operacao:
+      | (Omit<OperacaoAberta, 'documentos' | 'certidoesSemPapel' | 'tarefasAbertas'> & {
+          documentos: { tipo: string }[] | null;
+          tarefas: { titulo: string; status: string }[] | null;
+        })
+      | null;
     retornos:
       | {
           id: string;
@@ -144,7 +162,12 @@ async function carregarCredor(
       `id, nome, status, status_desde, origem, numero_processo, ente_devedor, valor_processo,
        valor_proposta_indicativa, operacao_id,
        retornos:tarefas(id, titulo, prazo, status, criado_por_id),
-       processo:prospeccao_precatorios(tribunal, natureza_credito, vencimento_ano)`,
+       processo:prospeccao_precatorios(tribunal, natureza_credito, vencimento_ano),
+       operacao:operacoes!leads_operacao_id_fkey(
+         id, etapa_atual, tipo, preco_proposto, preco_aceito, juridico_id, responsavel_atual_id,
+         cartorio_em, cedente_estado_civil, cedente_data_nascimento, valor_total, numero_processo,
+         tribunal, ente_devedor:entes_devedores(nome),
+         documentos(tipo), tarefas(titulo, status))`,
     )
     .eq('id', leadId)
     .maybeSingle<Linha>();
@@ -159,7 +182,29 @@ async function carregarCredor(
         (a.prazo ?? '9999').localeCompare(b.prazo ?? '9999'),
     )
     .map(({ id, titulo, prazo }) => ({ id, titulo, prazo }));
-  return { ...data, retornos, processo: data.processo?.[0] ?? null };
+  return {
+    ...data,
+    retornos,
+    processo: data.processo?.[0] ?? null,
+    operacao: data.operacao && {
+      ...data.operacao,
+      documentos: (data.operacao.documentos ?? []).map((d) => d.tipo),
+      certidoesSemPapel: await certidoesSemPapel(supabase, data.operacao),
+      tarefasAbertas: (data.operacao.tarefas ?? [])
+        .filter((t) => t.status === 'pendente' || t.status === 'em_andamento')
+        .map((t) => t.titulo),
+    },
+  };
+}
+
+/** Só interessa na fase das certidões; nas outras nem consulta. */
+async function certidoesSemPapel(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  op: { id: string; etapa_atual: string },
+): Promise<string[]> {
+  if (op.etapa_atual !== 'due_diligence_fiscal') return [];
+  const lidas = await certidoesDaOperacao(supabase, op.id);
+  return lidas.ok ? documentosSemPapel(lidas.certidoes) : [];
 }
 
 export default async function ConversasPage({
@@ -222,6 +267,33 @@ export default async function ConversasPage({
     }
   }
 
+  // O parceiro externo continua com a página de sempre.
+  const daEquipe = role !== 'broker';
+  const checklist =
+    selecionada?.lead && credor && daEquipe
+      ? checklistDaFase({
+          leadId: credor.id,
+          nome: credor.nome,
+          status: credor.status,
+          escrevemos: mensagens.some((m) => m.direcao === 'saida'),
+          respondeu: mensagens.some((m) => m.direcao === 'entrada'),
+          dados: selecionada.dados_coletados,
+          operacao: credor.operacao,
+          hojeIso: hojeEmSaoPaulo(agora),
+        })
+      : null;
+  const motivo = selecionada && motivoBloqueio(selecionada, conectado, demo, agora);
+  const fase: PropsFase | null =
+    selecionada && checklist
+      ? {
+          checklist,
+          conversaId: selecionada.id,
+          roboAtendendo: !selecionada.bot_pausado && selecionada.status !== 'encerrada',
+          podeEscrever: motivo === null,
+          demo,
+        }
+      : null;
+
   // Até 8 palavras (limpeza visual, 22/12): quanto espera a mais antiga já
   // aparece no selo de cada conversa da lista e no botão do topo.
   const subtitulo = esperando.length
@@ -277,7 +349,11 @@ export default async function ConversasPage({
 
       <div
         className={cn(
-          'grid min-h-[28rem] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm md:h-[calc(100dvh-20rem)] md:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)_18rem]',
+          'grid min-h-[28rem] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-sm md:h-[calc(100dvh-20rem)]',
+          // Equipe: lista mais estreita, conversa e fases com mais lugar (Mateo, 29/12/2026).
+          daEquipe
+            ? 'md:grid-cols-[17rem_minmax(0,1fr)] xl:-mb-4 xl:h-[calc(100dvh-18.3rem)] xl:grid-cols-[17rem_minmax(0,1fr)_20rem] min-[85rem]:grid-cols-[17rem_minmax(0,1fr)_21rem]'
+            : 'md:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)_18rem]',
           selecionada ? 'h-[calc(100dvh-6rem)]' : 'h-[calc(100dvh-20rem)]',
         )}
       >
@@ -296,29 +372,42 @@ export default async function ConversasPage({
             agoraMs={agora.getTime()}
             selecionadaId={selecionada?.id ?? null}
             demo={demo}
+            estreita={daEquipe}
           />
         </div>
 
         {selecionada ? (
-          <>
+          <RascunhoDaConversa key={selecionada.id} podeEscrever={motivo === null}>
             <Conversa
               c={selecionada}
               mensagens={mensagens}
-              conectado={conectado}
+              motivo={motivo}
+              fase={fase}
+              credor={credor}
               mandaModelo={role === 'broker' || numeroOficialLigado()}
               demo={demo}
               donos={verTodas ? donos : null}
               agora={agora}
             />
-            <PainelCredor
-              c={selecionada}
-              credor={credor}
-              donos={verTodas ? donos : null}
-              meuId={meuId}
-              demo={demo}
-              agora={agora}
-            />
-          </>
+            {fase && credor ? (
+              <PainelFase
+                {...fase}
+                c={selecionada}
+                credor={credor}
+                donos={verTodas ? donos : null}
+                hoje={hojeEmSaoPaulo(agora)}
+              />
+            ) : (
+              <PainelCredor
+                c={selecionada}
+                credor={credor}
+                donos={verTodas ? donos : null}
+                meuId={meuId}
+                demo={demo}
+                agora={agora}
+              />
+            )}
+          </RascunhoDaConversa>
         ) : (
           <SemConversaAberta temConversas={conversas.length > 0} />
         )}
@@ -373,10 +462,29 @@ const TEXTO_BLOQUEIO: Record<MotivoBloqueio, string> = {
   desconectado: 'O número da RGT ainda não está conectado ao WhatsApp.',
 };
 
+/**
+ * Por que não dá para escrever agora. A primeira recusa que valer é a que a
+ * caixa de texto mostra. Mesma ordem da action, que confere tudo de novo.
+ */
+function motivoBloqueio(
+  c: ConversaLinha,
+  conectado: boolean,
+  demo: boolean,
+  agora: Date,
+): MotivoBloqueio | null {
+  if (demo) return 'demo';
+  if (c.optout) return 'optout';
+  if (c.status === 'encerrada') return 'encerrada';
+  if (!estadoJanela(c.janela_expira_em, agora).aberta) return 'janela';
+  return conectado ? null : 'desconectado';
+}
+
 function Conversa({
   c,
   mensagens,
-  conectado,
+  motivo,
+  fase,
+  credor,
   mandaModelo,
   demo,
   agora,
@@ -384,7 +492,10 @@ function Conversa({
 }: {
   c: ConversaLinha;
   mensagens: MensagemLinha[];
-  conectado: boolean;
+  motivo: MotivoBloqueio | null;
+  /** Nula para o parceiro externo e para quem está fora do CRM. */
+  fase: PropsFase | null;
+  credor: CredorContexto | null;
   /** O número da RGT já é o oficial? Se não, o modelo não chega no credor. */
   mandaModelo: boolean;
   demo: boolean;
@@ -395,25 +506,13 @@ function Conversa({
   const janela = estadoJanela(c.janela_expira_em, agora);
   const nome = nomeDaConversa(c);
 
-  // A primeira recusa que valer é o que a caixa de texto mostra. Mesma ordem
-  // da action, que confere tudo de novo no servidor.
-  const motivo: MotivoBloqueio | null = demo
-    ? 'demo'
-    : c.optout
-      ? 'optout'
-      : c.status === 'encerrada'
-        ? 'encerrada'
-        : !janela.aberta
-          ? 'janela'
-          : !conectado
-            ? 'desconectado'
-            : null;
-
   const estado =
     c.status === 'encerrada'
       ? 'conversa encerrada'
       : c.bot_pausado || c.status === 'aguardando_humano'
-        ? 'equipe no comando, robô parado'
+        ? fase
+          ? 'robô parado'
+          : 'equipe no comando, robô parado'
         : 'robô atendendo';
 
   return (
@@ -428,7 +527,11 @@ function Conversa({
             <ArrowLeft className="size-5" />
           </Link>
           <span
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-neutral-900 text-sm font-semibold text-white"
+            className={cn(
+              'grid size-10 shrink-0 place-items-center rounded-full bg-neutral-900 text-sm font-semibold text-white',
+              // Coluna do meio apertada: some o círculo para o "Abrir no CRM" caber na linha.
+              fase && 'xl:max-[85rem]:hidden',
+            )}
             aria-hidden
           >
             {iniciais(nome)}
@@ -453,9 +556,19 @@ function Conversa({
             )}
           </div>
         </div>
-        {!c.bot_pausado && c.status !== 'encerrada' && (
-          <AssumirConversa conversaId={c.id} desligado={demo} />
-        )}
+        <div className="flex items-center gap-3">
+          {fase && c.lead && (
+            <Link
+              href={demo ? '#' : `/crm?lead=${c.lead.id}`}
+              className="hidden h-8 items-center text-sm font-medium text-sky-700 hover:text-sky-800 hover:underline md:inline-flex"
+            >
+              Abrir no CRM
+            </Link>
+          )}
+          {!c.bot_pausado && c.status !== 'encerrada' && (
+            <AssumirConversa conversaId={c.id} desligado={demo} />
+          )}
+        </div>
       </header>
 
       {c.bot_pausado && c.pausado_motivo && (
@@ -464,8 +577,10 @@ function Conversa({
         </p>
       )}
 
-      {/* No xl isso vai pro painel do credor. */}
-      {c.dados_coletados && (
+      {fase && credor && <ChecklistEmLinha {...fase} resumo={<ResumoNegocio credor={credor} />} />}
+
+      {/* No xl isso vai pro painel do credor. Na fase Qualificar as respostas já estão nela. */}
+      {c.dados_coletados && !(fase && credor && !credor.operacao) && (
         <div className="xl:hidden">
           <DadosConfirmados dados={c.dados_coletados} />
         </div>
@@ -638,9 +753,7 @@ function Balao({ m, agora }: { m: MensagemLinha; agora: Date }) {
 
 /** O que a pessoa já confirmou ao robô. O broker lê antes de responder. */
 function DadosConfirmados({ dados }: { dados: DadosColetados }) {
-  const preenchidos = (Object.keys(ROTULO_DADO) as (keyof DadosColetados)[]).filter(
-    (k) => dados[k] !== null && dados[k] !== undefined,
-  );
+  const preenchidos = dadosPreenchidos(dados);
   if (!preenchidos.length) return null;
   return (
     <dl className="flex flex-wrap gap-x-5 gap-y-1.5 border-b border-neutral-200 bg-white px-4 py-3 text-sm">
@@ -661,18 +774,6 @@ function DadosConfirmados({ dados }: { dados: DadosColetados }) {
 
 /** Etapas abertas, em ordem, pra barrinha de progresso (Perdido fica fora). */
 const ETAPAS_FUNIL = STATUS_LEAD.filter((s) => s.value !== 'perdido');
-
-const TITULO_SECAO = 'text-sm font-semibold text-neutral-900';
-
-/** Rótulo à esquerda, dado à direita. Sem cortar: o texto quebra a linha. */
-function Linha({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <dt className="shrink-0 text-neutral-500">{rotulo}</dt>
-      <dd className="min-w-0 text-right break-words text-neutral-900">{children}</dd>
-    </div>
-  );
-}
 
 /** Valor em reais: rótulo em cima e o valor inteiro embaixo, com centavos. */
 function LinhaValor({ rotulo, valor }: { rotulo: string; valor: number }) {
@@ -716,7 +817,7 @@ function PainelCredor({
             Cadastrar no CRM <ArrowRight className="size-3.5" />
           </Link>
         </div>
-        {c.dados_coletados && <ConfirmadoAoRobo dados={c.dados_coletados} />}
+        {c.dados_coletados && <SecaoDados titulo="Confirmado ao robô" dados={c.dados_coletados} />}
       </aside>
     );
   }
@@ -727,7 +828,6 @@ function PainelCredor({
   const proxima = idx >= 0 && idx < ETAPAS_FUNIL.length - 1 ? ETAPAS_FUNIL[idx + 1] : null;
   const perdido = status === 'perdido';
   const hoje = hojeEmSaoPaulo(agora);
-  const retorno = credor?.retornos[0] ?? null;
   const valorProposta = credor?.valor_proposta_indicativa ?? null;
   const valorProcesso = credor?.valor_processo ?? null;
   const processo = credor?.processo ?? null;
@@ -789,37 +889,9 @@ function PainelCredor({
         </dl>
       </div>
 
-      <div className="space-y-3 border-b border-neutral-100 p-5">
-        <p className={TITULO_SECAO}>Retorno</p>
-        {retorno ? (
-          <div className="space-y-0.5">
-            <p className="text-neutral-900">{retorno.titulo}</p>
-            {retorno.prazo && (
-              <p
-                className={cn(
-                  'font-medium tabular-nums',
-                  retorno.prazo < hoje
-                    ? 'text-red-700'
-                    : retorno.prazo === hoje
-                      ? 'text-amber-700'
-                      : 'text-neutral-500',
-                )}
-              >
-                {retorno.prazo < hoje ? 'atrasado · ' : retorno.prazo === hoje ? 'hoje · ' : ''}
-                {new Date(retorno.prazo + 'T12:00:00').toLocaleDateString('pt-BR')}
-              </p>
-            )}
-            {credor && credor.retornos.length > 1 && (
-              <p className="text-neutral-500">e mais {credor.retornos.length - 1} em aberto</p>
-            )}
-          </div>
-        ) : (
-          <p className="text-neutral-500">Sem retorno marcado.</p>
-        )}
-        <BotaoRetorno lead={{ id: lead.id, nome: lead.nome }} desligado={demo} />
-      </div>
+      <SecaoRetorno lead={lead} retornos={credor?.retornos ?? []} hoje={hoje} demo={demo} />
 
-      {c.dados_coletados && <ConfirmadoAoRobo dados={c.dados_coletados} />}
+      {c.dados_coletados && <SecaoDados titulo="Confirmado ao robô" dados={c.dados_coletados} />}
 
       <div className="p-5">
         <p className={TITULO_SECAO}>Processo</p>
@@ -862,24 +934,5 @@ function PainelCredor({
         )}
       </div>
     </aside>
-  );
-}
-
-function ConfirmadoAoRobo({ dados }: { dados: DadosColetados }) {
-  const preenchidos = (Object.keys(ROTULO_DADO) as (keyof DadosColetados)[]).filter(
-    (k) => dados[k] !== null && dados[k] !== undefined,
-  );
-  if (!preenchidos.length) return null;
-  return (
-    <div className="border-b border-neutral-100 p-5">
-      <p className={TITULO_SECAO}>Confirmado ao robô</p>
-      <dl className="mt-3 space-y-2.5">
-        {preenchidos.map((k) => (
-          <Linha key={k} rotulo={ROTULO_DADO[k]}>
-            <span className="font-medium">{valorDado(dados[k])}</span>
-          </Linha>
-        ))}
-      </dl>
-    </div>
   );
 }

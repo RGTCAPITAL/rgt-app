@@ -50,6 +50,8 @@ export type LeadInicial = {
   id: string;
   nome: string;
   cpf: string;
+  /** Respondido na página Conversas, no checklist da fase Qualificar. */
+  estadoCivil: string | null;
 } & Partial<DadosDoBanco>;
 
 type Props = {
@@ -79,8 +81,8 @@ type FormularioCorrecao = {
   s2: Step2State;
 };
 
-/** De onde veio um campo já preenchido ao abrir: do Banco ou do CRM. */
-type Origem = 'banco' | 'crm';
+/** De onde veio um campo já preenchido ao abrir. */
+type Origem = 'banco' | 'crm' | 'conversa';
 
 type Step1State = {
   cedente_nome: string;
@@ -199,6 +201,7 @@ export function NovaOperacaoForm({
       ? {
           ...initialStep1,
           cedente_nome: leadInicial.nome,
+          cedente_estado_civil: leadInicial.estadoCivil ?? '',
           ...leadInicial.passo1,
           cedente_cpf: fmtCPF(leadInicial.passo1?.cedente_cpf ?? leadInicial.cpf),
         }
@@ -519,6 +522,11 @@ export function NovaOperacaoForm({
                   opcional
                   hint="Casado pede certidão de casamento; os demais, de nascimento."
                   error={erros.cedente_estado_civil}
+                  doBanco={
+                    leadInicial?.estadoCivil && s1.cedente_estado_civil === leadInicial.estadoCivil
+                      ? 'conversa'
+                      : undefined
+                  }
                 />
               </>
             )}
@@ -1073,6 +1081,12 @@ function SeloIA() {
   );
 }
 
+const SELO: Record<Origem, { texto: string; cor: string }> = {
+  banco: { texto: 'do Banco', cor: ICONE.banco },
+  crm: { texto: 'do CRM', cor: ICONE.crm },
+  conversa: { texto: 'da conversa', cor: ICONE.conversas },
+};
+
 /**
  * Marca que o campo abriu preenchido com o que o Banco (ou o CRM) já sabe do
  * credor. Some quando a pessoa edita: quem mexeu assumiu o valor.
@@ -1080,9 +1094,9 @@ function SeloIA() {
 function SeloBanco({ origem }: { origem: Origem }) {
   return (
     <span
-      className={`ml-1.5 inline-flex items-center rounded px-1.5 py-0.5 align-middle text-xs font-medium ${origem === 'banco' ? ICONE.banco : ICONE.crm}`}
+      className={`ml-1.5 inline-flex items-center rounded px-1.5 py-0.5 align-middle text-xs font-medium ${SELO[origem].cor}`}
     >
-      {origem === 'banco' ? 'do Banco' : 'do CRM'}
+      {SELO[origem].texto}
     </span>
   );
 }

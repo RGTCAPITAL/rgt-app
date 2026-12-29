@@ -97,6 +97,7 @@ export function ListaConversas({
   agoraMs,
   selecionadaId,
   demo,
+  estreita,
 }: {
   conversas: ConversaLinha[];
   meuId: string | null;
@@ -107,6 +108,8 @@ export function ListaConversas({
   agoraMs: number;
   selecionadaId: string | null;
   demo: boolean;
+  /** Coluna de 17rem (equipe). O parceiro externo segue com a larga. */
+  estreita: boolean;
 }) {
   const sp = useSearchParams();
   const mudar = useMudarUrl();
@@ -167,7 +170,10 @@ export function ListaConversas({
 
   return (
     <div className="flex min-h-0 flex-col">
-      <div ref={barra} className="space-y-3 border-b border-neutral-100 p-4">
+      <div
+        ref={barra}
+        className={cn('space-y-3 border-b border-neutral-100', estreita ? 'p-3.5' : 'p-4')}
+      >
         <nav className="flex flex-wrap gap-1" aria-label="Visões">
           {visoes.map((v) => {
             const ativa = v.key === visaoAtual.key;
@@ -184,7 +190,7 @@ export function ListaConversas({
                 onClick={() => mudar({ visao: v.key === 'todas' ? null : v.key })}
                 className={cn('gap-1.5', !ativa && 'font-normal text-neutral-700')}
               >
-                {v.rotulo}
+                {estreita && v.key === 'esperando' ? 'Esperando' : v.rotulo}
                 <span
                   className={cn(
                     'rounded px-1 text-xs tabular-nums',
@@ -220,7 +226,7 @@ export function ListaConversas({
               const v = e.currentTarget.value.trim();
               if (v !== filtros.q) mudar({ q: v || null });
             }}
-            placeholder="Nome, telefone ou processo"
+            placeholder={estreita ? 'Nome, telefone, processo' : 'Nome, telefone ou processo'}
             aria-label="Buscar conversa por nome, telefone ou número do processo"
             className="h-9 w-full rounded-lg border border-neutral-200 bg-white pr-8 pl-9 text-sm outline-none placeholder:text-neutral-400 focus:border-neutral-900"
           />
@@ -327,6 +333,7 @@ export function ListaConversas({
             agora={agora}
             verTodas={verTodas}
             meuId={meuId}
+            estreita={estreita}
           />
         ))}
       </ul>
@@ -348,6 +355,7 @@ function Item({
   agora,
   verTodas,
   meuId,
+  estreita,
 }: {
   c: ConversaLinha;
   href: string;
@@ -356,6 +364,7 @@ function Item({
   agora: Date;
   verTodas: boolean;
   meuId: string | null;
+  estreita: boolean;
 }) {
   const nome = nomeDaConversa(c);
   const espera = esperandoHaMs(c, agoraMs);
@@ -372,7 +381,8 @@ function Item({
         scroll={false}
         aria-current={ativa ? 'true' : undefined}
         className={cn(
-          'relative flex gap-3 border-b border-neutral-100 px-4 py-3.5 transition-colors',
+          'relative flex border-b border-neutral-100 transition-colors',
+          estreita ? 'gap-2.5 px-3.5 py-3' : 'gap-3 px-4 py-3.5',
           ativa ? 'bg-neutral-50' : 'hover:bg-neutral-50',
         )}
       >
@@ -381,7 +391,8 @@ function Item({
         )}
         <span
           className={cn(
-            'grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold',
+            'grid shrink-0 place-items-center rounded-full text-sm font-semibold',
+            estreita ? 'size-9' : 'size-10',
             ativa ? 'bg-neutral-900 text-white' : 'bg-neutral-200 text-neutral-700',
           )}
           aria-hidden

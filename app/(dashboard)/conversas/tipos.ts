@@ -1,6 +1,7 @@
 import { nomeLegivel } from '@/lib/whatsapp/filtros-conversas';
 import type { AutorMensagem, ConversaResumo } from '@/lib/whatsapp/conversas';
 import type { DadosColetados } from '@/lib/whatsapp/robo/schema';
+import type { OperacaoDaFase } from '@/lib/crm/checklist-fase';
 
 export type ConversaLinha = Omit<ConversaResumo, 'ultima'> & {
   telefone: string;
@@ -36,6 +37,14 @@ export type MensagemLinha = {
   autor_usuario: { nome: string | null } | null;
 };
 
+/** A operação do credor: o que o checklist lê e o que o resumo mostra. */
+export type OperacaoAberta = OperacaoDaFase & {
+  valor_total: number | string | null;
+  numero_processo: string | null;
+  tribunal: string | null;
+  ente_devedor: { nome: string } | null;
+};
+
 /** Painel da direita: o credor da conversa aberta, como está no CRM. */
 export type CredorContexto = {
   id: string;
@@ -48,6 +57,8 @@ export type CredorContexto = {
   valor_processo: number | null;
   valor_proposta_indicativa: number | null;
   operacao_id: string | null;
+  /** Nula sem operação, ou se ela é de outra pessoa. */
+  operacao: OperacaoAberta | null;
   /** Retornos em aberto (tarefas pendentes do credor). */
   retornos: { id: string; titulo: string; prazo: string | null }[];
   processo: {

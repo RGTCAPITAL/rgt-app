@@ -12,6 +12,7 @@ import {
   type ProcessoDoBanco,
 } from '@/lib/operacoes/dados-do-banco';
 import type { Esfera } from '@/lib/tribunais';
+import type { DadosColetados } from '@/lib/whatsapp/robo/schema';
 
 type Search = { lead_id?: string };
 
@@ -38,6 +39,23 @@ async function processosDoCredor(leadId: string): Promise<ProcessoDoBanco[]> {
   } catch {
     return [];
   }
+}
+
+/**
+ * O estado civil que o credor contou na conversa, para não perguntar de novo.
+ * A RLS já limita às conversas que a pessoa pode ver.
+ */
+async function estadoCivilDaConversa(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  leadId: string,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from('whatsapp_conversas')
+    .select('dados_coletados')
+    .eq('lead_id', leadId)
+    .order('updated_at', { ascending: false })
+    .returns<{ dados_coletados: DadosColetados | null }[]>();
+  return data?.find((c) => c.dados_coletados?.estado_civil)?.dados_coletados?.estado_civil ?? null;
 }
 
 export default async function NovaOperacaoPage({
@@ -105,6 +123,11 @@ export default async function NovaOperacaoPage({
         id: lead.id,
         nome: lead.nome,
         cpf: (lead.cpf_cnpj ?? '').length === 11 ? (lead.cpf_cnpj ?? '') : '',
+        // O parceiro externo segue com a ficha de sempre.
+        estadoCivil:
+          usuario?.perfil?.slug === 'broker'
+            ? null
+            : await estadoCivilDaConversa(supabase, lead.id),
         ...dadosDoBanco({
           lead,
           processo: escolherProcesso(processos, lead.numero_processo),

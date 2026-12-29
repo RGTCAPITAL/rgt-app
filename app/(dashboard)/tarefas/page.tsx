@@ -9,6 +9,7 @@ import { hojeEmSaoPaulo } from '@/lib/datas';
 import { NOME_REGRA, type ChaveRegra } from '@/lib/regras/decidir';
 import { tarefasDaTela } from '@/lib/tarefas/da-tela';
 import { separarLinks } from '@/lib/tarefas/links';
+import { TAREFA } from '@/lib/fluxo/passagens';
 import { ConcluirRetorno } from './concluir-retorno';
 
 type SearchParams = { status?: string };
@@ -100,6 +101,29 @@ export default async function TarefasPage({
     comFiltro: Boolean(params.status),
   });
 
+  // "Pedir os documentos ao credor" abre a conversa dele, com o checklist do que
+  // falta ao lado. Sem conversa pelo número da RGT, segue abrindo a operação.
+  // O jurídico não entra em Conversas, e o parceiro externo fica como estava.
+  const paraPedir = ['juridico', 'broker'].includes(meuSlug)
+    ? []
+    : listaFinal.filter(
+        (t) =>
+          t.operacao &&
+          t.titulo.startsWith(TAREFA.pedirDocumentos) &&
+          (t.status === 'pendente' || t.status === 'em_andamento'),
+      );
+  const conversaDaOperacao = new Map<string, string>();
+  if (paraPedir.length > 0) {
+    const { data } = await supabase
+      .from('whatsapp_conversas')
+      .select('id, lead:leads!inner(operacao_id)')
+      .in('lead.operacao_id', [...new Set(paraPedir.map((t) => t.operacao!.id))])
+      .order('updated_at', { ascending: true })
+      .returns<{ id: string; lead: { operacao_id: string } }[]>();
+    for (const c of data ?? []) conversaDaOperacao.set(c.lead.operacao_id, c.id);
+  }
+  const pedeDocumento = new Set(paraPedir.map((t) => t.id));
+
   const abertas = listaFinal.filter((t) => t.status === 'pendente' || t.status === 'em_andamento');
   const atrasadas = abertas.filter((t) => estaAtrasada(t.prazo, t.status));
   const concluidas = listaFinal.filter((t) => t.status === 'concluida');
@@ -158,11 +182,17 @@ export default async function TarefasPage({
             const stat = STATUS_LABEL[t.status] ?? STATUS_LABEL.pendente;
             const atrasada = estaAtrasada(t.prazo, t.status);
             // Retorno de lead não tem operação: o link ia pra "/operacoes/" (quebrado).
-            const href = t.operacao
-              ? `/operacoes/${t.operacao.id}`
-              : t.lead
-                ? `/crm?lead=${t.lead.id}`
-                : '/crm';
+            const conversa =
+              t.operacao && pedeDocumento.has(t.id)
+                ? conversaDaOperacao.get(t.operacao.id)
+                : undefined;
+            const href = conversa
+              ? `/conversas?c=${conversa}`
+              : t.operacao
+                ? `/operacoes/${t.operacao.id}`
+                : t.lead
+                  ? `/crm?lead=${t.lead.id}`
+                  : '/crm';
             const aberta = t.status === 'pendente' || t.status === 'em_andamento';
             const temBotao = Boolean(t.lead && aberta);
             // Uma tarefa nasce de um disparo só (a RPC da 048 grava os dois juntos).
