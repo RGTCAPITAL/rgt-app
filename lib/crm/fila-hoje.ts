@@ -56,7 +56,12 @@ export type CredorHoje = {
   /** Tarefas mexidas nos últimos DIAS_DE_REGISTRO dias, de qualquer situação. */
   tarefas: readonly TarefaRegistrada[];
   /** A operação em que o credor virou, se a pessoa a enxerga. */
-  operacao: { id: string; etapa: string; espera: EsperaOperacao | null } | null;
+  operacao: {
+    id: string;
+    etapa: string;
+    precoAceito: boolean | null;
+    espera: EsperaOperacao | null;
+  } | null;
 };
 
 export type Grupo = 'agora' | 'operacoes' | 'novos' | 'retomar' | 'feitos';

@@ -157,6 +157,7 @@ export async function carregarHoje(
       operacao: l.operacao && {
         id: l.operacao.id,
         etapa: l.operacao.etapa_atual,
+        precoAceito: l.operacao.preco_aceito,
         espera: esperaDaOperacao(l.operacao, pessoaId),
       },
     });

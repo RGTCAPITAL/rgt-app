@@ -1,65 +1,71 @@
-import { PASSOS_REGUA, type Regua } from '@/lib/crm/regua';
+import { FASES } from '@/lib/crm/checklist-fase';
+import type { Regua } from '@/lib/crm/regua';
 import { TOPO } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 
 /**
- * A régua do credor, do primeiro contato até o pagamento (achado 5 do teste de
- * 22/12/2026). `ReguaMini` vai em cada linha da lista: barrinha, etapa e
- * porcentagem. `ReguaCompleta` vai no credor aberto e mostra o que falta.
+ * A régua do credor, do primeiro contato até o pagamento: cinco barrinhas,
+ * pintadas até a fase em que ele está. `ReguaMini` vai em cada linha da lista,
+ * com o nome da fase. `ReguaCompleta` vai no credor aberto, com o nome das cinco
+ * e a etapa exata.
  */
-
-/** "Em contato · 9%"; quem saiu do caminho mostra só a palavra. */
-const texto = (r: Regua) => (r.pct === null ? r.etapa : `${r.etapa} · ${r.pct}%`);
 
 const corDe = (r: Regua) => (r.situacao === 'finalizada' ? 'bg-green-600' : TOPO.crm);
 
-export function ReguaMini({ regua }: { regua: Regua }) {
+function Barrinha({ regua, fase, className }: { regua: Regua; fase: number; className: string }) {
+  const pintada = regua.fase !== null && fase <= regua.fase;
   return (
-    <span className="mt-1.5 flex items-center gap-2 text-xs text-neutral-700">
-      {regua.pct !== null && (
-        <span
-          aria-hidden
-          className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-neutral-200"
-        >
-          <span
-            className={cn('block h-full rounded-full', corDe(regua))}
-            style={{ width: `${regua.pct}%` }}
-          />
+    <span
+      aria-hidden
+      className={cn('block h-2 rounded-full', pintada ? corDe(regua) : 'bg-neutral-200', className)}
+    />
+  );
+}
+
+export function ReguaMini({ regua }: { regua: Regua }) {
+  const nome =
+    regua.situacao === 'andando' && regua.fase !== null ? FASES[regua.fase]!.nome : regua.etapa;
+  return (
+    <span className="mt-2 flex items-center gap-2.5 text-xs text-neutral-700">
+      {regua.fase !== null && (
+        <span className="flex shrink-0 gap-1">
+          {FASES.map((f, i) => (
+            <Barrinha key={f.chave} regua={regua} fase={i} className="w-5" />
+          ))}
         </span>
       )}
-      <span className="truncate tabular-nums">{texto(regua)}</span>
+      <span className="truncate">{nome}</span>
     </span>
   );
 }
 
 export function ReguaCompleta({ regua, className }: { regua: Regua; className?: string }) {
-  if (regua.pct === null)
+  if (regua.fase === null)
     return <p className={cn('text-sm font-medium text-neutral-800', className)}>{regua.etapa}</p>;
   return (
     <div className={className}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
-        <span className="font-semibold text-neutral-900 tabular-nums">{texto(regua)}</span>
+        <span className="font-semibold text-neutral-900">{regua.etapa}</span>
         {regua.proxima && <span className="text-neutral-600">Depois: {regua.proxima}</span>}
       </div>
-      <div aria-hidden className="mt-2 flex gap-1">
-        {PASSOS_REGUA.map((p, i) => (
-          <span
-            key={p.valor}
-            className={cn(
-              'h-2 min-w-0 flex-1 rounded-full',
-              i < regua.passo ? corDe(regua) : 'bg-neutral-200',
-              // A etapa em que está: contorno, porque ainda não terminou.
-              i === regua.passo && 'bg-white ring-2 ring-[#0e7c86] ring-inset',
-              // Um respiro separa o contato da operação.
-              p.valor === 'precificacao' && 'ml-2',
-            )}
-          />
+      <ol className="mt-2.5 grid grid-cols-5 gap-1.5 text-xs">
+        {FASES.map((f, i) => (
+          <li
+            key={f.chave}
+            aria-current={i === regua.fase && regua.situacao === 'andando' ? 'step' : undefined}
+          >
+            <Barrinha regua={regua} fase={i} className="w-full" />
+            <span
+              className={cn(
+                'mt-1.5 block leading-tight',
+                i === regua.fase ? 'font-semibold text-neutral-900' : 'text-neutral-600',
+              )}
+            >
+              {f.nome}
+            </span>
+          </li>
         ))}
-      </div>
-      <div aria-hidden className="mt-1 flex text-xs text-neutral-600">
-        <span className="flex-[4]">Contato</span>
-        <span className="flex-[7] pl-2">Operação</span>
-      </div>
+      </ol>
     </div>
   );
 }

@@ -202,6 +202,7 @@ describe('montarFila', () => {
         operacao: {
           id: `op-${id}`,
           etapa: 'due_diligence_juridica',
+          precoAceito: true,
           espera: espera ? { titulo: 'Responder o jurídico', detalhe: 'Falta a folha.' } : null,
         },
       });

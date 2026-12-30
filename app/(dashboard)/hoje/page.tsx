@@ -189,7 +189,7 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
       status: c.status,
       grupo: selecionado.grupo,
       motivo: selecionado.motivo,
-      regua: reguaDoCredor(c.status, c.operacao?.etapa),
+      regua: reguaDoCredor(c.status, c.operacao),
       feito: feito && {
         tipo: feito.tipo,
         texto: feito.texto,
@@ -235,7 +235,7 @@ export default async function HojePage({ searchParams }: { searchParams: Promise
     selo: i.selo,
     seloAlerta: i.seloAlerta,
     semTelefone: !i.credor.telefone,
-    regua: reguaDoCredor(i.credor.status, i.credor.operacao?.etapa),
+    regua: reguaDoCredor(i.credor.status, i.credor.operacao),
     feito: i.feito
       ? {
           tipo: i.feito.tipo,
