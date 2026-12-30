@@ -15,6 +15,7 @@ import {
   contaEmUso,
   contasNaTela,
   digitar,
+  enderecoEmUso,
   haMudanca,
   responder,
   salvo,
@@ -25,11 +26,13 @@ import {
   trocarPais,
   usarConta,
   usarEndereco,
+  usarEnderecoDoBanco,
   usarSugestao,
 } from '@/lib/cadastro/formulario';
 import type { Campo as CampoIA, Origem, Sugestao } from '@/lib/cadastro/juntar';
 import type { SituacaoIA } from '@/lib/cadastro/situacao';
 import { UFS } from '@/lib/certidoes/tipos';
+import type { EnderecoDoBanco } from '@/lib/contato/dados-para-cadastro';
 import { cn } from '@/lib/utils';
 import { salvarCedente, type DadosCedente } from './actions';
 import { ABAIXO_DA_FAIXA, FaixaIA, SeloConfira } from './faixa-ia';
@@ -59,6 +62,8 @@ export function FormCedente({
   inicial,
   gravado,
   doCrm,
+  mostraOrigem,
+  enderecos,
   ia,
   arquivos,
   podeEditar,
@@ -70,6 +75,10 @@ export function FormCedente({
   /** Só o que está no banco. O `inicial` traz também o que veio do CRM. */
   gravado: DadosCedente;
   doCrm: { telefone: string; email: string };
+  /** false = parceiro externo e jurídico: a tela é a de sempre. */
+  mostraOrigem: boolean;
+  /** Da busca de contato, enquanto não há endereço gravado. A pessoa escolhe. */
+  enderecos: EnderecoDoBanco[];
   /** null = sem IA para esta pessoa: a tela é a de sempre. */
   ia: SituacaoIA | null;
   /** Os que a IA lê. */
@@ -107,6 +116,7 @@ export function FormCedente({
 
   /** Pessoa jurídica preenche à mão: a IA não oferece nada. */
   const daIa = comIa && podeEditar && d.tipo_pessoa === 'fisica';
+  const daBusca = mostraOrigem && podeEditar && d.tipo_pessoa === 'fisica';
   // O que veio do CRM ainda não está gravado: conta para o botão, não para o aviso de sair.
   const alterado = comIa
     ? haMudanca(d, base.gravado)
@@ -234,7 +244,7 @@ export function FormCedente({
 
   /** O que vai embaixo do campo, fora do <label>. */
   const embaixo = (k: keyof DadosCedente, nota?: ReactNode) =>
-    daIa && (
+    daBusca && (
       <>
         {nota && (
           <div className="mt-1.5 flex flex-wrap items-center gap-x-1 text-sm text-neutral-700">
@@ -311,6 +321,8 @@ export function FormCedente({
     resultado: tela.resultado,
   });
   const contas = daIa ? contasNaTela(tela) : [];
+  // A conta de luz que a IA leu vale mais que a busca: não pergunta.
+  const ofertas = daBusca && !tela.origens.endereco ? enderecos : [];
   const temConta = Boolean(d.conta.trim() || d.pix_chave.trim());
 
   return (
@@ -487,10 +499,61 @@ export function FormCedente({
             </Secao>
 
             <Secao
-              id={comIa ? 'parte-endereco' : undefined}
+              id={comIa || ofertas.length > 0 ? 'parte-endereco' : undefined}
               titulo="Endereço residencial"
-              notas={notas(tela.origens.endereco)}
+              notas={
+                ofertas.some((e) => enderecoEmUso(d, e)) ? (
+                  <span className="text-neutral-700">
+                    <span aria-hidden>· </span>Veio do Banco de processos
+                  </span>
+                ) : (
+                  notas(tela.origens.endereco)
+                )
+              }
             >
+              {ofertas.length > 0 && (
+                <div className="mb-4 rounded-lg border border-sky-300 bg-sky-50 text-sm text-neutral-900">
+                  <p className="px-3 pt-3 pb-2 text-base font-semibold">
+                    {ofertas.length === 1
+                      ? 'O Banco de processos tem um endereço. O credor mora nele?'
+                      : `O Banco de processos tem ${ofertas.length} endereços. Em qual o credor mora?`}
+                  </p>
+                  <ul className="divide-y divide-sky-200">
+                    {ofertas.map((e) => (
+                      <li
+                        key={e.texto}
+                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2"
+                      >
+                        <span className="min-w-0 flex-1 basis-56 break-words">
+                          <span className="block font-semibold">
+                            {juntar(e.campos.logradouro, e.campos.numero, e.campos.complemento)}
+                          </span>
+                          {juntar(e.campos.bairro, `${e.campos.cidade}/${e.campos.uf}`)}
+                          {e.campos.cep && (
+                            <span className="whitespace-nowrap"> · CEP {e.campos.cep}</span>
+                          )}
+                        </span>
+                        {enderecoEmUso(d, e) ? (
+                          <EmUso />
+                        ) : (
+                          <Button
+                            variant="outline"
+                            className="h-11 px-4 font-semibold"
+                            aria-label={`Usar este endereço: ${e.texto}`}
+                            disabled={pending}
+                            onClick={() => {
+                              setTela((t) => usarEnderecoDoBanco(t, e));
+                              focar('parte-endereco');
+                            }}
+                          >
+                            Usar este endereço
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="grid gap-4 sm:grid-cols-3">
                 {campo('cep', 'CEP', { placeholder: '00000-000' })}
                 {campo('numero', 'Número')}
@@ -529,10 +592,7 @@ export function FormCedente({
                       confira={textoConfira(c.campos, c.confira)}
                     >
                       {contaEmUso(d, c) ? (
-                        <span className="inline-flex h-11 items-center gap-1.5 px-1 font-semibold text-green-700">
-                          <Check className="size-4" aria-hidden />
-                          Em uso
-                        </span>
+                        <EmUso />
                       ) : (
                         <Button
                           variant={contas.length > 1 || temConta ? 'outline' : 'default'}
@@ -650,6 +710,15 @@ function Campo({
     </div>
   );
 }
+
+const juntar = (...partes: string[]) => partes.filter(Boolean).join(', ');
+
+const EmUso = () => (
+  <span className="inline-flex h-11 items-center gap-1.5 px-1 font-semibold text-green-700">
+    <Check className="size-4" aria-hidden />
+    Em uso
+  </span>
+);
 
 /** O que a IA achou e a pessoa decide se usa. */
 function Oferta({

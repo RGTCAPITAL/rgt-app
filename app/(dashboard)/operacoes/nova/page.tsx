@@ -11,6 +11,7 @@ import {
   escolherProcesso,
   type ProcessoDoBanco,
 } from '@/lib/operacoes/dados-do-banco';
+import { dadosDaBuscaDoCredor } from '@/lib/contato/dados-do-credor';
 import type { Esfera } from '@/lib/tribunais';
 import type { DadosColetados } from '@/lib/whatsapp/robo/schema';
 
@@ -119,21 +120,29 @@ export default async function NovaOperacaoPage({
       if (!processos.length && usuario?.perfil?.slug === 'comercial') {
         processos = await processosDoCredor(lead.id);
       }
+      const banco = dadosDoBanco({
+        lead,
+        processo: escolherProcesso(processos, lead.numero_processo),
+        entes: entes ?? [],
+        podeMunicipal,
+      });
+      const cpfDoCrm = (lead.cpf_cnpj ?? '').length === 11 ? (lead.cpf_cnpj ?? '') : '';
+      const cpf = (banco.passo1.cedente_cpf ?? cpfDoCrm).replace(/\D/g, '');
+      // O parceiro externo segue com a ficha de sempre.
+      const [estadoCivil, busca] =
+        usuario?.perfil?.slug === 'broker'
+          ? [null, null]
+          : await Promise.all([
+              estadoCivilDaConversa(supabase, lead.id),
+              dadosDaBuscaDoCredor(lead.id, { nome: lead.nome, cpf }),
+            ]);
       leadInicial = {
         id: lead.id,
         nome: lead.nome,
-        cpf: (lead.cpf_cnpj ?? '').length === 11 ? (lead.cpf_cnpj ?? '') : '',
-        // O parceiro externo segue com a ficha de sempre.
-        estadoCivil:
-          usuario?.perfil?.slug === 'broker'
-            ? null
-            : await estadoCivilDaConversa(supabase, lead.id),
-        ...dadosDoBanco({
-          lead,
-          processo: escolherProcesso(processos, lead.numero_processo),
-          entes: entes ?? [],
-          podeMunicipal,
-        }),
+        cpf,
+        estadoCivil,
+        nascimento: busca?.nascimento ?? null,
+        ...banco,
       };
     }
   }

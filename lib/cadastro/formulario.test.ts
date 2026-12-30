@@ -7,6 +7,7 @@ import {
   contaEmUso,
   contasNaTela,
   digitar,
+  enderecoEmUso,
   haMudanca,
   responder,
   salvo,
@@ -17,6 +18,7 @@ import {
   trocarPais,
   usarConta,
   usarEndereco,
+  usarEnderecoDoBanco,
   usarSugestao,
   type Tela,
 } from './formulario';
@@ -308,6 +310,34 @@ describe('os botões', () => {
     expect(t.confira).toEqual(['numero']);
   });
 
+  it('endereço do Banco: troca o que havia, sem sobrar pedaço nem a nota da IA', () => {
+    const daBusca = {
+      texto: 'AV BRASIL, 200 - PINA, RECIFE/PE',
+      campos: {
+        cep: '',
+        logradouro: 'AV BRASIL',
+        numero: '200',
+        complemento: '',
+        bairro: 'PINA',
+        cidade: 'RECIFE',
+        uf: 'PE',
+      },
+    };
+    const t = chega(telaInicial(dados({ telefone: '82' })), {
+      campos: CASA,
+      origens: { endereco: [origem('luz')] },
+      confira: ['cep'],
+    });
+    expect(enderecoEmUso(t.d, daBusca)).toBe(false);
+    const n = usarEnderecoDoBanco(t, daBusca);
+    expect(n.d).toEqual(dados({ telefone: '82', ...daBusca.campos }));
+    expect(enderecoEmUso(n.d, daBusca)).toBe(true);
+    expect(n.origens.endereco).toBeUndefined();
+    expect(n.confira).toEqual([]);
+    expect(n.pelaIa).toEqual({});
+    // Mexeu num campo: já não é o endereço que veio do Banco.
+    expect(enderecoEmUso(digitar(n, 'numero', '201').d, daBusca)).toBe(false);
+  });
   it('uma conta: usou, o quadro some. Duas: a escolhida fica marcada até salvar', () => {
     const [a, b] = [conta('111', { confira: ['conta'] }), conta('222')];
     const uma = usarConta(chega(telaInicial(dados()), { contas: [a] }), a);

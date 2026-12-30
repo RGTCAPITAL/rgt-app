@@ -9,6 +9,7 @@ import { hojeEmSaoPaulo } from '@/lib/datas';
 import { juditConfigurada } from '@/lib/judit/client';
 import type { RedFlag } from '@/lib/judit/types';
 import { dadosParaPuxar } from '@/lib/certidoes/carregar';
+import { dadosDaBuscaDoCredor } from '@/lib/contato/dados-do-credor';
 import { documentosSemPapel } from '@/lib/certidoes/situacao';
 import { carregarContextoFluxo } from '@/lib/fluxo/carregar';
 import { podeFazer } from '@/lib/fluxo/passagens';
@@ -92,10 +93,10 @@ export default async function DocumentosPage({
         .maybeSingle<LinhaCedente>(),
       supabase
         .from('leads')
-        .select('telefone, email')
+        .select('id, telefone, email')
         .eq('operacao_id', id)
         .limit(1)
-        .maybeSingle<{ telefone: string | null; email: string | null }>(),
+        .maybeSingle<{ id: string; telefone: string | null; email: string | null }>(),
       supabase
         .from('usuarios')
         .select('perfil:perfis(slug)')
@@ -138,8 +139,18 @@ export default async function DocumentosPage({
     telefone: cedente?.telefone ?? doCrm.telefone,
     email: cedente?.email ?? doCrm.email,
   };
+  // A busca de contato traz vários endereços: oferece enquanto não há um gravado.
+  // Só a UF não conta: o "Puxar certidões" pode ter posto. O parceiro externo e o
+  // jurídico seguem com a tela de sempre.
+  const daEquipe = usaIaCadastro(role);
+  const semEndereco = !(gravado.logradouro || gravado.bairro || gravado.cidade || gravado.cep);
+  const enderecos =
+    daEquipe && semEndereco && lead
+      ? (await dadosDaBuscaDoCredor(lead.id, { nome: op.cedente_nome, cpf: op.cedente_cpf ?? '' }))
+          .enderecos
+      : [];
   // null = a IA está desligada, ou não é para esta pessoa: a tela é a de sempre.
-  const usaIa = usaIaCadastro(role) && gravado.tipo_pessoa === 'fisica';
+  const usaIa = daEquipe && gravado.tipo_pessoa === 'fisica';
   const paraLer = usaIa ? documentosQueALe(op.id, documentos) : [];
   const ia = usaIa ? await situacaoNaTela(paraLer) : null;
 
@@ -163,7 +174,7 @@ export default async function DocumentosPage({
         <PainelDocumentos
           // O "Abrir" do aviso leva à etapa certa mesmo com esta tela já aberta. Para quem
           // usa a IA o painel não é refeito: o que está escrito no formulário continua.
-          key={usaIaCadastro(role) ? 'ia' : pedido}
+          key={daEquipe ? 'ia' : pedido}
           pedido={pedido}
           operacaoId={op.id}
           blocos={blocos}
@@ -198,6 +209,8 @@ export default async function DocumentosPage({
               podeEditar={['admin', 'gestao', 'juridico', 'broker', 'comercial'].includes(role)}
               gravado={gravado}
               doCrm={doCrm}
+              mostraOrigem={daEquipe}
+              enderecos={enderecos}
               ia={ia}
               arquivos={ia ? paraLer : []}
             />

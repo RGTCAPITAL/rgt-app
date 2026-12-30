@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { levarContatoAoCrm } from './levar-ao-crm';
 
-type Lead = { id: string; telefone: string | null; cpf_cnpj: string | null };
+type Lead = {
+  id: string;
+  telefone: string | null;
+  cpf_cnpj: string | null;
+  email?: string | null;
+};
 
 /** Banco falso: só o que levarContatoAoCrm usa. */
 function banco(buscas: object[], leads: Lead[]) {
@@ -98,5 +103,29 @@ describe('levarContatoAoCrm', () => {
     );
     await levarContatoAoCrm(sb, ['p1']);
     expect(updates).toEqual([]);
+  });
+  describe('e-mail', () => {
+    const comEmail = busca({ resultado: { emails: [{ email: 'a@x.com' }, { email: 'b@x.com' }] } });
+    const lead = { id: 'l1', telefone: null, cpf_cnpj: null };
+
+    it('vai junto com o telefone: o primeiro da busca', async () => {
+      const { sb, updates } = banco([comEmail], [lead]);
+      await levarContatoAoCrm(sb, ['p1']);
+      expect(updates[0].mudar).toEqual({
+        telefone: '11900000002',
+        cpf_cnpj: '52998224725',
+        email: 'a@x.com',
+      });
+    });
+    it('não troca o que alguém já pôs', async () => {
+      const { sb, updates } = banco([comEmail], [{ ...lead, email: 'certo@x.com' }]);
+      await levarContatoAoCrm(sb, ['p1']);
+      expect(updates[0].mudar).not.toHaveProperty('email');
+    });
+    it('quem mandou foi o parceiro externo: fica como sempre foi', async () => {
+      const { sb, updates } = banco([comEmail], [lead]);
+      await levarContatoAoCrm(sb, ['p1'], { email: false });
+      expect(updates[0].mudar).toEqual({ telefone: '11900000002', cpf_cnpj: '52998224725' });
+    });
   });
 });

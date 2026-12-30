@@ -8,11 +8,14 @@ type Busca = BuscaGravada & { prospeccao_id: string; created_at: string };
  * O processo virou credor no CRM (Distribuir ou Mandar pro CRM): o contato já
  * achado vai junto, pra o estagiário abrir e ligar. Só o que veio pelo CPF e
  * de credor vivo: achado pelo nome pode ser homônimo, fica no painel pra conferir.
- * Não sobrescreve telefone nem CPF que alguém já pôs.
+ * O e-mail acompanha o telefone. Não sobrescreve o que alguém já pôs.
+ *
+ * @param o.email  false = quem mandou foi o parceiro externo, que segue como era.
  */
 export async function levarContatoAoCrm(
   sb: SupabaseClient,
   prospeccaoIds: string[],
+  o: { email: boolean } = { email: true },
 ): Promise<number> {
   if (prospeccaoIds.length === 0) return 0;
   const { data: buscas } = await sb
@@ -38,13 +41,17 @@ export async function levarContatoAoCrm(
     if (!proc) continue;
     const { data: leads } = await sb
       .from('leads')
-      .select('id, telefone, cpf_cnpj')
+      .select('id, telefone, cpf_cnpj, email')
       .eq('numero_processo', proc.numero_processo)
-      .returns<{ id: string; telefone: string | null; cpf_cnpj: string | null }[]>();
+      .returns<
+        { id: string; telefone: string | null; cpf_cnpj: string | null; email: string | null }[]
+      >();
     for (const lead of leads ?? []) {
       const mudar: Record<string, string> = {};
       if (!lead.telefone) mudar.telefone = melhor.numero;
       if (!lead.cpf_cnpj && b.resultado?.cpf) mudar.cpf_cnpj = b.resultado.cpf;
+      const email = o.email && b.resultado?.emails?.[0]?.email;
+      if (!lead.email && email) mudar.email = email;
       if (Object.keys(mudar).length === 0) continue;
       const { error } = await sb.from('leads').update(mudar).eq('id', lead.id);
       if (error) console.error('[contato] não levou ao CRM:', error.message);

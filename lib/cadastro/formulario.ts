@@ -10,6 +10,7 @@ import type {
   Proposta,
   Sugestao,
 } from './juntar';
+import type { EnderecoDoBanco } from '@/lib/contato/dados-para-cadastro';
 import { BLOCOS, oQueGravar } from './mudancas';
 import type { Falha } from './situacao';
 
@@ -256,6 +257,13 @@ export function usarEndereco(t: Tela, a: Aviso): Tela {
   return { ...nova, avisos: t.avisos.filter((o) => o !== a) };
 }
 
+/** Um dos endereços da busca de contato: troca inteiro, e o que a IA disse do outro não vale mais. */
+export const usarEnderecoDoBanco = (t: Tela, e: EnderecoDoBanco): Tela => ({
+  ...usar(t, e.campos, [], undefined),
+  // Quem escolheu foi a pessoa, não a IA.
+  pelaIa: Object.fromEntries(Object.entries(t.pelaIa).filter(([k]) => !(k in e.campos))),
+});
+
 export function responder(t: Tela, valor: Pergunta['opcoes'][number]['valor']): Tela {
   if (!t.pergunta) return t;
   const nova = {
@@ -310,6 +318,7 @@ const naTela = (d: DadosCedente, campos: Campos) =>
   chavesDe(campos).every((k) => d[k].trim() === campos[k]);
 
 export const contaEmUso = (d: DadosCedente, c: ContaOferecida) => naTela(d, c.campos);
+export const enderecoEmUso = (d: DadosCedente, e: EnderecoDoBanco) => naTela(d, e.campos);
 
 /** Some a sugestão que já é o que está escrito. */
 export const sugestoesDe = (t: Tela, onde: Sugestao['onde']) =>

@@ -160,13 +160,13 @@ export async function descartarProspeccao(
 }
 
 /**
- * O que a Rita já sabe vai junto pro cartão: telefone e CPF achados, e o
+ * O que a Rita já sabe vai junto pro cartão: telefone, e-mail e CPF achados, e o
  * devedor e o valor que ela leu no processo. O credor já foi criado, então uma
  * falha aqui vai pro log e não desfaz a distribuição.
  */
-async function completarNoCrm(ids: string[]) {
+async function completarNoCrm(ids: string[], o = { email: true }) {
   const sb = servicoContato();
-  await levarContatoAoCrm(sb, ids).catch((e) => console.error('[contato] levar ao CRM:', e));
+  await levarContatoAoCrm(sb, ids, o).catch((e) => console.error('[contato] levar ao CRM:', e));
   await levarLeituraAoCrm(sb, ids).catch((e) => console.error('[triagem] levar ao CRM:', e));
 }
 
@@ -211,7 +211,7 @@ export async function virarLead(
 
   if (error) return { ok: false, error: error.message };
   if (!leadId) return { ok: false, error: 'Não foi possível criar o lead.' };
-  await completarNoCrm([prospeccaoId]);
+  await completarNoCrm([prospeccaoId], { email: auth.role !== 'broker' });
 
   revalidatePath('/admin/prospeccao');
   revalidatePath('/crm');

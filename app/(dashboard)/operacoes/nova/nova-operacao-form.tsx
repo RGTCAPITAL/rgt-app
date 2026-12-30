@@ -55,9 +55,12 @@ type EnteDevedor = {
 export type LeadInicial = {
   id: string;
   nome: string;
+  /** Só números. */
   cpf: string;
   /** Respondido na página Conversas, no checklist da fase Qualificar. */
   estadoCivil: string | null;
+  /** Da busca de contato, feita com o `cpf` acima. */
+  nascimento: string | null;
 } & Partial<DadosDoBanco>;
 
 type Props = {
@@ -208,9 +211,10 @@ export function NovaOperacaoForm({
       ? {
           ...initialStep1,
           cedente_nome: leadInicial.nome,
+          cedente_data_nascimento: leadInicial.nascimento ?? '',
           cedente_estado_civil: leadInicial.estadoCivil ?? '',
           ...leadInicial.passo1,
-          cedente_cpf: fmtCPF(leadInicial.passo1?.cedente_cpf ?? leadInicial.cpf),
+          cedente_cpf: fmtCPF(leadInicial.cpf),
         }
       : { ...initialStep1, ...correcao?.inicial.s1 },
   );
@@ -234,8 +238,23 @@ export function NovaOperacaoForm({
   // credor (achado 9 do teste de 22/12). A marca some quando a pessoa edita o
   // campo ou quando a leitura do ofício o preenche.
   const [origemBanco, setOrigemBanco] = useState<Set<string>>(
-    () => new Set(Object.keys(leadInicial?.passo1 ?? {})),
+    () =>
+      new Set([
+        ...Object.keys(leadInicial?.passo1 ?? {}),
+        ...(leadInicial?.nascimento ? ['cedente_data_nascimento'] : []),
+      ]),
   );
+  /** O nascimento do Banco é de quem tem aquele CPF: trocou o CPF, sai; voltou, volta. */
+  const comNascimentoDoCpf = (s: Step1State): Step1State =>
+    origemBanco.has('cedente_data_nascimento')
+      ? {
+          ...s,
+          cedente_data_nascimento:
+            s.cedente_cpf.replace(/\D/g, '') === leadInicial?.cpf
+              ? (leadInicial.nascimento ?? '')
+              : '',
+        }
+      : s;
   const origemInicial: Origem = leadInicial?.veioDoBanco ? 'banco' : 'crm';
   /** Marca do campo: só enquanto ele continua com o valor que veio pronto. */
   const doBanco = (campo: string, valor: string): Origem | undefined =>
@@ -344,7 +363,7 @@ export function NovaOperacaoForm({
         next.tribunal = '';
         next.ente_devedor_id = '';
       }
-      return next;
+      return key === 'cedente_cpf' ? comNascimentoDoCpf(next) : next;
     });
     setErros((e) => ({ ...e, [key]: '' }));
     // Editou à mão: deixa de ser sugestão da IA.
@@ -383,7 +402,8 @@ export function NovaOperacaoForm({
           base.tribunal = '';
           base.ente_devedor_id = '';
         }
-        return { ...base, ...patch } as Step1State;
+        const next = { ...base, ...patch } as Step1State;
+        return 'cedente_cpf' in patch ? comNascimentoDoCpf(next) : next;
       });
     } else {
       setS2((prev) => ({ ...prev, ...patch }) as Step2State);
@@ -526,6 +546,11 @@ export function NovaOperacaoForm({
                   opcional
                   hint="Acima de 75 anos, pede laudo médico."
                   error={erros.cedente_data_nascimento}
+                  doBanco={
+                    origemBanco.has('cedente_data_nascimento') && s1.cedente_data_nascimento
+                      ? 'banco'
+                      : undefined
+                  }
                 />
                 <FieldSelect
                   label="Estado civil"
