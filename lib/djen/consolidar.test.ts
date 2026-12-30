@@ -117,6 +117,24 @@ describe('motivoNaoCredor', () => {
     );
   });
 
+  it('órgão, cartório e empresa sem LTDA no nome também não são o credor', () => {
+    for (const nome of [
+      'SÃO PAULO PREVIDÊNCIA - SPPREV',
+      'DEPARTAMENTO DE ESTRADAS E RODAGEM - DER',
+      'OFICIAL DE REGISTRO DE IMOVEIS TITULOS E DOCUMENTOS',
+      'ESCRITORIO CENTRAL DE ARRECADACAO E DISTRIBUICAO',
+      'ALFA COMERCIO DE PRODUTOS LIMITADA',
+      'CONSORCIO ALFA BETA',
+      'HOSPITAL ALFA SA - UNIDADE CENTRO',
+    ]) {
+      expect(motivoNaoCredor(nome), nome).not.toBeNull();
+    }
+    // Sobrenomes parecidos continuam sendo gente.
+    for (const nome of ['BRUNO CAMARA DE SOUZA', 'ANA DA ANUNCIACAO', 'CARLA ESCOLASTICA DE SA']) {
+      expect(motivoNaoCredor(nome), nome).toBeNull();
+    }
+  });
+
   it('Sá é sobrenome, não S.A.', () => {
     expect(motivoNaoCredor('PEDRO DE SÁ LOBO')).toBeNull();
     expect(motivoNaoCredor('PEDRO DE SA LOBO')).toBeNull();
