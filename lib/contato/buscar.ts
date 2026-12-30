@@ -56,34 +56,87 @@ export function contatoConfigurado(): boolean {
 /** Teto de buscas pagas por dia, do botão e do automático somados. */
 export const limiteDeBuscasDia = (): number => numeroDoAmbiente('CONTATO_LIMITE_DIA', 100);
 
-/** Entre o nome do credor e o CPF: se aparece isto, o CPF já é de outra pessoa. */
-const OUTRA_PESSOA = /ADVOGAD|\bOAB\b|\bADV\b|PERIT|CURADOR|REPRESENTAD|INVENTARIANTE|EM FAVOR D/;
+/**
+ * Só isto pode ficar entre o nome do credor e o CPF dele. Lista do que PODE, não
+ * do que não pode: a regra antiga só barrava "advogado", "perito" e parecidos, e
+ * o nome de outra pessoa sem rótulo passava. Palavra fora daqui = pode ser outra
+ * pessoa, e o CPF fica para a próxima fonte. Errar para menos custa uma consulta;
+ * errar para mais põe o estagiário para ligar para quem não é o credor.
+ */
+const PODE_FICAR_NO_MEIO: ReadonlySet<string> = new Set(
+  (
+    'CPF CNPJ MF CIC RG CI SSP SDS SJS SESP DETRAN IFP CTPS CNH NR NUM NUMERO SOB SOBRE COM DO DA DE DOS DAS NO NA OU EM AO ' +
+    'IDENTIDADE CARTEIRA CEDULA REGISTRO GERAL ORGAO EXPEDIDOR EXPEDIDA EMITIDA DOCUMENTO CADASTRO PESSOA PESSOAS FISICA FISICAS MINISTERIO FAZENDA RECEITA FEDERAL ' +
+    'INSCRITO INSCRITA INSCRICAO PORTADOR PORTADORA TITULAR ' +
+    'BENEFICIARIO BENEFICIARIA CREDOR CREDORA AUTOR AUTORA EXEQUENTE REQUERENTE RECLAMANTE ' +
+    'BRASILEIRO BRASILEIRA MAIOR CAPAZ SOLTEIRO SOLTEIRA CASADO CASADA VIUVO VIUVA DIVORCIADO DIVORCIADA SEPARADO SEPARADA JUDICIALMENTE UNIAO ESTAVEL CONVIVENTE ESTADO CIVIL ' +
+    'APOSENTADO APOSENTADA PENSIONISTA AGRICULTOR AGRICULTORA LAVRADOR LAVRADORA TRABALHADOR TRABALHADORA RURAL SERVIDOR SERVIDORA PUBLICO PUBLICA MUNICIPAL ESTADUAL PROFESSOR PROFESSORA DOMESTICA LAR MOTORISTA PEDREIRO COMERCIANTE AUTONOMO AUTONOMA MILITAR POLICIAL ' +
+    'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'
+  ).split(' '),
+);
+
+/** Papel de quem NÃO é o credor. */
+const PAPEL_DE_OUTRO =
+  'ADVOGAD[OA]S?|OAB|ADV|PATRON[OA]|PERIT[OA]S?|CURADOR[A]?|REPRESENTANTES?|PROCURADOR(?:A|ES)?|INVENTARIANTE|TUTOR[A]?|GENITOR[A]?|CESSIONARI[OA]';
+const RE_PAPEL_DE_OUTRO = new RegExp(`\\b(?:${PAPEL_DE_OUTRO})\\b`);
+/** "REPRESENTANTE DO(A) AUTOR: " ou "ADVOGADO " colado antes do nome. */
+const RE_PAPEL_ANTES_DO_NOME = new RegExp(
+  `\\b(?:${PAPEL_DE_OUTRO})(?:\\([AOS]+\\))*(?:\\s+D[OAE]S?(?:\\([AOS]+\\))*\\s+[A-Z]+(?:\\([AOS]+\\))*)?[\\s:.,-]*$`,
+);
+
+/** Entre o nome e o CPF só há qualificação ("brasileira, casada, CPF nº")? */
+function meioLimpo(meio: string, formatado: boolean): boolean {
+  if ((meio.match(/[A-Z]{2,}/g) ?? []).some((p) => !PODE_FICAR_NO_MEIO.has(p))) return false;
+  const cpfs = meio.match(/\bCPF\b/g)?.length ?? 0;
+  // Dois "CPF" no meio: o primeiro era o do credor, escondido ou com erro.
+  if (cpfs > 1) return false;
+  if (cpfs === 1) return !/\bCPF\b.*[\d*]/.test(meio);
+  // Sem a palavra CPF, 11 algarismos seguidos podem ser telefone ou conta.
+  return formatado && !/[\d*]/.test(meio);
+}
 
 /**
- * CPF do credor escrito no texto do Diário: o primeiro logo depois do nome
- * dele. CPF sozinho no texto não basta: em 18/12/2026 o único era o do
- * advogado (a decisão manda pagar os honorários a ele, com CPF).
+ * Acha o CPF do credor no texto do Diário (grátis). Só aceita o que vem escrito
+ * logo depois do nome dele, sem ninguém no meio. Na dúvida devolve null: nome
+ * com papel de representante ou advogado, dois CPFs para o mesmo nome, ou o
+ * mesmo CPF ligado a um advogado em outro trecho.
  */
 export function cpfNoTexto(texto: string, nomeCredor: string): string | null {
   const t = texto
     .replace(/<[^>]+>/g, ' ')
+    .replace(/&[a-z]+;|&#\d+;/gi, ' ')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toUpperCase()
     .replace(/\s+/g, ' ');
   const nome = nomeParaCredilink(nomeCredor);
   if (!nome) return null;
-  const achados: { cpf: string; pos: number }[] = [];
+
+  const achados: { cpf: string; pos: number; fim: number; formatado: boolean }[] = [];
   for (const m of t.matchAll(/\b(\d{3}\.?\d{3}\.?\d{3}-?\d{2})\b/g)) {
     const cpf = m[1].replace(/\D/g, '');
-    if (cpfValido(cpf)) achados.push({ cpf, pos: m.index ?? 0 });
+    if (cpfValido(cpf))
+      achados.push({ cpf, pos: m.index, fim: m.index + m[1].length, formatado: /\D/.test(m[1]) });
   }
+
+  const doCredor = new Set<string>();
   for (let p = t.indexOf(nome); p >= 0; p = t.indexOf(nome, p + 1)) {
     const fim = p + nome.length;
+    if (/[A-Z]/.test(t[p - 1] ?? ' ') || /[A-Z]/.test(t[fim] ?? ' ')) continue;
+    if (RE_PAPEL_ANTES_DO_NOME.test(t.slice(Math.max(0, p - 60), p))) return null;
     const perto = achados.find((x) => x.pos > p && x.pos - fim < 120);
-    if (perto && !OUTRA_PESSOA.test(t.slice(fim, perto.pos))) return perto.cpf;
+    if (perto && meioLimpo(t.slice(fim, perto.pos), perto.formatado)) doCredor.add(perto.cpf);
   }
-  return null;
+  if (doCredor.size !== 1) return null;
+
+  const [cpf] = doCredor;
+  const deOutro = achados.some((x, i) => {
+    if (x.cpf !== cpf) return false;
+    const antes = t.slice(Math.max(achados[i - 1]?.fim ?? 0, x.pos - 160), x.pos);
+    const depoisDoNome = antes.lastIndexOf(nome);
+    return RE_PAPEL_DE_OUTRO.test(depoisDoNome < 0 ? antes : antes.slice(depoisDoNome));
+  });
+  return deOutro ? null : cpf;
 }
 
 type Parte = { name?: string; person_type?: string; side?: string; main_document?: string };
@@ -124,6 +177,8 @@ export async function cpfNaJudit(
     for (const p of partesDoPayload(linha.payload_bruto)) {
       const doc = String(p.main_document ?? '').replace(/\D/g, '');
       if (doc.length !== 11 || !cpfValido(doc)) continue;
+      // A Judit lista os advogados junto com as partes, no mesmo lado do credor.
+      if (RE_PAPEL_DE_OUTRO.test(nomeParaCredilink(p.person_type ?? ''))) continue;
       const candidato = { cpf: doc, nome: nomeParaCredilink(p.name ?? '') };
       if (p.side && !/active|ativo|autor/i.test(p.side)) {
         // Quando quem recorre é o Estado, o credor vira o AGRAVADO/RECORRIDO:

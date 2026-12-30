@@ -30,6 +30,18 @@ describe('cpfNaJudit', () => {
   it('recurso do Estado: o credor é o agravado, do lado passivo', async () => {
     expect(await achar(parte('Passive', 'AGRAVADO'))).toBe(CPF);
   });
+  it('do lado ativo também não aceita advogado, representante nem perito', async () => {
+    for (const papel of [
+      'ADVOGADO',
+      'Advogada',
+      'REPRESENTANTE',
+      'PROCURADOR',
+      'CURADOR',
+      'PERITO',
+    ])
+      expect(await achar(parte('Active', papel))).toBeNull();
+    expect(await achar(parte('', 'ADVOGADO'))).toBeNull();
+  });
   it('do lado passivo não aceita outro nome, advogado nem réu', async () => {
     expect(await achar(parte('Passive', 'AGRAVADO', 'Maria de Teste Souza'))).toBeNull();
     expect(await achar(parte('Passive', 'ADVOGADO'))).toBeNull();

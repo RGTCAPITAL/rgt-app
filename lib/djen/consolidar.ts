@@ -88,17 +88,27 @@ const SEQUENCIA_NOME = `${PALAVRA}(?:(?: | - )(?:${PALAVRA}|\\(ESP[ÓO]LIO(?: DE
 const SUFIXO_ROTULO = '(?:\\((?:A|O|S|AS|OS|ES)\\))*(?:\\/[A-Z()]+)?';
 
 /**
+ * O rótulo não pode ser o complemento de outro papel: em "REPRESENTANTE DO(A)
+ * AUTOR: FULANA" e "Advogado do(a) EXEQUENTE: FULANO" quem vem depois é o
+ * representante ou o advogado, não a parte. Sem isso, com o autor de nome
+ * escondido, o representante virava o credor (TRF5, 30/12). "NOME DO
+ * EXEQUENTE:" é a parte mesmo, então continua valendo.
+ */
+const SEM_PAPEL_ANTES =
+  '(?<!(?<!\\bNOME(?:\\s+COMPLETO)?\\s+)\\b[Dd][OoAaEe][Ss]?(?:\\([AaOoSs]{1,2}\\))*\\s+)';
+
+/**
  * Rótulos de credor. Os longos aceitam vir colados na palavra anterior porque
  * o TRT19 às vezes perde o espaço ("ALAGOASAGRAVADOS:", "SANTOSRECORRIDO:");
  * AUTOR é curto demais pra isso ("COAUTOR").
  */
 const RE_CAB_CREDOR = new RegExp(
-  `(?:(?<![${MAI}${MIN}])AUTOR(?:A|ES|AS)?|EXEQUENTES?|RECLAMANTES?|REQUERENTES?)${SUFIXO_ROTULO}\\s*:\\s*(${SEQUENCIA_NOME})`,
+  `${SEM_PAPEL_ANTES}(?:(?<![${MAI}${MIN}])AUTOR(?:A|ES|AS)?|EXEQUENTES?|RECLAMANTES?|REQUERENTES?)${SUFIXO_ROTULO}\\s*:\\s*(${SEQUENCIA_NOME})`,
   'g',
 );
 
 const RE_CAB_RECURSO = new RegExp(
-  `(?:AGRAVAD[OA]S?|RECORRID[OA]S?)${SUFIXO_ROTULO}\\s*:\\s*(${SEQUENCIA_NOME})`,
+  `${SEM_PAPEL_ANTES}(?:AGRAVAD[OA]S?|RECORRID[OA]S?)${SUFIXO_ROTULO}\\s*:\\s*(${SEQUENCIA_NOME})`,
   'g',
 );
 
@@ -127,7 +137,8 @@ const RE_CAB_SEM_ROTULO = new RegExp(
  * como palavra inteira, senão "ANDREU" perderia o fim.
  */
 const RE_CAUDA = new RegExp(
-  `\\s*(?:(?<![${MAI}])(?:R[ÉE]US?|AUTOR(?:A|ES|AS)?|ADV\\.?|OAB|CPF|CNPJ|DRA?\\.?|PERIT[OA]S?)(?![${MAI}])` +
+  `\\s*(?:(?<![${MAI}])(?:R[ÉE]US?|AUTOR(?:A|ES|AS)?|ADV\\.?|OAB|CPF|CNPJ|DRA?\\.?|PERIT[OA]S?` +
+    `|REPRESENTANTES?|REPRESENTAD[OA]S?|ASSISTID[OA]S?|CURADORA?|TUTORA?|GENITORA?|POLO (?:ATIVO|PASSIVO))(?![${MAI}])` +
     `|ADVOGAD|EXECUTAD|EXEQUENT|AGRAVANT|AGRAVAD|RECORRENT|RECORRID|RECLAMAD|RECLAMANT|REQUERENT|REQUERID` +
     `|EMBARGANT|EMBARGAD|PROCESSO|RELATOR|PROCURADOR|DESTINAT[ÁA]RI|INTIMA[ÇC][ÃA]O|NOTIFICA[ÇC][ÃA]O|INTERESSAD|CUSTOS LEGIS)`,
 );

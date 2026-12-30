@@ -212,6 +212,54 @@ describe('escolherCredor', () => {
     expect(c.plurima).toBe(false);
   });
 
+  // Caso real do TRF5 (30/12): o autor vinha com o nome escondido e a regra lia
+  // só o "AUTOR:" de "REPRESENTANTE DO(A) AUTOR:". O representante virava credor.
+  it('autor com nome escondido: o representante dele não vira credor', () => {
+    const c = escolherCredor([
+      pub({
+        texto: `${CNJ_MASC} AUTOR: J. R. O. S. REPRESENTANTE do(a) AUTOR: HELENA PRADO COUTO Advogado do(a) AUTOR: RUI SALES MOTA - PE12345 RÉU: ${ESTADO}`,
+      }),
+    ]);
+    expect(c.nome).toBeNull();
+    expect(c.outros).toEqual([]);
+  });
+
+  it.each([
+    'REPRESENTANTE DO(A) AUTOR: HELENA PRADO COUTO',
+    'Advogado do(a) AUTOR: HELENA PRADO COUTO - PE12345',
+    'Advogados do(a) AUTORA: HELENA PRADO COUTO - PE12345',
+    'ADVOGADO DO EXEQUENTE: HELENA PRADO COUTO',
+    'CURADORA DA REQUERENTE: HELENA PRADO COUTO',
+    'Procurador(a) do(a) RECORRIDO: HELENA PRADO COUTO',
+  ])('"%s" não é o credor, nem entre os outros', (trecho) => {
+    const c = escolherCredor([
+      pub({ texto: `${CNJ_MASC} AUTOR: MARTA DE SOUZA LIMA ${trecho}  RÉU: ${ESTADO}` }),
+    ]);
+    expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+    expect(c.outros).toEqual([]);
+  });
+
+  it('corta "POLO PASSIVO", "REPRESENTANTES POLO ATIVO" e a curadora do fim do nome', () => {
+    for (const resto of [
+      `POLO PASSIVO:${ESTADO}`,
+      'REPRESENTANTES POLO ATIVO: RUI SALES MOTA - PE12345',
+      'CURADORA: HELENA PRADO COUTO',
+    ]) {
+      const c = escolherCredor([
+        pub({ texto: `${CNJ_MASC} EXEQUENTE: MARTA DE SOUZA LIMA ${resto}` }),
+      ]);
+      expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+      expect(c.outros).toEqual([]);
+    }
+  });
+
+  it('"NOME DO EXEQUENTE:" continua valendo como credor', () => {
+    const c = escolherCredor([
+      pub({ texto: `${CNJ_MASC} NOME DO EXEQUENTE: MARTA DE SOUZA LIMA  ` }),
+    ]);
+    expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+  });
+
   it('aceita rótulo colado na palavra anterior ("ALAGOASAGRAVADOS:")', () => {
     const pubs = [
       pub({
