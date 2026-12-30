@@ -4,7 +4,12 @@ import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } f
 import { ArrowLeft, ArrowRight, Check, Info, Send, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { criarOperacao } from './actions';
-import { limparRascunho, RASCUNHO_KEY } from './rascunho';
+import {
+  limparRascunho,
+  oficioDeOutroProcesso,
+  RASCUNHO_KEY,
+  type OficioDaFicha,
+} from './rascunho';
 import {
   ESFERAS,
   ESPECIES,
@@ -32,6 +37,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { ICONE } from '@/components/ui/tons';
 import { cn } from '@/lib/utils';
 import type { DadosDoBanco } from '@/lib/operacoes/dados-do-banco';
+import { descartarOficio } from './ia-actions';
 import { UploadOficio } from './upload-oficio';
 
 type EnteDevedor = {
@@ -162,6 +168,7 @@ type RascunhoStorage = {
   s1: Step1State;
   s2: Step2State;
   step: 1 | 2 | 3;
+  oficio?: OficioDaFicha | null;
 };
 
 function lerRascunho(): RascunhoStorage | null {
@@ -211,6 +218,8 @@ export function NovaOperacaoForm({
     leadInicial ? initialStep2 : { ...initialStep2, ...correcao?.inicial.s2 },
   );
   const [aceite, setAceite] = useState(false);
+  // O PDF que a IA leu. Mora aqui, e não no cartão do passo 1, que some nos outros.
+  const [oficio, setOficio] = useState<OficioDaFicha | null>(null);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erroServer, setErroServer] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -243,6 +252,7 @@ export function NovaOperacaoForm({
       setS1({ ...initialStep1, ...r.s1 });
       setS2({ ...initialStep2, ...r.s2 });
       setStep(r.step);
+      setOficio(r.oficio ?? null);
       toast.info(`Rascunho restaurado (${fmtRascunhoIdade(r.savedAt)})`, {
         description: 'Continue de onde parou.',
         action: {
@@ -257,21 +267,25 @@ export function NovaOperacaoForm({
   useEffect(() => {
     if (!rascunhoInicializado.current) return;
     const t = setTimeout(() => {
-      const isEmpty = !s1.cedente_nome && !s1.numero_processo && !s2.valor_principal;
+      const isEmpty = !s1.cedente_nome && !s1.numero_processo && !s2.valor_principal && !oficio;
       if (isEmpty) return;
       try {
         localStorage.setItem(
           RASCUNHO_KEY,
-          JSON.stringify({ savedAt: Date.now(), s1, s2, step } satisfies RascunhoStorage),
+          JSON.stringify({ savedAt: Date.now(), s1, s2, step, oficio } satisfies RascunhoStorage),
         );
       } catch {
         // ignore
       }
     }, RASCUNHO_DEBOUNCE_MS);
     return () => clearTimeout(t);
-  }, [s1, s2, step]);
+  }, [s1, s2, step, oficio]);
 
   function descartarRascunho() {
+    // Do aviso "Rascunho restaurado" a função é a da primeira tela, sem o estado de agora.
+    const guardado = oficio ?? lerRascunho()?.oficio;
+    if (guardado) void descartarOficio({ caminho: guardado.caminho }).catch(() => undefined);
+    setOficio(null);
     limparRascunho();
     setS1(initialStep1);
     setS2(initialStep2);
@@ -443,6 +457,7 @@ export function NovaOperacaoForm({
         step1: step1Payload,
         step2: s2,
         leadId: leadInicial?.id,
+        oficio: oficio ? { caminho: oficio.caminho, nome: oficio.nome } : undefined,
       });
       if (res && !res.ok) {
         setErroServer(res.error);
@@ -467,7 +482,12 @@ export function NovaOperacaoForm({
       {/* Fica só no passo 1: é ali que o ofício preenche a maior parte, e o
             painel de revisão precisa aparecer antes dos campos que ele altera. */}
       {step === 1 && !corrigindo && (
-        <UploadOficio iaConfigurada={iaConfigurada} onAplicar={aplicarDoOficio} />
+        <UploadOficio
+          iaConfigurada={iaConfigurada}
+          onAplicar={aplicarDoOficio}
+          arquivo={oficio}
+          onArquivo={setOficio}
+        />
       )}
 
       {step === 1 && (
@@ -831,10 +851,30 @@ export function NovaOperacaoForm({
             <Info className="size-4" />
             <AlertTitle>Documentos</AlertTitle>
             <AlertDescription className="text-neutral-700">
-              Depois de criar, anexe o <strong>ofício</strong> e os documentos na aba{' '}
-              <strong>Documentos</strong>.
+              {oficio ? (
+                <>
+                  O ofício <strong className="break-all">{oficio.nome}</strong> vai junto. Depois de
+                  criar, anexe os outros documentos na aba <strong>Documentos</strong>.
+                </>
+              ) : (
+                <>
+                  Depois de criar, anexe o <strong>ofício</strong> e os documentos na aba{' '}
+                  <strong>Documentos</strong>.
+                </>
+              )}
             </AlertDescription>
           </Alert>
+
+          {oficioDeOutroProcesso(oficio, s1.numero_processo) && (
+            <Alert variant="destructive">
+              <Info className="size-4" />
+              <AlertTitle>O ofício parece ser de outro processo</AlertTitle>
+              <AlertDescription>
+                Nele está o número {oficio?.numero}. Se for o arquivo errado, volte ao passo 1 e
+                troque.
+              </AlertDescription>
+            </Alert>
+          )}
 
           <Card>
             <CardHeader>

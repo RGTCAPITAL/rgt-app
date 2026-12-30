@@ -7,11 +7,14 @@ import { montarLinha } from './linha';
 import { erroNoCpf, step1Schema, step2Schema } from './schemas';
 import { cancelarRetornosAutomaticos } from '@/lib/crm/retornos-automaticos';
 import { avisarOperacaoNova } from '@/lib/avisos/gravar';
+import { guardarOficioNaOperacao } from '@/lib/documentos/oficio-lido';
 
 type PayloadNovaOperacao = {
   step1: Record<string, unknown>;
   step2: Record<string, unknown>;
   leadId?: string;
+  /** O PDF que a IA leu, à espera da operação (lib/documentos/oficio-lido.ts). */
+  oficio?: { caminho: string; nome: string };
 };
 
 export type CriarOperacaoResult = { ok: true; id: string } | { ok: false; error: string };
@@ -97,14 +100,26 @@ export async function criarOperacao(payload: PayloadNovaOperacao): Promise<Criar
   // teste de 22/12: a operação nascia em Precificação sem ninguém saber).
   // Antes do redirect, que lança erro de propósito; e fora de try, porque
   // avisarOperacaoNova nunca lança: falha só vai para o log.
-  await avisarOperacaoNova({
-    operacaoId: nova.id,
-    credor: insertRow.cedente_nome,
-    valor: linha.valor_total,
-    criadorId: user.id,
-    criadorNome: usuarioComPerfil.nome,
-  });
+  // O ofício segue a mesma regra: guardarOficioNaOperacao também nunca lança.
+  const [oficioFoi] = await Promise.all([
+    payload.oficio && !isBroker
+      ? guardarOficioNaOperacao({
+          supabase,
+          userId: user.id,
+          operacaoId: nova.id,
+          oficio: payload.oficio,
+        })
+      : null,
+    avisarOperacaoNova({
+      operacaoId: nova.id,
+      credor: insertRow.cedente_nome,
+      valor: linha.valor_total,
+      criadorId: user.id,
+      criadorNome: usuarioComPerfil.nome,
+    }),
+  ]);
 
   revalidatePath('/operacoes');
-  redirect(`/operacoes/${nova.id}?nova=1`);
+  const oficio = oficioFoi === null ? '' : `&oficio=${oficioFoi ? 'sim' : 'nao'}`;
+  redirect(`/operacoes/${nova.id}?nova=1${oficio}`);
 }

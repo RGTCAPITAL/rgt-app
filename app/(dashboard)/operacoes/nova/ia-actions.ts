@@ -15,34 +15,24 @@ import {
   rascunhoEhDoUsuario,
   tipoPelosBytes,
 } from '@/lib/documentos/arquivo';
+import { limparRascunhosDe } from '@/lib/documentos/oficio-lido';
 
-export type ExtrairResult =
+/** `guardado`: o PDF ficou esperando a operação nascer (lib/documentos/oficio-lido.ts). */
+export type ExtrairResult = { guardado?: string } & (
   | { ok: true; revisao: RevisaoOficio; custoTokens: { entrada: number; saida: number } }
-  | { ok: false; error: string };
+  | { ok: false; error: string }
+);
 
 /** Mesmos perfis de antes. A leitura custa dinheiro: confere ANTES de gastar. */
 const PODE_LER = ['admin', 'gestao', 'juridico', 'broker', 'comercial'] as const;
 const SEM_IA = 'Leitura automática do ofício indisponível no momento. Preencha à mão.';
 const FALHOU = 'Falha ao ler o documento. Tente de novo.';
-/** Rascunho esquecido (a tela fechou no meio) sai no próximo envio da pessoa. */
-const RASCUNHO_VALE_MS = 60 * 60_000;
 
 type Servico = ReturnType<typeof createServiceClient>;
 
 function erroTamanhoOficio(bytes: number): string | null {
   const erro = erroDeTamanho(bytes, TAMANHO_MAX_BYTES);
   return erro && bytes > TAMANHO_MAX_BYTES ? `${erro} Envie só as páginas do ofício.` : erro;
-}
-
-async function limparRascunhosVelhos(sb: Servico, userId: string): Promise<void> {
-  const pasta = `rascunhos/${userId}`;
-  const { data, error } = await sb.storage.from(BUCKET_DOCUMENTOS).list(pasta, { limit: 100 });
-  if (error) return;
-  const antes = Date.now() - RASCUNHO_VALE_MS;
-  const velhos = data
-    .filter((f) => f.created_at && Date.parse(f.created_at) < antes)
-    .map((f) => `${pasta}/${f.name}`);
-  if (velhos.length > 0) await sb.storage.from(BUCKET_DOCUMENTOS).remove(velhos);
 }
 
 /**
@@ -63,7 +53,7 @@ export async function prepararLeituraOficio(entrada: {
     const sb = createServiceClient();
     const { data, error } = await sb.storage.from(BUCKET_DOCUMENTOS).createSignedUploadUrl(caminho);
     if (error) throw error;
-    after(() => limparRascunhosVelhos(sb, gate.userId).catch(() => undefined));
+    after(() => limparRascunhosDe(sb, gate.userId).catch(() => undefined));
     return { ok: true, caminho, token: data.token };
   } catch (e) {
     console.error('[oficio] não assinou o envio:', e);
@@ -73,7 +63,8 @@ export async function prepararLeituraOficio(entrada: {
 
 /**
  * Passo 2: lê o ofício que já está no Storage e devolve os campos pra revisão
- * humana. O arquivo sai do Storage logo depois, leia ou não.
+ * humana. O PDF fica guardado para a operação, mesmo se a IA falhar; sai logo
+ * depois se não for um ofício. O do parceiro externo sai sempre, como antes.
  *
  * Não grava nada. O retorno alimenta o painel de revisão do formulário; a
  * operação só nasce pelo `criarOperacao` de sempre, com os mesmos schemas.
@@ -98,7 +89,9 @@ export async function extrairDoOficio(entrada: { caminho: string }): Promise<Ext
     console.error('[oficio]', e);
     return { ok: false, error: FALHOU };
   }
+  let guardar = false;
   after(async () => {
+    if (guardar) return;
     const { error } = await sb.storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
     if (error) console.error('[oficio] rascunho ficou no Storage:', caminho, error.message);
   });
@@ -122,6 +115,8 @@ export async function extrairDoOficio(entrada: { caminho: string }): Promise<Ext
   if (tipoPelosBytes(buffer) !== 'application/pdf') {
     return { ok: false, error: 'Esse arquivo não é PDF. Envie o ofício em PDF.' };
   }
+  guardar = gate.role !== 'broker';
+  const guardado = guardar ? caminho : undefined;
 
   // A lista de entes vem do banco (com RLS do usuário) porque o resolver precisa
   // casar o nome lido no PDF com um id real — e a esfera do ente é o que define
@@ -139,6 +134,7 @@ export async function extrairDoOficio(entrada: { caminho: string }): Promise<Ext
     const revisao = montarRevisao(extracao, entes ?? []);
 
     if (!revisao.documentoReconhecido) {
+      guardar = false;
       return {
         ok: false,
         error:
@@ -148,12 +144,14 @@ export async function extrairDoOficio(entrada: { caminho: string }): Promise<Ext
     if (revisao.campos.length === 0) {
       return {
         ok: false,
+        guardado,
         error: 'A IA não conseguiu extrair nenhum campo utilizável deste documento.',
       };
     }
 
     return {
       ok: true,
+      guardado,
       revisao,
       custoTokens: { entrada: tokensEntrada, saida: tokensSaida },
     };
@@ -161,15 +159,29 @@ export async function extrairDoOficio(entrada: { caminho: string }): Promise<Ext
     if (e instanceof IAError) {
       console.error('[oficio] IA:', e.status ?? '', e.message);
       // Chave recusada: para a pessoa é "indisponível", sem detalhe de configuração.
-      if (e.status === 401 || e.status === 403) return { ok: false, error: SEM_IA };
-      if (e.status === 429) return { ok: false, error: e.message };
+      if (e.status === 401 || e.status === 403) return { ok: false, guardado, error: SEM_IA };
+      if (e.status === 429) return { ok: false, guardado, error: e.message };
       // Erro cru da API não é frase para a tela.
       if (e.status !== undefined || e.message.startsWith('Erro na API')) {
-        return { ok: false, error: FALHOU };
+        return { ok: false, guardado, error: FALHOU };
       }
-      return { ok: false, error: e.message };
+      return { ok: false, guardado, error: e.message };
     }
     console.error('Falha ao extrair ofício:', e);
-    return { ok: false, error: FALHOU };
+    return { ok: false, guardado, error: FALHOU };
+  }
+}
+
+/** A pessoa tirou o ofício da ficha (ou trocou de arquivo): apaga na hora. */
+export async function descartarOficio(entrada: { caminho: string }): Promise<void> {
+  const gate = await exigirPerfil(PODE_LER);
+  const caminho = String(entrada?.caminho ?? '');
+  if (!gate.ok || !rascunhoEhDoUsuario(caminho, gate.userId)) return;
+  try {
+    const { error } = await createServiceClient().storage.from(BUCKET_DOCUMENTOS).remove([caminho]);
+    if (error) throw error;
+  } catch (e) {
+    // A limpeza diária pega depois.
+    console.error('[oficio] não apagou o rascunho:', e instanceof Error ? e.message : e);
   }
 }

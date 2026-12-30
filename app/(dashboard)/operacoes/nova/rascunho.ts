@@ -1,6 +1,14 @@
 /** O rascunho de "Nova operação", guardado no navegador de quem preenche. */
 export const RASCUNHO_KEY = 'rgt:draft:nova-operacao';
 
+/** O PDF que a IA leu, à espera da operação no Storage. */
+export type OficioDaFicha = {
+  caminho: string;
+  nome: string;
+  /** Número do processo que a IA leu nele; null quando ela não leu. */
+  numero: string | null;
+};
+
 const digitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 
 /** localStorage pode não existir ou estar bloqueado: aí não há rascunho. */
@@ -23,4 +31,11 @@ export function limparRascunhoDe(numeroProcesso: string) {
   } catch {
     // ignore
   }
+}
+
+/** O ofício fala de outro processo? Sem um dos dois números, não dá para dizer. */
+export function oficioDeOutroProcesso(oficio: OficioDaFicha | null, numeroDaFicha: string) {
+  const lido = digitos(oficio?.numero);
+  const daFicha = digitos(numeroDaFicha);
+  return lido.length === 20 && daFicha.length === 20 && lido !== daFicha;
 }

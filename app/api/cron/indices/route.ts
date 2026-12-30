@@ -1,5 +1,6 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { autorizarCron as autorizar } from '@/lib/cron/autorizar';
+import { limparOficiosEsquecidos } from '@/lib/documentos/oficio-lido';
 import { createServiceClient } from '@/lib/supabase/service';
 import { sincronizarTodas, type ResultadoSync } from '@/lib/indices/sync';
 
@@ -88,6 +89,17 @@ async function sincronizar(req: Request): Promise<NextResponse> {
   if (!auth.ok) {
     return NextResponse.json({ erro: auth.erro }, { status: auth.status });
   }
+
+  // Carona num cron que já roda todo dia: apaga o ofício de quem desistiu da "Nova
+  // operação". Depois da resposta e sem lançar, para não mexer com os índices.
+  after(async () => {
+    try {
+      const apagados = await limparOficiosEsquecidos();
+      if (apagados > 0) console.log(`[cron/indices] ofícios esquecidos apagados: ${apagados}`);
+    } catch (e) {
+      console.error('[cron/indices] não limpou os ofícios esquecidos:', e);
+    }
+  });
 
   const hoje = new Date();
   const modo = escolherModo(req.url, hoje);

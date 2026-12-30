@@ -16,8 +16,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/indices/sync', () => ({ sincronizarTodas: vi.fn() }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: vi.fn(() => ({})) }));
+vi.mock('@/lib/documentos/oficio-lido', () => ({ limparOficiosEsquecidos: vi.fn(async () => 0) }));
+// O que a rota deixa para depois da resposta.
+const depois = vi.hoisted(() => [] as (() => Promise<void>)[]);
+vi.mock('next/server', async (original) => ({
+  ...(await original<typeof import('next/server')>()),
+  after: (f: () => Promise<void>) => void depois.push(f),
+}));
 
 const { sincronizarTodas } = await import('@/lib/indices/sync');
+const { limparOficiosEsquecidos } = await import('@/lib/documentos/oficio-lido');
 const { GET, POST } = await import('./route');
 
 const SEGREDO = 'f'.repeat(64);
@@ -231,5 +239,28 @@ describe('resposta', () => {
     expect(res.status).toBe(500);
     expect(texto).not.toContain('PGRST202');
     expect(JSON.parse(texto).erro).toBe('falha_na_sincronizacao');
+  });
+});
+
+describe('limpeza dos ofícios esquecidos', () => {
+  beforeEach(() => {
+    depois.length = 0;
+    vi.mocked(limparOficiosEsquecidos).mockClear();
+    vi.mocked(sincronizarTodas).mockResolvedValue(SUCESSO as never);
+  });
+
+  it('roda depois da resposta, e falha nela não muda o resultado dos índices', async () => {
+    vi.mocked(limparOficiosEsquecidos).mockRejectedValueOnce(new Error('Storage fora'));
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await GET(comBearer())).status).toBe(200);
+    expect(limparOficiosEsquecidos).not.toHaveBeenCalled();
+    await expect(depois[0]()).resolves.toBeUndefined();
+    expect(limparOficiosEsquecidos).toHaveBeenCalledOnce();
+    erro.mockRestore();
+  });
+
+  it('sem o segredo, não limpa nada', async () => {
+    expect((await GET(req())).status).toBe(401);
+    expect(depois).toHaveLength(0);
   });
 });

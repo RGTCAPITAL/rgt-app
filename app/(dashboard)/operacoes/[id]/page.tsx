@@ -136,7 +136,7 @@ export default async function OperacaoDetalhePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ nova?: string }>;
+  searchParams: Promise<{ nova?: string; oficio?: string }>;
 }) {
   const { id } = await params;
   const sp = await searchParams;
@@ -622,7 +622,9 @@ export default async function OperacaoDetalhePage({
 
   return (
     <div className="mx-auto max-w-6xl">
-      {sp.nova === '1' && <ToastNovaOperacao numeroProcesso={op.numero_processo} />}
+      {sp.nova === '1' && (
+        <ToastNovaOperacao numeroProcesso={op.numero_processo} oficio={sp.oficio} />
+      )}
 
       {/* Topo na cor de Operações: quem é, quanto vale, o processo. */}
       <SectionHero

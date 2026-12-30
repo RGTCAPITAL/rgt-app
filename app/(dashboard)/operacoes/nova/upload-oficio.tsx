@@ -5,7 +5,13 @@ import { toast } from 'sonner';
 import { Check, FileUp, Sparkles, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
-import { extrairDoOficio, prepararLeituraOficio, type ExtrairResult } from './ia-actions';
+import {
+  descartarOficio,
+  extrairDoOficio,
+  prepararLeituraOficio,
+  type ExtrairResult,
+} from './ia-actions';
+import type { OficioDaFicha } from './rascunho';
 import type { CampoRevisao, RevisaoOficio } from '@/lib/ia/resolver';
 import type { Confianca } from '@/lib/ia/schema';
 import {
@@ -21,7 +27,14 @@ type Props = {
   iaConfigurada: boolean;
   /** Merge no estado do passo correspondente. Devolve as chaves realmente aplicadas. */
   onAplicar: (passo: 1 | 2, patch: Record<string, string | boolean>) => void;
+  /** O PDF guardado, que vai junto quando a operação for criada. */
+  arquivo: OficioDaFicha | null;
+  onArquivo: (arquivo: OficioDaFicha | null) => void;
 };
+
+/** O número do processo que a IA leu no ofício. */
+const numeroLido = (r: RevisaoOficio) =>
+  String(r.campos.find((c) => c.id === 'numero_processo')?.patch.numero_processo ?? '') || null;
 
 /**
  * O PDF vai do navegador direto para o Storage (URL assinada) e a action lê de
@@ -55,7 +68,7 @@ const CONFIANCA_UI: Record<Confianca, { label: string; classe: string }> = {
   baixa: { label: 'baixa', classe: 'bg-red-50 text-red-700' },
 };
 
-export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
+export function UploadOficio({ iaConfigurada, onAplicar, arquivo, onArquivo }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   const [revisao, setRevisao] = useState<RevisaoOficio | null>(null);
@@ -63,7 +76,15 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
   const [aplicados, setAplicados] = useState<Set<string>>(new Set());
   const [conferiuValores, setConferiuValores] = useState(false);
 
+  function tirarArquivo() {
+    if (!arquivo) return;
+    onArquivo(null);
+    // Não espera: se falhar, a limpeza diária apaga.
+    void descartarOficio({ caminho: arquivo.caminho }).catch(() => undefined);
+  }
+
   function enviar(file: File) {
+    tirarArquivo();
     setRevisao(null);
     setAplicados(new Set());
     setConferiuValores(false);
@@ -72,8 +93,19 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
     startTransition(async () => {
       const res = await lerOficio(file);
       if (inputRef.current) inputRef.current.value = '';
+      if (res.guardado) {
+        onArquivo({
+          caminho: res.guardado,
+          nome: file.name.slice(-255),
+          numero: res.ok ? numeroLido(res.revisao) : null,
+        });
+      }
       if (!res.ok) {
-        toast.error(res.error);
+        toast.error(res.error, {
+          description: res.guardado
+            ? 'O ofício ficou guardado. Dá para preencher à mão.'
+            : undefined,
+        });
         setNomeArquivo(null);
         return;
       }
@@ -102,6 +134,7 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
   }
 
   function descartar() {
+    tirarArquivo();
     setRevisao(null);
     setNomeArquivo(null);
     setAplicados(new Set());
@@ -133,17 +166,22 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
             Preenchimento automático pelo ofício
           </div>
           <p className="mt-1 text-sm break-words text-neutral-700">
-            {nomeArquivo && !pending
-              ? nomeArquivo
-              : 'Envie o PDF e confira os campos antes de aplicar.'}
+            {(!pending && (arquivo?.nome ?? nomeArquivo)) ||
+              'Envie o PDF e confira os campos antes de aplicar.'}
           </p>
+          {arquivo && !pending && (
+            <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-green-700">
+              <Check className="size-4 shrink-0" aria-hidden />
+              Vai para Documentos quando a operação for criada.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
-          {revisao && (
+          {(revisao || arquivo) && !pending && (
             <Button type="button" variant="ghost" onClick={descartar}>
               <X className="size-4" />
-              Descartar leitura
+              {arquivo ? 'Tirar ofício' : 'Descartar leitura'}
             </Button>
           )}
           <input
@@ -163,7 +201,11 @@ export function UploadOficio({ iaConfigurada, onAplicar }: Props) {
             onClick={() => inputRef.current?.click()}
           >
             {pending ? <Spinner size={4} /> : <FileUp className="size-4" />}
-            {pending ? 'Lendo o documento…' : revisao ? 'Trocar arquivo' : 'Enviar ofício (PDF)'}
+            {pending
+              ? 'Lendo o documento…'
+              : revisao || arquivo
+                ? 'Trocar arquivo'
+                : 'Enviar ofício (PDF)'}
           </Button>
         </div>
       </div>
