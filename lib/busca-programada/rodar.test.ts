@@ -249,11 +249,11 @@ describe('voltaDaBusca', () => {
 
   it('vários assuntos e vários devedores: entra quem tem qualquer um deles', async () => {
     t.buscas_programadas[0].campos = campos({
-      devedores: ['inss', 'correios'],
+      devedores: ['inss', 'ensino'],
       assuntos: ['auxilio_acidente', 'trabalhista', 'nao_identificado'],
     });
     t.prospeccao_precatorios.push(
-      processo(4, { ente_devedor_nome: 'EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS' }),
+      processo(4, { ente_devedor_nome: 'UNIVERSIDADE FEDERAL DE TESTE' }),
       processo(5, { ente_devedor_nome: 'UNIÃO FEDERAL' }),
     );
     const ver = olhada({ p2: ['pensao'], p3: [], p4: ['trabalhista'] });
@@ -376,7 +376,6 @@ describe('quem deve', () => {
     ['UNIÃO FEDERAL (PGFN)', 'uniao'],
     ['INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS', 'inss'],
     ['AGêNCIA DO INSS DE CIDADE DE TESTE', 'inss'],
-    ['EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS', 'correios'],
     ['UNIVERSIDADE FEDERAL DE PERNAMBUCO - UFPE', 'ensino'],
     ['INSTITUTO FEDERAL DE EDUCACAO, CIENCIA E TECNOLOGIA', 'ensino'],
     ['INCRA', 'outros_federais'],
@@ -385,6 +384,16 @@ describe('quem deve', () => {
     expect(devedorDe(l(nome))).toBe(esperado);
     expect(DEVEDORES.some((d) => d.key === esperado)).toBe(true);
     expect(doDevedor(l(nome), [])).toBe(true);
+  });
+  it('Correios e CASAL a RGT não compra: nenhuma busca traz', () => {
+    const fora = [
+      l('EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS'),
+      l('COMPANHIA DE SANEAMENTO DE ALAGOAS', 'Estadual', 'TJAL'),
+    ];
+    for (const linha of fora) {
+      expect(devedorDe(linha)).toBeNull();
+      expect(doDevedor(linha, [])).toBe(false);
+    }
   });
   it('estado: só Alagoas; município e outro estado não', () => {
     expect(devedorDe(l('ESTADO DE ALAGOAS', 'Estadual', 'TJAL'))).toBe('alagoas');

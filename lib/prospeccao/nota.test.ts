@@ -54,7 +54,7 @@ describe('notaProcesso', () => {
     );
     // 25 + 20 + 10 + 15 + 10
     expect(n.nota).toBe(80);
-    expect(n.sinais.some((s) => s.texto === 'Paga até 2027')).toBe(true);
+    expect(n.sinais.some((s) => s.texto === 'Orçamento até 2027')).toBe(true);
   });
 
   it('alerta grave (vendido, pago, penhorado) zera e marca bloqueado', () => {

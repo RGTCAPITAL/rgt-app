@@ -15,12 +15,12 @@ import type { Fase } from '@/lib/triagem/olhada';
 /**
  * Quem deve. Todo processo que a RGT compra cai em exatamente um (devedorDe, em
  * rodar.ts): nenhum some da busca por falta de opção. Município e outros
- * estados ficam de fora porque a RGT não compra (Renato, 17/12/2026).
+ * estados ficam de fora porque a RGT não compra (Renato, 17/12/2026), e os
+ * Correios também (30/12/2026).
  */
 export const DEVEDORES = [
   { key: 'inss', grupo: 'Federal', rotulo: 'INSS' },
   { key: 'uniao', grupo: 'Federal', rotulo: 'União (AGU, Fazenda Nacional, ministérios)' },
-  { key: 'correios', grupo: 'Federal', rotulo: 'Correios' },
   { key: 'ensino', grupo: 'Federal', rotulo: 'Universidades e institutos federais' },
   {
     key: 'outros_federais',

@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { semVendidos } from '@/lib/conferencia/carregar';
-import { normalizarNome, soFiscalizaOuRepresenta } from '@/lib/djen/devedor-publico';
+import {
+  devedorQueNaoCompra,
+  normalizarNome,
+  soFiscalizaOuRepresenta,
+} from '@/lib/djen/devedor-publico';
 import { normalizarCnj } from '@/lib/djen/mappers';
 import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
@@ -63,6 +67,7 @@ export type Execucao = { id: string; buscaId: string; iniciadaEm: string; campos
 
 /** De quem é a dívida, em uma das opções da tela. null = a RGT não compra. */
 export function devedorDe(l: LinhaBanco): Devedor | null {
+  if (devedorQueNaoCompra(l.ente_devedor_nome)) return null;
   if (deAlagoas(l)) return 'alagoas';
   const nome = normalizarNome(l.ente_devedor_nome ?? '')
     .toUpperCase()
@@ -80,7 +85,6 @@ export function devedorDe(l: LinhaBanco): Devedor | null {
   // Ministério Público ou Defensoria guardados no lugar do devedor.
   if (soFiscalizaOuRepresenta(l.ente_devedor_nome)) return 'nao_identificado';
   if (l.esfera !== 'Federal') return null;
-  if (/CORREIOS|\bECT\b/.test(nome)) return 'correios';
   if (/UNIVERSIDADE|INSTITUTO FEDERAL|CENTRO FEDERAL DE EDUCACAO|COLEGIO PEDRO II/.test(nome))
     return 'ensino';
   return 'outros_federais';

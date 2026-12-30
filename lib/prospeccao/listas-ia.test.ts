@@ -120,6 +120,22 @@ describe('separarListas', () => {
     });
   });
 
+  it('Correios e CASAL não são compra: saem do "Vale ligar" mesmo já aprovados', () => {
+    const correios = 'Empresa Brasileira de Correios e Telégrafos (ECT), empresa pública federal';
+    const itens = separar(
+      [
+        leitura('a', { devedor: correios }),
+        leitura('b', { devedor: correios, decisao: 'CONFERIR' }),
+        leitura('c', { devedor: 'Companhia de Saneamento de Alagoas', esfera: 'estadual' }),
+        leitura('d'),
+      ],
+      { a: busca(), c: busca(), d: busca() },
+    );
+    expect(itens.map((i) => i.visao)).toEqual(['nao-serve', 'nao-serve', 'nao-serve', 'prontos']);
+    expect(itens[0].trava).toBe('Dívida dos Correios: hoje a RGT não compra.');
+    expect(itens[2].trava).toBe('Dívida da CASAL: a RGT não compra.');
+  });
+
   it('vale a última leitura, venha na ordem que vier', () => {
     const velha = leitura('a', { created_at: '2026-12-17T10:00:00Z' });
     const nova = leitura('a', { decisao: 'DESCARTAR' });

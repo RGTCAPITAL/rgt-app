@@ -514,6 +514,7 @@ export default async function OperacaoDetalhePage({
         cedenteCpf: op.cedente_cpf,
         numeroProcesso: op.numero_processo,
         enteDevedor: op.ente_devedor?.nome ?? null,
+        esfera: op.esfera,
         loa: op.loa,
         competencia: v.competencia,
         brutoAtualizado: v.total!,

@@ -1,4 +1,4 @@
-import { estadoPeloNome } from '@/lib/djen/devedor-publico';
+import { devedorQueNaoCompra, estadoPeloNome, NAO_COMPRA } from '@/lib/djen/devedor-publico';
 import type { Publicacao } from '@/lib/djen/types';
 import type { DecisaoIA, ResultadoTriagem } from './schema';
 
@@ -134,6 +134,7 @@ export function descartePorValorMedio(d: DecisaoIA): boolean {
     d.tipo !== 'nao_e_credito' &&
     referenciaDe(d.esfera) !== null &&
     !(d.esfera === 'estadual' && estadoPeloNome(d.devedor) === 'outro') &&
+    !devedorQueNaoCompra(d.devedor) &&
     !(d.valor_do_credor > 0 && d.valor_do_credor <= VALOR_PEQUENO)
   );
 }
@@ -190,7 +191,7 @@ export function bomPagoEmParte(d: DecisaoIA): boolean {
  * "Não serve" de um crédito que a IA mesma marcou como pago em parte, com
  * saldo a receber. Pela regra do Renato, quem decide é uma pessoa. Continua
  * "não serve" se a IA provou outro motivo que vale sozinho: município, outro
- * estado, devedor privado, RPV ou o que não é crédito. Saldo vendido, cedido ou
+ * estado, Correios, CASAL, devedor privado, RPV ou o que não é crédito. Saldo vendido, cedido ou
  * penhorado não é "pago em parte": a IA marca false (ver o schema).
  */
 export function descartePorPagoEmParte(d: DecisaoIA): boolean {
@@ -199,6 +200,7 @@ export function descartePorPagoEmParte(d: DecisaoIA): boolean {
     d.esfera === 'municipal' ||
     d.esfera === 'privada' ||
     (d.esfera === 'estadual' && estadoPeloNome(d.devedor) === 'outro') ||
+    devedorQueNaoCompra(d.devedor) !== null ||
     d.tipo === 'rpv' ||
     d.tipo === 'nao_e_credito';
   return !outroMotivo;
@@ -220,6 +222,8 @@ type Motivo = { texto: string; quem: 'juridico' | 'regra_da_rgt' };
  *     pequeno. Valor que não aparece (0) não segura nada: é pendência;
  *   - Alagoas só com o precatório já expedido (áudios de 18/12/2026): antes
  *     disso vira ACOMPANHAR, e a fila relê quando sair publicação;
+ *   - Correios e CASAL não são compra (30/12/2026): CONFERIR para a gestão, e as
+ *     listas do Banco mostram em "Não serve";
  *   - pago em parte é sempre caso a caso: CONFERIR para a gestão (também
  *     quando a IA quis tirar por isso).
  * Quando o único problema é regra de compra, quem resolve é a gestão
@@ -239,9 +243,11 @@ export function aplicarFreios(d: DecisaoIA, lido: string): ResultadoTriagem {
   if (d.decisao === 'BOM') {
     if (d.tipo !== 'precatorio' && d.tipo !== 'direito_creditorio')
       juridico('Não ficou provado que é precatório ou direito creditório.');
-    if (d.esfera !== 'federal' && d.esfera !== 'estadual')
+    const naoCompra = devedorQueNaoCompra(d.devedor);
+    if (naoCompra) gestao(NAO_COMPRA[naoCompra]);
+    else if (d.esfera !== 'federal' && d.esfera !== 'estadual')
       juridico('Não ficou provado que a dívida é federal ou do Estado de Alagoas.');
-    if (d.esfera === 'estadual') {
+    else if (d.esfera === 'estadual') {
       const estado = estadoPeloNome(d.devedor);
       if (estado === 'outro')
         juridico('Quem deve é outro estado. A RGT só compra dívida estadual de Alagoas.');

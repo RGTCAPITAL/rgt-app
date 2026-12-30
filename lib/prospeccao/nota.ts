@@ -139,8 +139,8 @@ export function notaProcesso(row: LinhaNota, anoAtual: number): Nota {
   );
 
   const ano = row.vencimento_ano;
-  add(ano !== null && ano <= anoAtual + 1, `Paga até ${anoAtual + 1}`, PESOS.pagaAteAnoQueVem);
-  add(ano === anoAtual + 2, `Paga em ${anoAtual + 2}`, PESOS.pagaEmDoisAnos);
+  add(ano !== null && ano <= anoAtual + 1, `Orçamento até ${anoAtual + 1}`, PESOS.pagaAteAnoQueVem);
+  add(ano === anoAtual + 2, `Orçamento de ${anoAtual + 2}`, PESOS.pagaEmDoisAnos);
 
   add(flags.includes('9'), 'Ação ganha, sem recurso', PESOS.acaoGanha);
   add(temTexto(row.advogado_nome), 'Advogado identificado', PESOS.advogado);

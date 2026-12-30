@@ -1058,7 +1058,7 @@ function montarGrupos({
         ...[0, 1, 2, 3].map((d) => ({ valor: String(anoAtual + d), rotulo: String(anoAtual + d) })),
         NAO_IDENTIFICADO,
       ],
-      dica: 'Paga até 31/12 do ano da LOA.',
+      dica: 'O Estado de Alagoas só começa a pagar no ano seguinte.',
     },
   ];
 

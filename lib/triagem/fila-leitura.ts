@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { semVendidos } from '@/lib/conferencia/carregar';
 import { buscarPorCnj } from '@/lib/djen/client';
 import { mascararCnj, normalizarCnj } from '@/lib/djen/mappers';
-import { estadoPeloNome } from '@/lib/djen/devedor-publico';
+import { devedorQueNaoCompra, estadoPeloNome } from '@/lib/djen/devedor-publico';
 import { CODIGOS_ALERTA_GRAVE } from '@/lib/djen/red-flags';
 import { estadoDoDevedor } from '@/lib/prospeccao/nota';
 import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
@@ -35,7 +35,7 @@ import { consultasGuardadas, type EstadoConsulta } from './tribunal';
  *      os maduros, só depois que o Banco inteiro foi olhado. Dentro de cada
  *      nível, maior nota primeiro;
  *   3. "Acompanhar" com publicação nova no Diário desde a última leitura;
- *   4. RPV nunca lidas (só de estado: RPV federal fica abaixo do mínimo);
+ *   4. RPV nunca lidas (só de estado: a federal espera a operação só de RPV);
  *   5. nunca lidos com alerta fraco (cessão ou penhora que pode ser só de
  *      parte do crédito): a IA barata tira barato os que são do crédito todo;
  *   6. os crus da passada 2 (Juizado Especial, valor baixo, sentença recente,
@@ -43,7 +43,8 @@ import { consultasGuardadas, type EstadoConsulta } from './tribunal';
  *      a conta ser aprovada não é lido: a olhada volta nele a cada 3 dias.
  * Nunca lê: processo que saiu do Banco (alguém distribuiu ou descartou),
  * alerta forte (vendido, fundo, pago), dívida de município, dívida de estado
- * que não é Alagoas (regra do Renato, 17/12/2026), e decisão de pessoa.
+ * que não é Alagoas (regra do Renato, 17/12/2026), dívida dos Correios ou da
+ * CASAL (30/12/2026), e decisão de pessoa.
  *
  * Para quando:
  *   - meta:   há `metaProntos` "Vale ligar" com telefone esperando a gestão;
@@ -227,13 +228,15 @@ function paginaDoBanco(sb: SupabaseClient, passada: 'novo' | 'rpv' | 'alerta', d
 /** Processo que a fila pode ler nesta passada. */
 export function serve(l: LinhaBanco, passada: Passada): boolean {
   if (l.esfera === 'Municipal') return false;
+  if (devedorQueNaoCompra(l.ente_devedor_nome)) return false;
   if (l.red_flags.some((c) => ALERTA_FORTE.includes(c))) return false;
   // De estado, só Alagoas (pelo devedor ou, sem ele, pelo tribunal estadual).
   // Sem como saber, a IA descobre lendo.
   if (l.esfera === 'Estadual' && estadoDoDevedor(l) === 'outro') return false;
   // Sem devedor num TJ de fora de Alagoas: é do Estado ou de um município dele.
   if (!l.esfera && /^TJ/.test(l.tribunal ?? '') && estadoDoDevedor(l) === 'outro') return false;
-  // RPV federal vai até 60 salários mínimos: abaixo do mínimo de R$ 100 mil.
+  // O Renato quer comprar RPV federal numa operação à parte (30/12/2026): até ela
+  // existir, fica guardada sem gastar leitura.
   if (passada === 'rpv' && l.esfera === 'Federal') return false;
   return true;
 }
@@ -507,7 +510,10 @@ export async function* candidatos(
       sb,
       linhas.map((l) => l.id),
     );
-    const daVez = linhas.filter((l) => situacao(ant.get(l.id) ?? [], agora) === 'tribunal');
+    const daVez = linhas.filter((l) => {
+      const a = ant.get(l.id) ?? [];
+      return situacao(a, agora) === 'tribunal' && !devedorQueNaoCompra(ultimaDecisao(a)?.devedor);
+    });
     // O número que a IA quis consultar (pode ser o processo de origem citado).
     const cnjDe = (l: LinhaBanco) =>
       ultimaDecisao(ant.get(l.id) ?? [])?.tribunal_numero || normalizarCnj(l.numero_processo);
@@ -587,6 +593,7 @@ export async function* candidatos(
         // A IA já disse que quem deve não serve: esperar não muda isso.
         if (ultima.esfera === 'municipal') continue;
         if (ultima.esfera === 'estadual' && estadoPeloNome(ultima.devedor) === 'outro') continue;
+        if (devedorQueNaoCompra(ultima.devedor)) continue;
         if (agora - ms(ultima) < RELER_ACOMPANHAR_MS) continue;
         const chave = `${l.id}:${ultima.id}`;
         if (semNovidadeHoje.get(chave) === hoje) continue;
@@ -734,6 +741,7 @@ export async function estoqueNoBanco(
     if (u?.decisao !== 'BOM' || agora - ms(u) >= PRONTO_VALE_MS) return false;
     // Nome que não bate com a leitura vai pra "Com dúvida": ninguém busca o telefone.
     if (!credorConfirmado(p.cedente_nome_provavel, u.credor)) return false;
+    if (devedorQueNaoCompra(u.devedor)) return false;
     return u.esfera !== 'estadual' || estadoPeloNome(u.devedor) !== 'outro';
   });
   if (exigeTelefone) return separarEstoque(sb, prontos, agora);
@@ -744,8 +752,8 @@ export async function estoqueNoBanco(
 
 /**
  * Todo processo cuja última decisão é "Vale ligar", do mais novo pro mais
- * velho, distribuído ou não, menos o que o credor já vendeu. É a lista de quem
- * a busca só de telefone refaz.
+ * velho, distribuído ou não, menos o que o credor já vendeu e o que a RGT não
+ * compra mais. É a lista de quem a busca só de telefone refaz.
  */
 export async function todosValeLigar(
   sb: SupabaseClient,
@@ -757,7 +765,7 @@ export async function todosValeLigar(
   const lido = new Map<string, string | null | undefined>();
   for (const id of ids) {
     const u = ultimaDecisao(ant.get(id) ?? []);
-    if (u?.decisao !== 'BOM') continue;
+    if (u?.decisao !== 'BOM' || devedorQueNaoCompra(u.devedor)) continue;
     quando.set(id, ms(u));
     lido.set(id, u.credor);
   }

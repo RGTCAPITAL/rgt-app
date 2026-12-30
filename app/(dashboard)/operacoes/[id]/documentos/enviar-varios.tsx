@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import type { MimeAceito } from '@/lib/documentos/arquivo';
+import { doItem } from '@/lib/documentos/blocos';
 import { sugerirTipo } from '@/lib/documentos/sugerir-tipo';
 import { labelTipoDoc } from '@/lib/documentos-checklist';
 import { conferirArquivo, enviarDocumento } from '../enviar-documento';
@@ -113,7 +114,9 @@ export function EnviarVarios({
   const rotulo = (tipo: string) =>
     blocos.flatMap((b) => b.itens).find((i) => i.tipo === tipo)?.label ?? tipo;
 
-  const naLista = (tipo: string) => blocos.some((b) => b.itens.some((i) => i.tipo === tipo));
+  /** A linha onde este tipo entra, ou '' se não há (a de divorciado aceita duas certidões). */
+  const linhaDe = (tipo: string | null) =>
+    (tipo && blocos.flatMap((b) => b.itens).find((i) => doItem(i, tipo))?.tipo) || '';
 
   const mudar = (id: number, novo: Partial<Linha>) =>
     setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, ...novo } : l)));
@@ -131,7 +134,7 @@ export function EnviarVarios({
         id: proximoId.current++,
         file,
         mime: c.ok ? c.mime : null,
-        tipo: sugerido && naLista(sugerido) ? sugerido : '',
+        tipo: linhaDe(sugerido),
         estado: c.ok ? 'pronto' : 'recusado',
         erro: c.ok ? null : c.error,
       };
@@ -195,8 +198,8 @@ export function EnviarVarios({
       const sugerido = sugerirTipo(l.file.name);
       if (casamentoNaDeNascimento && sugerido === 'certidao_casamento')
         return 'Envie em Certidão de nascimento. A IA confere o estado civil.';
-      // Certidão de casamento só aparece para casado; a de nascimento, para os outros.
-      return sugerido && !naLista(sugerido)
+      // Casado só tem a linha de casamento; solteiro, só a de nascimento.
+      return sugerido && !linhaDe(sugerido)
         ? `Parece ${labelTipoDoc(sugerido).toLowerCase()}, que não está na lista por causa do estado civil do cedente. Confira o estado civil na Etapa 2 ou escolha "Documentos diversos (pessoais)".`
         : null;
     }

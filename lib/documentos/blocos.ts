@@ -21,7 +21,13 @@ export type ItemDocumento = {
   label: string;
   descricao: string;
   obrigatorio: boolean;
+  /** Outro tipo que também cumpre este item. */
+  tambemVale?: string;
 };
+
+/** O arquivo deste tipo é desta linha? */
+export const doItem = (i: Pick<ItemDocumento, 'tipo' | 'tambemVale'>, tipo: string) =>
+  tipo === i.tipo || tipo === i.tambemVale;
 
 export type ContextoDocumentos = {
   tipoAtivo: string;
@@ -72,6 +78,7 @@ function idade(nascIso: string, hojeIso: string): number {
 
 export function itensDoBloco(bloco: BlocoDocumentos, ctx: ContextoDocumentos): ItemDocumento[] {
   const casado = ctx.estadoCivil === 'casado' || ctx.estadoCivil === 'uniao_estavel';
+  const jaFoiCasado = ctx.estadoCivil === 'divorciado' || ctx.estadoCivil === 'viuvo';
   const idoso = ctx.dataNascimento ? idade(ctx.dataNascimento, ctx.hojeIso) > 75 : false;
   const expedido = ctx.tipoAtivo === 'precatorio' || ctx.tipoAtivo === 'rpv';
 
@@ -112,12 +119,22 @@ export function itensDoBloco(bloco: BlocoDocumentos, ctx: ContextoDocumentos): I
 
   if (bloco === 'cedente') {
     return [
-      {
-        tipo: casado ? 'certidao_casamento' : 'certidao_nascimento',
-        label: casado ? 'Certidão de casamento' : 'Certidão de nascimento',
-        descricao: 'Solteiro: nascimento · casado: casamento',
-        obrigatorio: true,
-      },
+      // Qual serve para quem já foi casado é análise do jurídico (Renato,
+      // 30/12/2026): a plataforma aceita as duas.
+      jaFoiCasado
+        ? {
+            tipo: 'certidao_casamento',
+            tambemVale: 'certidao_nascimento',
+            label: 'Certidão de casamento ou de nascimento',
+            descricao: 'Divorciado ou viúvo: serve uma das duas',
+            obrigatorio: true,
+          }
+        : {
+            tipo: casado ? 'certidao_casamento' : 'certidao_nascimento',
+            label: casado ? 'Certidão de casamento' : 'Certidão de nascimento',
+            descricao: 'Solteiro: nascimento · casado: casamento',
+            obrigatorio: true,
+          },
       {
         tipo: 'comprovante_bancario',
         label: 'Comprovante bancário',
@@ -264,9 +281,10 @@ export function situacaoBloco(
   itens: ItemDocumento[],
   tiposComArquivo: ReadonlySet<string>,
 ): SituacaoBloco {
-  const enviados = itens.filter((i) => tiposComArquivo.has(i.tipo)).length;
+  const tem = (i: ItemDocumento) => [...tiposComArquivo].some((t) => doItem(i, t));
+  const enviados = itens.filter(tem).length;
   const obrig = itens.filter((i) => i.obrigatorio);
-  const obrigatoriosEnviados = obrig.filter((i) => tiposComArquivo.has(i.tipo)).length;
+  const obrigatoriosEnviados = obrig.filter(tem).length;
   return {
     enviados,
     total: itens.length,

@@ -229,6 +229,17 @@ describe('documentos', () => {
     );
   });
 
+  it.each(['divorciado', 'viuvo'])('%s: serve uma das duas certidões', (cedente_estado_civil) => {
+    const falta = documentosDoCredor(op({ cedente_estado_civil }), HOJE);
+    expect(mensagemPedindoDocumentos('Ana', 'precatorio', falta)).toContain(
+      '• Certidão de casamento ou de nascimento',
+    );
+    for (const certidao of ['certidao_nascimento', 'certidao_casamento']) {
+      const docs = documentosDoCredor(op({ cedente_estado_civil, documentos: [certidao] }), HOJE);
+      expect(docs.filter((d) => d.feito)).toHaveLength(1);
+    }
+  });
+
   it('sem estado civil no cadastro, vale o que o credor disse na conversa', () => {
     const c = andando({
       operacao: op({ cedente_estado_civil: null }),

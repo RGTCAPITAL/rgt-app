@@ -78,6 +78,16 @@ it('a busca de telefone pula o vendido', async () => {
   expect((await todosValeLigar(sb)).map((p) => p.id)).toEqual(['livre']);
 });
 
+it('dívida dos Correios já lida: não paga telefone, consulta ao tribunal nem releitura', async () => {
+  const devedor = 'Empresa Brasileira de Correios e Telégrafos (ECT)';
+  const bons = banco('BOM', { credor: 'Maria Exemplo', devedor });
+  expect(await todosValeLigar(bons)).toEqual([]);
+  const conferir = banco('CONFERIR', { quem_resolve: 'dados_do_tribunal', devedor });
+  expect(await daFila(conferir, { vagasTribunal: { n: 3 } })).toEqual([]);
+  const acompanhar = banco('ACOMPANHAR', { devedor });
+  expect(await daFila(acompanhar, { publicacaoNova: async () => true })).toEqual([]);
+});
+
 it('nome do Banco diferente do que a IA leu: fica fora da busca de telefone', async () => {
   const ids = async (credor: string) =>
     (await todosValeLigar(banco('BOM', { credor }))).map((p) => p.id);

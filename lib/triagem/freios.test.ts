@@ -109,6 +109,21 @@ describe('aplicarFreios', () => {
     expect(r.decisao).toBe('BOM');
   });
 
+  it.each([
+    ['Empresa Brasileira de Correios e Telégrafos (ECT)', 'federal', /Correios/],
+    ['CASAL - Companhia de Saneamento de Alagoas', 'estadual', /CASAL/],
+  ] as const)('%s nunca é "vale ligar"', (devedor, esfera, motivo) => {
+    const r = aplicarFreios(bom({ devedor, esfera, valor_do_credor: 500_000 }), LIDO);
+    expect(r).toMatchObject({ decisao: 'CONFERIR', quem_resolve: 'regra_da_rgt' });
+    expect(r.pendencias).toHaveLength(1);
+    expect(r.pendencias[0]).toMatch(motivo);
+    // Tirado pela IA, continua fora, mesmo pago em parte ou de valor médio.
+    for (const extra of [{ pago_em_parte: true }, { so_valor_baixo: true }])
+      expect(
+        aplicarFreios(bom({ decisao: 'DESCARTAR', devedor, esfera, ...extra }), LIDO).decisao,
+      ).toBe('DESCARTAR');
+  });
+
   it('descarta outro estado quando a IA traz a prova', () => {
     const r = aplicarFreios(
       bom({ decisao: 'DESCARTAR', devedor: 'Estado da Bahia', gancho_para_ligacao: '' }),

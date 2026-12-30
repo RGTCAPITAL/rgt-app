@@ -12,7 +12,7 @@ Como os autos chegam: cada página de texto vem depois de uma marca [arquivo A, 
 O que a RGT compra:
 - Dívida federal (União, INSS, autarquias e universidades federais), de qualquer lugar do Brasil: precatório já expedido, ou processo com decisão final e cálculo aprovado que ainda vai virar precatório.
 - Dívida do Estado de Alagoas e suas autarquias: só com o precatório já expedido.
-- Não compra dívida de município nem de outro estado. Não compra RPV, nem crédito já vendido ou já pago.
+- Não compra dívida de município, de outro estado, dos Correios (ECT) nem da CASAL (Companhia de Saneamento de Alagoas). Não compra RPV, nem crédito já vendido ou já pago.
 - Vale quem deve, não o tribunal.
 - Valor de referência: R$ 100 mil na dívida federal e R$ 70 mil na do Estado de Alagoas. Não é corte: abaixo disso, registre e deixe para a gestão.
 

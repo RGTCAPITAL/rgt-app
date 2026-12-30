@@ -8,7 +8,7 @@
  *
  * Puro: recebe o que a página leu e devolve o que desenhar.
  */
-import { itensDoBloco } from '@/lib/documentos/blocos';
+import { doItem, itensDoBloco } from '@/lib/documentos/blocos';
 import { TAREFA } from '@/lib/fluxo/passagens';
 import type { DadosColetados } from '@/lib/whatsapp/robo/schema';
 import { primeiroNome } from './mensagem';
@@ -151,6 +151,7 @@ type DocumentoDoCredor = { tipo: string; rotulo: string; pedido: string; feito: 
 /**
  * Os documentos obrigatórios do credor. Sem o estado civil ninguém sabe qual
  * certidão serve: vale a de nascimento ou a de casamento, e o pedido cita as duas.
+ * Com divorciado e viúvo é igual.
  */
 export function documentosDoCredor(op: OperacaoDaFase, hojeIso: string): DocumentoDoCredor[] {
   const tem = new Set(op.documentos);
@@ -168,6 +169,13 @@ export function documentosDoCredor(op: OperacaoDaFase, hojeIso: string): Documen
           rotulo: 'Certidão de nascimento ou casamento',
           pedido: 'Certidão de nascimento ou, se você for casado no papel, a de casamento',
           feito: tem.has('certidao_nascimento') || tem.has('certidao_casamento'),
+        };
+      if (i.tambemVale)
+        return {
+          tipo: i.tipo,
+          rotulo: i.label,
+          pedido: i.label,
+          feito: op.documentos.some((t) => doItem(i, t)),
         };
       const d = DOCUMENTO[i.tipo];
       return {

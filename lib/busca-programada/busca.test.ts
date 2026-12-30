@@ -104,9 +104,9 @@ describe('proximaVez (horário de Brasília)', () => {
 it('textos do cartão: cada filtro por extenso', () => {
   expect(quandoEmTexto(b({ dias: [1, 4, 5] }))).toBe('Toda semana, segunda, quinta e sexta, 22h');
   expect(quandoEmTexto(b({ repetir: 'diaria', hora: 8 }))).toBe('Todo dia útil, 8h');
-  const x = b({ devedores: ['inss', 'correios'], assuntos: [], tribunais: ['TJSP', 'TRF5'] });
+  const x = b({ devedores: ['inss', 'alagoas'], assuntos: [], tribunais: ['TJSP', 'TRF5'] });
   expect(filtrosEmTexto(x).map((f) => f.valor)).toEqual([
-    'INSS e Correios',
+    'INSS e Estado de Alagoas',
     'Todos',
     'TJSP e TRF5',
     'Todas',

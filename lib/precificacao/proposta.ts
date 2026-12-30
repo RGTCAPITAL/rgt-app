@@ -12,11 +12,15 @@
  * Função pura: recebe tudo pronto, inclusive a data de hoje.
  */
 
+import { estadoPeloNome } from '@/lib/djen/devedor-publico';
+
 export type DadosProposta = {
   cedenteNome: string;
   cedenteCpf: string | null;
   numeroProcesso: string;
   enteDevedor: string | null;
+  /** 'federal' | 'estadual'. O Estado de Alagoas paga depois do ano do orçamento. */
+  esfera: string | null;
   loa: number | null;
   /** Competência até a qual a conta foi atualizada ('2026-10-01'). */
   competencia: string | null;
@@ -49,6 +53,21 @@ export function fimDoMes(hojeIso: string): string {
   return `${String(ultimo).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`;
 }
 
+/**
+ * O Estado de Alagoas começa a pagar no ano seguinte ao do orçamento (Renato,
+ * 30/12/2026). Se esse ano já passou, vale o ano de hoje. O cadastro tem devedores de
+ * outro estado: a regra não é deles.
+ */
+function previsaoDePagamento(
+  loa: number,
+  { esfera, enteDevedor, hojeIso }: Pick<DadosProposta, 'esfera' | 'enteDevedor' | 'hojeIso'>,
+): string {
+  if (esfera !== 'estadual' || estadoPeloNome(enteDevedor) === 'outro')
+    return `Pelo orçamento, o pagamento pelo devedor está previsto para ${loa}.`;
+  const ano = Math.max(loa + 1, Number(hojeIso.slice(0, 4)));
+  return `O Estado de Alagoas só começa a pagar no ano seguinte ao do orçamento: a previsão é de ${ano} em diante.`;
+}
+
 export function montarTextoProposta(d: DadosProposta): string {
   const primeiroNome = d.cedenteNome.trim().split(/\s+/)[0] ?? d.cedenteNome;
   const mesAno = d.competencia ? `${d.competencia.slice(5, 7)}/${d.competencia.slice(0, 4)}` : null;
@@ -72,7 +91,7 @@ export function montarTextoProposta(d: DadosProposta): string {
   if (d.ir > 0) linhas.push(`(−) Imposto de renda: ${brl(d.ir)}`);
   linhas.push(`*Valor líquido a receber: ${brl(d.liquido)}*`);
   if (d.loa) {
-    linhas.push(`Pelo orçamento, o pagamento pelo devedor está previsto para ${d.loa}.`);
+    linhas.push(previsaoDePagamento(d.loa, d));
   }
 
   linhas.push('', `*Nossa proposta: ${brl(d.preco)}*`);

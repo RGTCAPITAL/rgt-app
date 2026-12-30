@@ -227,6 +227,34 @@ export function estadoPeloNome(nome: string | null | undefined): 'alagoas' | 'ou
   return null;
 }
 
+/**
+ * Devedores que a RGT não compra, embora a esfera diga que sim (Renato,
+ * 30/12/2026). CASAL: não compra. Correios: hoje não, porque pagam parcelado; pode
+ * virar uma frente com outros fundos, então o robô do Diário continua guardando.
+ */
+export const NAO_COMPRA = {
+  correios: 'Dívida dos Correios: hoje a RGT não compra.',
+  casal: 'Dívida da CASAL: a RGT não compra.',
+} as const;
+
+const RE_CORREIOS = /EMPRESA BRASILEIRA DE CORREIOS( E TELEGRAFOS)?|\bCORREIOS\b|\bECT\b/g;
+const RE_CASAL = /COMPANHIA DE SANEAMENTO D[EO] (ESTADO DE )?ALAGOAS|\bCASAL\b/g;
+const RE_DEVEDOR_QUE_COMPRA =
+  /\bUNIAO\b|\bINSS\b|\bSEGURO SOCIAL\b|FAZENDA NACIONAL|\bESTADO D[EO] ALAGOAS\b/;
+
+/**
+ * Qual desses o nome diz, ou null. Com outro devedor junto ("CORREIOS e UNIÃO
+ * FEDERAL"), também null: o nome sozinho não diz de quem se cobra.
+ */
+export function devedorQueNaoCompra(
+  nome: string | null | undefined,
+): keyof typeof NAO_COMPRA | null {
+  const k = normalizarNome(nome ?? '');
+  const resto = k.replace(RE_CORREIOS, ' ').replace(RE_CASAL, ' ');
+  if (resto === k || RE_DEVEDOR_QUE_COMPRA.test(resto)) return null;
+  return k.replace(RE_CORREIOS, ' ') === k ? 'casal' : 'correios';
+}
+
 /** Esferas que a RGT compra hoje. Municipal está bloqueada no banco. */
 const COMPRADAS: ReadonlySet<ClasseDevedor> = new Set<ClasseDevedor>(['federal', 'estadual']);
 

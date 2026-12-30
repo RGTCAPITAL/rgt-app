@@ -179,7 +179,16 @@ describe('serve: regras do Renato (17/12/2026) na fila', () => {
     expect(serve(l({ esfera: 'Municipal' }), 'novo')).toBe(false);
   });
 
-  it('RPV federal fica abaixo do mínimo de R$ 100 mil: não lê', () => {
+  it('Correios e CASAL: não gasta leitura, em passada nenhuma', () => {
+    for (const nome of [
+      'EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS',
+      'COMPANHIA DE SANEAMENTO DE ALAGOAS - CASAL',
+    ])
+      for (const passada of ['tribunal', 'novo', 'acompanhar', 'alerta'] as const)
+        expect(serve(l({ esfera: 'Federal', ente_devedor_nome: nome }), passada)).toBe(false);
+  });
+
+  it('RPV federal espera a operação só de RPV: não lê', () => {
     expect(serve(l({ esfera: 'Federal', tipo_requisicao: 'RPV' }), 'rpv')).toBe(false);
     expect(
       serve(

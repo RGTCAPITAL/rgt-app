@@ -27,7 +27,12 @@ import {
 import type { Papel } from '@/lib/certidoes/papel';
 import { consultaDoDocumento } from '@/lib/certidoes/tipos';
 import { hojeEmSaoPaulo } from '@/lib/datas';
-import type { BlocoDocumentos, ItemDocumento, SituacaoBloco } from '@/lib/documentos/blocos';
+import {
+  doItem,
+  type BlocoDocumentos,
+  type ItemDocumento,
+  type SituacaoBloco,
+} from '@/lib/documentos/blocos';
 import { labelTipoDoc } from '@/lib/documentos-checklist';
 import { cn } from '@/lib/utils';
 import { deletarDocumento, getSignedUrl } from '../documentos-actions';
@@ -167,12 +172,12 @@ export function PainelDocumentos({
   /**
    * O que a linha mostra. O estado civil escolhe se a linha é a de nascimento ou a
    * de casamento, e o arquivo da outra sumia da tela. O que conta como entregue
-   * continua sendo só `porTipo`.
+   * continua sendo só `doItem`.
    */
-  const naLinha = (tipo: string) =>
-    usaIa && CERTIDOES_DE_ESTADO_CIVIL.includes(tipo)
+  const naLinha = (item: ItemDocumento) =>
+    usaIa && CERTIDOES_DE_ESTADO_CIVIL.includes(item.tipo)
       ? documentos.filter((d) => CERTIDOES_DE_ESTADO_CIVIL.includes(d.tipo))
-      : porTipo(tipo);
+      : documentos.filter((d) => doItem(item, d.tipo));
   const tiposComArquivo = new Set(documentos.map((d) => d.tipo));
   const { puxar, pending: pedindo, pergunta } = usePuxar(operacaoId, certidoes?.uf ?? null);
   const certidaoDe = (tipo: string) => {
@@ -200,7 +205,7 @@ export function PainelDocumentos({
   }
 
   async function baixarTudo() {
-    const docs = bloco.itens.flatMap((i) => naLinha(i.tipo));
+    const docs = bloco.itens.flatMap(naLinha);
     if (docs.length === 0) {
       toast.info('Nenhum documento enviado neste bloco ainda.');
       return;
@@ -319,7 +324,7 @@ export function PainelDocumentos({
                 key={item.tipo}
                 operacaoId={operacaoId}
                 item={item}
-                arquivos={naLinha(item.tipo)}
+                arquivos={naLinha(item)}
                 podeApagar={(d) => isAdmin || d.uploaded_by === usuarioAtualId}
                 onBaixar={baixar}
                 certidao={certidaoDe(item.tipo)}
@@ -434,7 +439,7 @@ function LinhaDocumento({
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
-  const enviado = arquivos.some((d) => d.tipo === item.tipo);
+  const enviado = arquivos.some((d) => doItem(item, d.tipo));
   const selo = (certidao && seloDa(certidao)) ?? (papelRuim ? PAPEL_RUIM : null);
   const jaTem = certidao?.estado === 'anexada' || certidao?.estado === 'limpa';
   const site = certidao?.falta?.site ?? (jaTem ? null : certidao?.site);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  devedorQueNaoCompra,
   classeDominante,
   classificarDevedor,
   devedoresProvaveis,
@@ -320,5 +321,27 @@ describe('nomes que pareciam órgão público (revisão de 17/12/2026)', () => {
       classificarDevedor('SINDICATO DOS TRABALHADORES EM EDUCACAO DO ESTADO DE ALAGOAS - SINTEAL')
         .classe,
     ).toBe('privado');
+  });
+});
+
+describe('devedorQueNaoCompra: Correios e CASAL (Renato, 30/12/2026)', () => {
+  it.each([
+    ['EMPRESA BRASILEIRA DE CORREIOS E TELEGRAFOS', 'correios'],
+    ['Empresa Brasileira de Correios e Telégrafos (ECT), empresa pública federal', 'correios'],
+    ['ECT', 'correios'],
+    ['CASAL', 'casal'],
+    ['Companhia de Saneamento do Estado de Alagoas - CASAL', 'casal'],
+    // Outro devedor junto: quem lê decide.
+    ['CORREIOS e UNIÃO FEDERAL', null],
+    ['Estado de Alagoas e CASAL', null],
+    // Parecidos que a RGT compra, e nomes vazios.
+    ['ESTADO DE ALAGOAS', null],
+    ['INSS', null],
+    ['DEPARTAMENTO NACIONAL DE OBRAS CONTRA AS SECAS', null],
+    ['INSPECTORIA FEDERAL', null],
+    ['', null],
+    [null, null],
+  ])('%s: %s', (nome, esperado) => {
+    expect(devedorQueNaoCompra(nome)).toBe(esperado);
   });
 });

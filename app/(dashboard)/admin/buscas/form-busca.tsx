@@ -126,7 +126,7 @@ export function FormBusca() {
           <Campo
             id="busca-devedor"
             rotulo="Quem deve"
-            ajuda="Municípios e outros estados não entram: a RGT não compra."
+            ajuda="Municípios, outros estados e Correios não entram: a RGT não compra."
           >
             <EscolhaVarios
               id="busca-devedor"

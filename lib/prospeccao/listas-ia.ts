@@ -12,7 +12,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { telefoneParaLigar, type BuscaGravada } from '@/lib/contato/telefone-para-ligar';
-import { estadoPeloNome } from '@/lib/djen/devedor-publico';
+import { devedorQueNaoCompra, estadoPeloNome, NAO_COMPRA } from '@/lib/djen/devedor-publico';
 import { mascararCnj, normalizarCnj } from '@/lib/djen/mappers';
 import { comVendas } from '@/lib/conferencia/carregar';
 import { temAlertaGrave } from '@/lib/djen/red-flags';
@@ -75,6 +75,8 @@ function travaDoDevedor(l: LeituraDoBanco): Trava | null {
     return { visao: 'nao-serve', motivo: 'Dívida de outro estado: a RGT só compra a de Alagoas.' };
   if (l.esfera === 'municipal')
     return { visao: 'nao-serve', motivo: 'Dívida de município: a RGT não compra.' };
+  const naoCompra = devedorQueNaoCompra(l.devedor);
+  if (naoCompra) return { visao: 'nao-serve', motivo: NAO_COMPRA[naoCompra] };
   return null;
 }
 

@@ -7,6 +7,7 @@ const BASE: DadosProposta = {
   cedenteCpf: '44385395012',
   numeroProcesso: '0711246-54.2019.8.02.0001',
   enteDevedor: 'Estado de Alagoas',
+  esfera: 'estadual',
   loa: 2027,
   competencia: '2026-10-01',
   brutoAtualizado: 897578.64,
@@ -42,6 +43,25 @@ describe('montarTextoProposta', () => {
   it('vale até o fim do mês, porque o crédito é atualizado todo mês', () => {
     expect(texto).toContain('válida até 31/12/2026');
     expect(fimDoMes('2027-02-10')).toBe('28/02/2027');
+  });
+
+  it('o Estado de Alagoas paga a partir do ano seguinte ao do orçamento', () => {
+    const quando = (d: Partial<DadosProposta>) =>
+      montarTextoProposta({ ...BASE, ...d }).match(/[^\n]*(previsão é|está previsto)[^\n]*/)?.[0];
+    expect(quando({})).toMatch(/a previsão é de 2028 em diante\.$/);
+    expect(quando({ loa: 2026 })).toMatch(/2027 em diante/);
+    // Atrasou: nunca promete um ano que já passou.
+    expect(quando({ loa: 2026, hojeIso: '2028-03-10' })).toMatch(/2028 em diante/);
+    expect(quando({ loa: null })).toBeUndefined();
+    // Sem o devedor no cadastro, estadual é Alagoas: é o único que a RGT compra.
+    expect(quando({ enteDevedor: null })).toMatch(/2028 em diante/);
+    // Dívida federal, e a de outro estado do cadastro, continuam no ano do orçamento.
+    for (const d of [
+      { esfera: 'federal', enteDevedor: 'INSS' },
+      { esfera: 'federal', enteDevedor: 'Universidade Federal de Alagoas (UFAL)' },
+      { enteDevedor: 'Estado de Pernambuco' },
+    ])
+      expect(quando(d)).toBe('Pelo orçamento, o pagamento pelo devedor está previsto para 2027.');
   });
 
   it('chama pelo primeiro nome e avisa quando a compra é parcial', () => {

@@ -35,6 +35,20 @@ describe('itensDoBloco', () => {
     expect(o).not.toContain('certidao_nascimento');
   });
 
+  it.each(['divorciado', 'viuvo'])('cedente %s: uma das duas certidões basta', (estadoCivil) => {
+    const itens = itensDoBloco('cedente', { ...BASE, estadoCivil });
+    expect(itens.filter((i) => i.tipo.startsWith('certidao_'))).toHaveLength(1);
+    const resto = ['rg', 'comprovante_bancario', 'comprovante_residencia'];
+    const completo = (...certidoes: string[]) =>
+      situacaoBloco(itens, new Set([...resto, ...certidoes])).completo;
+    expect(completo()).toBe(false);
+    expect(completo('certidao_casamento')).toBe(true);
+    expect(completo('certidao_nascimento')).toBe(true);
+    // As duas contam como um item só.
+    const s = situacaoBloco(itens, new Set(['certidao_casamento', 'certidao_nascimento']));
+    expect(s.enviados).toBe(1);
+  });
+
   it('cedente com mais de 75 anos: laudo médico obrigatório', () => {
     expect(obrigatorios('cedente', { ...BASE, dataNascimento: '1950-01-01' })).toContain(
       'laudo_medico',
