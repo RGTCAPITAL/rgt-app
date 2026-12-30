@@ -43,7 +43,7 @@ type EnteDevedor = {
 };
 
 /**
- * Credor vindo do CRM ("Virar operação"). `passo1`/`passo2` trazem o que o
+ * Credor vindo do CRM ("Virar operação"). `passo1` traz o que o
  * Banco (ou o próprio CRM) já sabe do processo: lib/operacoes/dados-do-banco.ts.
  */
 export type LeadInicial = {
@@ -208,9 +208,7 @@ export function NovaOperacaoForm({
       : { ...initialStep1, ...correcao?.inicial.s1 },
   );
   const [s2, setS2] = useState<Step2State>(() =>
-    leadInicial
-      ? { ...initialStep2, ...leadInicial.passo2 }
-      : { ...initialStep2, ...correcao?.inicial.s2 },
+    leadInicial ? initialStep2 : { ...initialStep2, ...correcao?.inicial.s2 },
   );
   const [aceite, setAceite] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
@@ -227,11 +225,7 @@ export function NovaOperacaoForm({
   // credor (achado 9 do teste de 22/12). A marca some quando a pessoa edita o
   // campo ou quando a leitura do ofício o preenche.
   const [origemBanco, setOrigemBanco] = useState<Set<string>>(
-    () =>
-      new Set([
-        ...Object.keys(leadInicial?.passo1 ?? {}),
-        ...Object.keys(leadInicial?.passo2 ?? {}),
-      ]),
+    () => new Set(Object.keys(leadInicial?.passo1 ?? {})),
   );
   const origemInicial: Origem = leadInicial?.veioDoBanco ? 'banco' : 'crm';
   /** Marca do campo: só enquanto ele continua com o valor que veio pronto. */
@@ -431,9 +425,8 @@ export function NovaOperacaoForm({
     setStep(destino);
   }
 
-  // O Banco não separa principal de juros: o valor total entra no principal,
-  // com aviso, e os juros continuam para preencher.
-  const origemValor = doBanco('valor_principal', s2.valor_principal);
+  // O total do Banco fica embaixo do campo, nunca dentro (lib/operacoes/dados-do-banco.ts).
+  const valorParaComparar = leadInicial?.valorParaComparar;
 
   function submeter() {
     setErroServer(null);
@@ -682,10 +675,9 @@ export function NovaOperacaoForm({
                   onChange={(v) => updateS2('valor_principal', v)}
                   error={erros.valor_principal}
                   daIA={origemIA.has('valor_principal')}
-                  doBanco={origemValor}
                   hint={
-                    origemValor
-                      ? `Valor total no ${origemValor === 'banco' ? 'Banco' : 'CRM'}. Confira com o ofício.`
+                    valorParaComparar
+                      ? `Copie do ofício. O total que já temos, R$ ${valorParaComparar}, é só para comparar.`
                       : undefined
                   }
                   required

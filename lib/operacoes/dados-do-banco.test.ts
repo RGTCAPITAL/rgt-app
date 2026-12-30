@@ -103,7 +103,7 @@ describe('dadosDoBanco', () => {
         data_autuacao: '2019-05-14',
         loa: '2027',
       },
-      passo2: { valor_principal: '427.123,45' },
+      valorParaComparar: '427.123,45',
       veioDoBanco: true,
     });
   });
@@ -166,15 +166,21 @@ describe('dadosDoBanco', () => {
   });
 
   it('valor sempre com centavos, mesmo redondo ou vindo como texto', () => {
-    expect(dados(processo({ valor_face: 1500000 })).passo2.valor_principal).toBe('1.500.000,00');
-    expect(dados(processo({ valor_face: '98412.5' })).passo2.valor_principal).toBe('98.412,50');
+    expect(dados(processo({ valor_face: 1500000 })).valorParaComparar).toBe('1.500.000,00');
+    expect(dados(processo({ valor_face: '98412.5' })).valorParaComparar).toBe('98.412,50');
   });
 
-  it('sem valor de face, usa o valor do CRM; sem nenhum, não preenche', () => {
+  it('o total nunca vira o principal: a conta corrigiria duas vezes', () => {
+    const r = dados(processo({ valor_face: 388129.82 }), { valor_processo: 388129.82 });
+    expect(JSON.stringify(r)).not.toContain('valor_principal');
+    expect(r.valorParaComparar).toEqual('388.129,82');
+  });
+
+  it('sem valor de face, usa o valor do CRM; sem nenhum, não mostra', () => {
     expect(
-      dados(processo({ valor_face: null }), { valor_processo: 231480.17 }).passo2.valor_principal,
-    ).toBe('231.480,17');
-    expect(dados(processo({ valor_face: null })).passo2).toEqual({});
+      dados(processo({ valor_face: null }), { valor_processo: 231480.17 }).valorParaComparar,
+    ).toEqual('231.480,17');
+    expect(dados(processo({ valor_face: null })).valorParaComparar).toBeNull();
   });
 
   it('municipal sem permissão: não preenche esfera, tribunal nem devedor', () => {
@@ -213,7 +219,7 @@ describe('dadosDoBanco', () => {
         ente_devedor_id: 'inss',
         tribunal: 'TRF5 - Tribunal Regional Federal 5ª Região (AL, CE, PB, PE, RN, SE)',
       },
-      passo2: { valor_principal: '231.480,17' },
+      valorParaComparar: '231.480,17',
       veioDoBanco: false,
     });
   });

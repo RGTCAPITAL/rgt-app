@@ -10,7 +10,12 @@
  * por uma conferência. Select só recebe valor que existe na lista; ente
  * devedor só entra se casar com um cadastro, e com um só; campo sem dado não
  * entra. O que o Banco não tem (espécie, data-base, índice de correção, data
- * do ofício, juros, nascimento, estado civil) fica para preencher.
+ * do ofício, principal, juros, nascimento, estado civil) fica para preencher.
+ *
+ * O valor do Banco NÃO entra no principal: ele é o total, e o da lista do TJAL
+ * já vem corrigido até 01/02/2026 (o do TRT19 não diz até quando). Com a data-base do
+ * ofício, a conta corrigiria de novo o que já estava corrigido, e a RGT
+ * pagaria a mais. Ele aparece embaixo do campo, para comparar.
  */
 
 import { maskCNJ, maskCPF } from '@/lib/masks';
@@ -59,7 +64,8 @@ export type CampoPasso1 =
 
 export type DadosDoBanco = {
   passo1: Partial<Record<CampoPasso1, string>>;
-  passo2: Partial<Record<'valor_principal', string>>;
+  /** Total que o Banco (ou o CRM) mostra, só para comparar com o ofício. */
+  valorParaComparar: string | null;
   /** true quando há processo do Banco ligado ao credor (senão os dados são só do CRM). */
   veioDoBanco: boolean;
 };
@@ -147,7 +153,6 @@ export function dadosDoBanco({
   podeMunicipal: boolean;
 }): DadosDoBanco {
   const passo1: DadosDoBanco['passo1'] = {};
-  const passo2: DadosDoBanco['passo2'] = {};
 
   // CPF: o do CRM manda. O "provável" do Banco só entra se o CRM não tem.
   const cpfBanco = digitos(processo?.cedente_cpf_provavel);
@@ -192,9 +197,11 @@ export function dadosDoBanco({
     passo1.loa = String(ano);
   }
 
-  // O Banco só tem o valor total (de face): vai no principal, com aviso na tela.
   const valor = paraNumero(processo?.valor_face) ?? paraNumero(lead.valor_processo);
-  if (valor !== null) passo2.valor_principal = valorComCentavos(valor);
 
-  return { passo1, passo2, veioDoBanco: processo !== null };
+  return {
+    passo1,
+    valorParaComparar: valor === null ? null : valorComCentavos(valor),
+    veioDoBanco: processo !== null,
+  };
 }
