@@ -9,7 +9,7 @@ vi.mock('./buscar', () => ({
   textoDoDiario: vi.fn(async () => null),
 }));
 
-import { buscarSoContato, semContatoNaFonte } from './automatico';
+import { buscarSoContato, contatoDosBons, semContatoNaFonte } from './automatico';
 import { buscarContato } from './buscar';
 
 const buscar = vi.mocked(buscarContato);
@@ -63,6 +63,53 @@ describe('semContatoNaFonte', () => {
 
   it('sem conseguir ler as buscas, não segue', async () => {
     await expect(semContatoNaFonte(banco([], 'fora'), [bom('1')], null)).rejects.toThrow('fora');
+  });
+});
+
+describe('contatoDosBons', () => {
+  /** O mesmo processo em duas linhas do Banco; `lidos` diz o credor que a IA achou em cada uma. */
+  const duasLinhas = (nomes: Record<string, string>, lidos: Record<string, string>) => {
+    const tabela = (nome: string) => {
+      let id = '';
+      const c: Record<string, unknown> = {};
+      for (const m of ['select', 'not', 'is', 'gte', 'order']) c[m] = () => c;
+      c.eq = (campo: string, v: string) => ((id = campo === 'prospeccao_id' ? v : id), c);
+      const linhas = Object.entries(nomes).map(([i, cedente_nome_provavel]) => ({
+        id: i,
+        numero_processo: '1',
+        cedente_nome_provavel,
+      }));
+      c.limit = () => c;
+      c.returns = async () => ({ data: linhas, error: null });
+      c.maybeSingle = async () =>
+        nome === 'processo_triagens'
+          ? { data: lidos[id] ? { credor: lidos[id] } : null, error: null }
+          : { data: linhas[0], error: null };
+      c.then = (r: (v: unknown) => void) => r({ count: 0, data: [], error: null });
+      return c;
+    };
+    return { from: tabela } as never;
+  };
+  beforeEach(() => buscar.mockReset());
+
+  it('busca o credor da linha que foi lida, não o da mais nova', async () => {
+    buscar.mockResolvedValue({ ok: true } as never);
+    const sb = duasLinhas(
+      { nova: 'RUI SALES MOTA', lida: 'MARTA DE SOUZA LIMA' },
+      { lida: 'Marta de Souza Lima' },
+    );
+    await contatoDosBons(sb, ['1']);
+    expect(buscar).toHaveBeenCalledTimes(1);
+    expect(buscar.mock.calls[0][1]).toMatchObject({
+      prospeccaoId: 'lida',
+      nome: 'MARTA DE SOUZA LIMA',
+    });
+  });
+
+  it('nenhuma linha tem leitura para comparar: não gasta', async () => {
+    const r = await contatoDosBons(duasLinhas({ nova: 'RUI SALES MOTA' }, {}), ['1']);
+    expect(buscar).not.toHaveBeenCalled();
+    expect(r[0].motivo).toMatch(/conferir o nome/);
   });
 });
 

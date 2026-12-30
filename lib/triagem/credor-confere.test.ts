@@ -46,6 +46,11 @@ describe('credorConfere', () => {
     ['MARTA DE SOUZA LIMA', 'Herdeiros de Marta de Souza Lima'],
     ['MARTA DE SOUZA LIMA', 'Marta de Souza Lima e outros (3)'],
     ['MARTA DE SOUZA LIMA', 'MARTA SOUSA LIMA'],
+    ['MARTA DE SOUZA LIMA', 'Sra. Marta de Souza Lima'],
+    ['MARTA DE SOUZA LIMA', 'Autora: Marta de Souza Lima'],
+    ['MARTA DE SOUZA LIMA', 'Sucessão de Marta de Souza Lima'],
+    ['MARTA DE SOUZA LIMA', 'Marta de Souza Lima (sucessora de José Lima Prado)'],
+    ['JOSE LIMA PRADO', 'Espólio de José Lima Prado (inventariante: Helena Prado Couto)'],
   ])('mesma pessoa: %s × %s', (doBanco, daIA) => {
     expect(credorConfere(doBanco, daIA)).toBe(true);
   });
@@ -55,6 +60,10 @@ describe('credorConfere', () => {
     ['MARTA DE SOUZA LIMA', 'Marta Prado Couto'],
     ['HELENA PRADO COUTO', 'Marta de Souza Lima, representada por Helena Prado Couto'],
     ['HELENA PRADO COUTO', 'Marta de Souza Lima (advogada: Helena Prado Couto)'],
+    ['HELENA PRADO COUTO', 'Helena Prado Couto (representante do menor J. R. O. S.)'],
+    ['HELENA PRADO COUTO', 'Helena Prado Couto, curadora de Marta de Souza Lima'],
+    ['RUI SALES MOTA', 'Rui Sales Mota (advogado, honorários)'],
+    ['JOSE LIMA PRADO', 'José Lima Prado Filho'],
   ])('outra pessoa: %s × %s', (doBanco, daIA) => {
     expect(credorConfere(doBanco, daIA)).toBe(false);
   });
@@ -72,14 +81,22 @@ describe('conferirCredor', () => {
       quem_resolve: 'juridico',
       gancho_para_ligacao: '',
     });
-    expect(x.pendencias[0]).toMatch(/RUI SALES MOTA/);
-    expect(x.pendencias[0]).toMatch(/Marta de Souza Lima/);
-    expect(x.pendencias[1]).toBe('Pedir o ofício.');
+    expect(x.motivo_em_uma_frase).toMatch(/RUI SALES MOTA.*Marta de Souza Lima/);
+    expect(x.pendencias).toContain('Pedir o ofício.');
+    expect(x.pendencias.at(-1)).toMatch(/Precatório expedido/);
   });
   it('o nome do Banco é outro autor do processo: o valor lido não é dele, também confere', () => {
     const x = conferirCredor(r({ outros_credores: ['Helena Prado Couto'] }), 'HELENA PRADO COUTO');
     expect(x.decisao).toBe('CONFERIR');
-    expect(x.pendencias[0]).toMatch(/mais de um credor/);
+    expect(x.motivo_em_uma_frase).toMatch(/mais de um credor/);
+  });
+  it('a leitura não achou o nome do credor: "vale ligar" não passa', () => {
+    const x = conferirCredor(r({ credor: ' ' }), 'MARTA DE SOUZA LIMA');
+    expect(x.decisao).toBe('CONFERIR');
+    expect(x.motivo_em_uma_frase).toMatch(/não achou o nome/);
+  });
+  it('Banco sem nome: não mexe, a lista já trava por falta do nome', () => {
+    expect(conferirCredor(r(), null)).toEqual(r());
   });
   it('mesma pessoa, ou decisão que não é "vale ligar": não mexe', () => {
     expect(conferirCredor(r(), 'MARTA DE SOUZA LIMA')).toEqual(r());
@@ -98,7 +115,17 @@ describe('comCredorConferido', () => {
     const l = { ok: true as const, resultado: r(), custoUsd: 1 };
     const x = await comCredorConferido(banco(null, true), 'id', l);
     expect(x.ok && x.resultado.decisao).toBe('CONFERIR');
-    expect(x.ok && x.resultado.pendencias[0]).toMatch(/Não deu para comparar/);
+    expect(x.ok && x.resultado.motivo_em_uma_frase).toMatch(/Não deu para comparar/);
+  });
+  it('se o banco estourar, a leitura paga não se perde', async () => {
+    const quebrado = {
+      from: () => {
+        throw new Error('fora');
+      },
+    } as unknown as SupabaseClient;
+    const l = { ok: true as const, resultado: r(), custoUsd: 1 };
+    const x = await comCredorConferido(quebrado, 'id', l);
+    expect(x.ok && x.resultado.decisao).toBe('CONFERIR');
   });
   it('leitura que falhou passa igual', async () => {
     const l = { ok: false as const, erro: 'x', custoUsd: 0 };

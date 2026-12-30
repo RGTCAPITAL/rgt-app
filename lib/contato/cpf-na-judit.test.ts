@@ -42,6 +42,15 @@ describe('cpfNaJudit', () => {
       expect(await achar(parte('Active', papel))).toBeNull();
     expect(await achar(parte('', 'ADVOGADO'))).toBeNull();
   });
+  it('duas pessoas de nome parecido (irmãs): não escolhe uma', async () => {
+    const outra = {
+      ...parte('Active', 'AUTOR', 'Maria Ana de Teste Silva'),
+      main_document: '11144477735',
+    };
+    const irma = parte('Active', 'AUTOR', 'Maria Jose de Teste Silva');
+    expect(await cpfNaJudit(banco([outra, irma]), '0', 'Maria de Teste Silva')).toBeNull();
+    expect(await cpfNaJudit(banco([irma]), '0', 'Maria de Teste Silva')).toBe(CPF);
+  });
   it('do lado passivo não aceita outro nome, advogado nem réu', async () => {
     expect(await achar(parte('Passive', 'AGRAVADO', 'Maria de Teste Souza'))).toBeNull();
     expect(await achar(parte('Passive', 'ADVOGADO'))).toBeNull();

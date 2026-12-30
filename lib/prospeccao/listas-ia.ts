@@ -4,7 +4,8 @@
  * consulta. Processo que a IA ainda não leu não entra em nenhuma.
  *
  * Vale a última decisão de cada processo. Em cima dela, as travas que a
- * distribuição também tem: sem nome do credor, com alerta grave no Diário, que o
+ * distribuição também tem: sem nome do credor, com nome diferente do que a IA leu,
+ * com alerta grave no Diário, que o
  * credor já vendeu (Conferir planilha) ou já distribuído por outra linha do
  * Banco, não fica pronto.
  */
@@ -16,6 +17,7 @@ import { mascararCnj, normalizarCnj } from '@/lib/djen/mappers';
 import { comVendas } from '@/lib/conferencia/carregar';
 import { temAlertaGrave } from '@/lib/djen/red-flags';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
+import { motivoDoCredor } from '@/lib/triagem/credor-confere';
 import type { Decisao } from '@/lib/triagem/schema';
 import { FAIXAS_VALOR } from './em-que-pe';
 import { STATUS_NA_FILA, VISOES_IA, type VisaoIA } from './fila';
@@ -31,6 +33,8 @@ export type LeituraDoBanco = {
   devedor: string | null;
   /** Valor do credor citado no texto; '0' ou null quando não aparece. */
   valor: string | null;
+  /** Quem a IA leu como credor. */
+  credor: string | null;
   processo: {
     numero_processo: string;
     status: string;
@@ -85,6 +89,9 @@ function travaDoBom(l: LeituraDoBanco): Trava | null {
     };
   if (!l.processo.cedente_nome_provavel?.trim())
     return { visao: 'ia-conferir', motivo: 'A IA aprovou, mas falta o nome do credor.' };
+  // Leitura feita antes de existir a conferência (ou nome corrigido depois dela).
+  const outroCredor = motivoDoCredor(l.processo.cedente_nome_provavel, l.credor);
+  if (outroCredor) return { visao: 'ia-conferir', motivo: outroCredor };
   return null;
 }
 
@@ -204,7 +211,7 @@ export async function lerListasIA(sb: SupabaseClient): Promise<ItemIA[]> {
     sb
       .from('processo_triagens')
       .select(
-        'id, prospeccao_id, decisao, created_at, confianca:resultado->>confianca, esfera:resultado->>esfera, devedor:resultado->>devedor, valor:resultado->>valor_do_credor, processo:prospeccao_precatorios!inner(numero_processo, status, cedente_nome_provavel, red_flags, valor_face, numero_precatorio, qtd_rps)',
+        'id, prospeccao_id, decisao, created_at, confianca:resultado->>confianca, esfera:resultado->>esfera, devedor:resultado->>devedor, valor:resultado->>valor_do_credor, credor:resultado->>credor, processo:prospeccao_precatorios!inner(numero_processo, status, cedente_nome_provavel, red_flags, valor_face, numero_precatorio, qtd_rps)',
       )
       .not('decisao', 'is', null)
       .order('id')

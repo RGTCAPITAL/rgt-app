@@ -233,7 +233,13 @@ describe('escolherCredor', () => {
     'Procurador(a) do(a) RECORRIDO: HELENA PRADO COUTO',
   ])('"%s" não é o credor, nem entre os outros', (trecho) => {
     const c = escolherCredor([
-      pub({ texto: `${CNJ_MASC} AUTOR: MARTA DE SOUZA LIMA ${trecho}  RÉU: ${ESTADO}` }),
+      pub({
+        texto: `${CNJ_MASC} AUTOR: MARTA DE SOUZA LIMA ${trecho}  RÉU: ${ESTADO}`,
+        destinatarios: [
+          ['HELENA PRADO COUTO', 'A'],
+          ['MARTA DE SOUZA LIMA', 'A'],
+        ],
+      }),
     ]);
     expect(c.nome).toBe('MARTA DE SOUZA LIMA');
     expect(c.outros).toEqual([]);
@@ -246,7 +252,10 @@ describe('escolherCredor', () => {
       'CURADORA: HELENA PRADO COUTO',
     ]) {
       const c = escolherCredor([
-        pub({ texto: `${CNJ_MASC} EXEQUENTE: MARTA DE SOUZA LIMA ${resto}` }),
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: MARTA DE SOUZA LIMA ${resto}`,
+          destinatarios: [['MARTA DE SOUZA LIMA', 'A']],
+        }),
       ]);
       expect(c.nome).toBe('MARTA DE SOUZA LIMA');
       expect(c.outros).toEqual([]);
@@ -370,7 +379,7 @@ describe('escolherCredor', () => {
       },
     );
 
-    it('Diário que só lista o ente (ou ninguém): vale o cabeçalho, como antes', () => {
+    it('Diário que só lista o ente (ou ninguém): sem confirmação, sem nome', () => {
       for (const destinatarios of [[[ESTADO, 'P']], []] as Array<Array<[string, Polo]>>) {
         const c = escolherCredor([
           pub({
@@ -378,9 +387,131 @@ describe('escolherCredor', () => {
             destinatarios,
           }),
         ]);
-        expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+        expect(c).toMatchObject({ nome: null, fonte: null, outros: [] });
       }
     });
+
+    it('pai e filho com o mesmo nome não se confirmam', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: JOSE LIMA PRADO  EXECUTADO: ${ESTADO}`,
+          destinatarios: [['JOSE LIMA PRADO FILHO', 'A']],
+        }),
+      ]);
+      expect(c.nome).toBeNull();
+    });
+  });
+
+  // Revisão independente de 30/12: a mãe, o curador e o cessionário vêm na lista
+  // de partes, do lado do credor. Só o texto conta a diferença.
+  describe('quem representa o credor também está na lista', () => {
+    const MENOR: [string, Polo] = ['J. R. O. S.', 'A'];
+    const HELENA: [string, Polo] = ['HELENA PRADO COUTO', 'A'];
+
+    it.each([
+      'AUTOR: J. R. O. S. REPRESENTANTE do(a) AUTOR: HELENA PRADO COUTO ADVOGADO do(a) AUTOR: RUI SALES MOTA - AL1234',
+      'AUTOR: J. R. O. S. REPRESENTANTE: HELENA PRADO COUTO',
+      'AUTOR: J. R. O. S., REPRESENTADO POR SUA GENITORA, HELENA PRADO COUTO  RÉU: INSS',
+      'AUTOR: J. R. O. S., MENOR IMPÚBERE, REPRESENTADO POR SUA MÃE HELENA PRADO COUTO  RÉU: INSS',
+      'AUTOR: J. R. O. S., NESTE ATO REPRESENTADO POR HELENA PRADO COUTO  RÉU: INSS',
+      'REQUERENTE: J. R. O. S.  CESSIONÁRIO: HELENA PRADO COUTO',
+      'Intimação da parte autora para ciência do precatório.',
+    ])('menor com nome escondido: "%s"', (texto) => {
+      for (const destinatarios of [[MENOR, HELENA], [HELENA]]) {
+        if (destinatarios.length === 1 && texto.startsWith('Intimação')) continue;
+        const c = escolherCredor([pub({ texto: `${CNJ_MASC} ${texto}`, destinatarios })]);
+        expect(c).toMatchObject({ nome: null, outros: [] });
+      }
+    });
+
+    it('menor com nome aberto: vale o menor, nunca quem o representa', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} Intime-se PEDRO COUTO LIMA, representado por sua genitora HELENA PRADO COUTO.`,
+          destinatarios: [HELENA, ['PEDRO COUTO LIMA', 'A']],
+        }),
+      ]);
+      expect(c.nome).toBe('PEDRO COUTO LIMA');
+      expect(c.outros).toEqual([]);
+    });
+
+    it('a viúva que é autora E representa os filhos continua credora', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: HELENA PRADO COUTO, J. R. O. S. REPRESENTANTE: HELENA PRADO COUTO`,
+          destinatarios: [HELENA, MENOR],
+        }),
+      ]);
+      expect(c.nome).toBe('HELENA PRADO COUTO');
+    });
+
+    it.each(['ADVOGADO', 'PROCURADOR', 'PERITA', 'CURADOR', 'REPRESENTANTE'])(
+      'a lista diz "(%s)" no nome: não é parte',
+      (papel) => {
+        const c = escolherCredor([
+          pub({
+            texto: 'Ciência às partes.',
+            destinatarios: [[`1. RUI SALES MOTA (${papel})`, 'A']],
+          }),
+        ]);
+        expect(c.nome).toBeNull();
+      },
+    );
+
+    it.each(['PERITO CONTADOR: ', 'Perito(a) nomeado(a): ', 'Sr. Perito, Dr. '])(
+      'perito em outra forma: "%s"',
+      (rotulo) => {
+        const c = escolherCredor([
+          pub({
+            texto: `${rotulo}CARLOS NEVES PINTO. Ciência às partes.`,
+            destinatarios: [
+              ['CARLOS NEVES PINTO', 'A'],
+              ['MARTA DE SOUZA LIMA', 'A'],
+            ],
+          }),
+        ]);
+        expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+        expect(c.outros).toEqual([]);
+      },
+    );
+  });
+
+  it('rótulo terminado em ")" com dois espaços não é cabeçalho sem rótulo', () => {
+    const c = escolherCredor([
+      pub({
+        texto:
+          'APELADO  : J R O S  REPRESENTANTE(S)  : HELENA PRADO COUTO  ADVOGADO(S)  : RUI SALES MOTA',
+        destinatarios: [['HELENA PRADO COUTO', 'P']],
+      }),
+    ]);
+    expect(c.nome).toBeNull();
+  });
+
+  it('a lista diz que o credor morreu, ou gruda um número no nome', () => {
+    const com = (nome: string) =>
+      escolherCredor([
+        pub({ texto: 'EXEQUENTE: MARTA DE SOUZA LIMA', destinatarios: [[nome, 'A']] }),
+      ]);
+    expect(com('MARTA DE SOUZA LIMA (FALECIDA)')).toMatchObject({
+      nome: 'MARTA DE SOUZA LIMA (ESPÓLIO)',
+      espolio: true,
+    });
+    // Nome social na frente: é por ele que a pessoa é chamada.
+    expect(com('MARTA DE SOUZA LIMA registrado(a) civilmente como RUI SOUZA LIMA').nome).toBe(
+      'MARTA DE SOUZA LIMA',
+    );
+    expect(com('MARTA DE SOUZA LIMA 2').nome).toBe('MARTA DE SOUZA LIMA');
+    expect(com('MARTA DE SOUZA LIMA (REGISTRO ANTIGO)').nome).toBe('MARTA DE SOUZA LIMA');
+  });
+
+  it('"nome" gigante (texto inteiro em maiúsculas) não derruba a coleta', () => {
+    const c = escolherCredor([
+      pub({
+        texto: `EXEQUENTE: ${'PALAVRA '.repeat(6000)}`,
+        destinatarios: [['MARTA DE SOUZA LIMA', 'A']],
+      }),
+    ]);
+    expect(c).toMatchObject({ nome: 'MARTA DE SOUZA LIMA', fonte: 'polo' });
   });
 
   describe('advogado e escritório, em qualquer forma', () => {
@@ -442,16 +573,22 @@ describe('escolherCredor', () => {
 
   it('"NOME DO EXEQUENTE:" continua valendo como credor', () => {
     const c = escolherCredor([
-      pub({ texto: `${CNJ_MASC} NOME DO EXEQUENTE: MARTA DE SOUZA LIMA  ` }),
+      pub({
+        texto: `${CNJ_MASC} NOME DO EXEQUENTE: MARTA DE SOUZA LIMA  `,
+        destinatarios: [['MARTA DE SOUZA LIMA', 'A']],
+      }),
     ]);
-    expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+    expect(c).toMatchObject({ nome: 'MARTA DE SOUZA LIMA', fonte: 'cabecalho' });
   });
 
   it('aceita rótulo colado na palavra anterior ("ALAGOASAGRAVADOS:")', () => {
     const pubs = [
       pub({
         texto: `PROCESSO nº ${CNJ_MASC} (AP)AGRAVANTE: ESTADO DE ALAGOASAGRAVADOS: ROSANA FERREIRA DIAS, ${ESTATAL}`,
-        destinatarios: [[ESTADO, 'A']],
+        destinatarios: [
+          [ESTADO, 'A'],
+          ['ROSANA FERREIRA DIAS', 'P'],
+        ],
       }),
     ];
     expect(escolherCredor(pubs).nome).toBe('ROSANA FERREIRA DIAS');
@@ -538,7 +675,10 @@ describe('escolherCredor', () => {
     const pubs = [
       pub({
         texto: `PROCESSO nº ${CNJ_MASC} (AP) AGRAVANTE: ${ESTADO} AGRAVADO: RAIMUNDO DE SÁ MOREIRA ADVOGADO: Dr. Tiago Lins Barreto AGRAVADA: ${ESTATAL}`,
-        destinatarios: [[ESTADO, 'A']],
+        destinatarios: [
+          [ESTADO, 'A'],
+          ['RAIMUNDO DE SÁ MOREIRA', 'P'],
+        ],
       }),
     ];
     expect(escolherCredor(pubs).nome).toBe('RAIMUNDO DE SÁ MOREIRA');
@@ -565,6 +705,7 @@ describe('escolherCredor', () => {
     const pubs = [
       pub({
         texto: `${VARA}  CumSen ${CNJ_MASC}  EXEQUENTE: GERALDO BATISTA NEVES (ESPóLIO DE)  EXECUTADO: ${ESTADO}`,
+        destinatarios: [['GERALDO BATISTA NEVES', 'A']],
       }),
     ];
     expect(escolherCredor(pubs).nome).toBe('GERALDO BATISTA NEVES (ESPÓLIO)');
@@ -593,7 +734,10 @@ describe('escolherCredor', () => {
     const pubs = [
       pub({
         texto: `SEGUNDA TURMA  Relatora: FULANA DE TAL   ${CNJ_MASC}  : ${ESTATAL} E OUTROS (1)  : LUCIANA MOTA FARIAS  PROCESSO nº ${CNJ_MASC} (AP)`,
-        destinatarios: [[ESTATAL, 'A']],
+        destinatarios: [
+          [ESTATAL, 'A'],
+          ['LUCIANA MOTA FARIAS', 'P'],
+        ],
       }),
     ];
     const c = escolherCredor(pubs);

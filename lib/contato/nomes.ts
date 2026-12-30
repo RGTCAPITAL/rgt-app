@@ -34,6 +34,7 @@ const pedacos = (nome: string) =>
     .filter((x) => x && !PARTICULAS.has(x))
     .map((x) =>
       x
+        .replace(/^JR$/, 'JUNIOR')
         .replace(/PH/g, 'F')
         .replace(/H/g, '')
         .replace(/Z/g, 'S')
@@ -42,13 +43,23 @@ const pedacos = (nome: string) =>
         .replace(/(.)\1/g, '$1'),
     );
 
+/** "FILHO", "JUNIOR", "NETO": é o que separa o filho do pai. "" quando não tem. */
+const geracao = (nome: string): string => {
+  const fim = /\b(FILH[OA]|JUNIOR|JR|NET[OA]|SOBRINH[OA]|BISNET[OA]|SEGUND[OA])$/.exec(
+    nomeParaCredilink(nome),
+  )?.[1];
+  return fim === 'JR' ? 'JUNIOR' : (fim ?? '');
+};
+
 /**
  * Os dois nomes são da mesma pessoa? Mesmo primeiro nome e o mais curto inteiro
- * dentro do mais longo (nome de casada, sobrenome cortado). Na dúvida, não:
+ * dentro do mais longo (nome de casada, sobrenome cortado). Pai e filho não: se
+ * só um termina em FILHO, JUNIOR ou NETO, são duas pessoas. Na dúvida, não:
  * telefone de outra pessoa é pior que ficar sem telefone.
  */
 export function mesmoNome(a: string | null | undefined, b: string | null | undefined): boolean {
   const [x, y] = [pedacos(a ?? ''), pedacos(b ?? '')].sort((m, n) => m.length - n.length);
   if (x.length < 2 || x[0] !== y[0]) return false;
+  if (geracao(a ?? '') !== geracao(b ?? '')) return false;
   return x.every((n) => y.includes(n));
 }

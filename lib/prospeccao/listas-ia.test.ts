@@ -28,6 +28,7 @@ function leitura(
     esfera: 'federal',
     devedor: 'União Federal',
     valor: '0',
+    credor: 'Fulano de Tal',
     ...mudar,
     processo: {
       numero_processo: id,
@@ -89,6 +90,15 @@ describe('separarListas', () => {
       faltaTelefone: null,
     });
     expect(itens[1].faltaTelefone).toMatch(/Ainda não buscamos/);
+  });
+
+  it('"vale ligar" antigo com outro credor (ou nenhum) na leitura: vai pra "Com dúvida"', () => {
+    const itens = separar(
+      [leitura('a', { credor: 'Marta de Souza Lima' }), leitura('b', { credor: null })],
+      { a: busca(), b: busca() },
+    );
+    expect(itens.map((i) => i.visao)).toEqual(['ia-conferir', 'ia-conferir']);
+    expect(itens[0].trava).toMatch(/Marta de Souza Lima/);
   });
 
   it('as outras decisões vão pra consulta, mesmo com telefone', () => {

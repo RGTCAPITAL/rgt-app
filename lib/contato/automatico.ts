@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { credorConfere, credorDaLeitura } from '@/lib/triagem/credor-confere';
+import { credorConfirmado, credorDaLeitura } from '@/lib/triagem/credor-confere';
 import {
   buscarContato,
   contatoConfigurado,
@@ -46,15 +46,16 @@ export async function contatoDosBons(
   const desde = new Date(Date.now() - DIAS_SEM_REBUSCAR * 86_400_000).toISOString();
   for (const bruto of numeros) {
     const numero = bruto.replace(/\D/g, '');
-    const { data: proc } = await sb
+    const { data: linhas } = await sb
       .from('prospeccao_precatorios')
       .select('id, numero_processo, cedente_nome_provavel')
       .eq('numero_processo', numero)
       .not('cedente_nome_provavel', 'is', null)
       // O mesmo processo pode estar em duas linhas (planilhas diferentes).
       .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle<{ id: string; numero_processo: string; cedente_nome_provavel: string | null }>();
+      .limit(5)
+      .returns<{ id: string; numero_processo: string; cedente_nome_provavel: string | null }[]>();
+    const proc = await linhaLida(sb, linhas ?? []);
     if (!proc?.cedente_nome_provavel) {
       saida.push({
         numero,
@@ -93,6 +94,16 @@ export async function contatoDosBons(
   return saida;
 }
 
+/** Das linhas do mesmo processo, a que a IA leu: é o nome dela que foi conferido. */
+async function linhaLida<T extends { id: string }>(
+  sb: SupabaseClient,
+  linhas: readonly T[],
+): Promise<T | undefined> {
+  if (linhas.length > 1)
+    for (const l of linhas) if (await credorDaLeitura(sb, l.id).catch(() => null)) return l;
+  return linhas[0];
+}
+
 type ProcessoBom = { id: string; numero: string; credor: string };
 
 async function buscarDoProcesso(
@@ -106,7 +117,7 @@ async function buscarDoProcesso(
     console.error('[contato] não comparou o credor:', e);
     return undefined;
   });
-  if (lido === undefined || !credorConfere(p.credor, lido))
+  if (!credorConfirmado(p.credor, lido))
     return {
       numero,
       buscaPor: null,
@@ -115,10 +126,9 @@ async function buscarDoProcesso(
       telefones: 0,
       whatsapp: false,
       obito: null,
-      motivo:
-        lido === undefined
-          ? 'não deu para conferir o nome do credor'
-          : 'o nome do Banco não é o credor que a leitura achou',
+      motivo: !lido
+        ? 'não deu para conferir o nome do credor'
+        : 'o nome do Banco não é o credor que a leitura achou',
       erro: null,
     };
   const r: ResultadoBusca = await buscarContato(sb, {
@@ -186,7 +196,11 @@ export async function semContatoNaFonte(
     // Sem saber quem já foi buscado, não gasta.
     if (error) throw new Error(`buscas de contato: ${error.message}`);
     for (const b of data)
-      if (!b.erro || (desde && Date.parse(b.created_at) >= Date.parse(desde)))
+      if (
+        !b.erro ||
+        b.erro === 'cpf_de_outro' ||
+        (desde && Date.parse(b.created_at) >= Date.parse(desde))
+      )
         pular.add(b.prospeccao_id);
   }
   return bons.filter((b) => !pular.has(b.id));

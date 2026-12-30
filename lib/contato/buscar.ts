@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { buscarPorCnj } from '@/lib/djen/client';
+import { papelAntesDoNome } from '@/lib/djen/papeis';
 import { inicioDoDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { consultarTribunal, juditSemSaldo } from '@/lib/triagem/tribunal';
 
@@ -70,7 +71,8 @@ const PODE_FICAR_NO_MEIO: ReadonlySet<string> = new Set(
     'INSCRITO INSCRITA INSCRICAO PORTADOR PORTADORA TITULAR ' +
     'BENEFICIARIO BENEFICIARIA CREDOR CREDORA AUTOR AUTORA EXEQUENTE REQUERENTE RECLAMANTE ' +
     'BRASILEIRO BRASILEIRA MAIOR CAPAZ SOLTEIRO SOLTEIRA CASADO CASADA VIUVO VIUVA DIVORCIADO DIVORCIADA SEPARADO SEPARADA JUDICIALMENTE UNIAO ESTAVEL CONVIVENTE ESTADO CIVIL ' +
-    'APOSENTADO APOSENTADA PENSIONISTA AGRICULTOR AGRICULTORA LAVRADOR LAVRADORA TRABALHADOR TRABALHADORA RURAL SERVIDOR SERVIDORA PUBLICO PUBLICA MUNICIPAL ESTADUAL PROFESSOR PROFESSORA DOMESTICA LAR MOTORISTA PEDREIRO COMERCIANTE AUTONOMO AUTONOMA MILITAR POLICIAL ' +
+    'APOSENTADO APOSENTADA PENSIONISTA AGRICULTOR AGRICULTORA LAVRADOR LAVRADORA TRABALHADOR TRABALHADORA RURAL SERVIDOR SERVIDORA FUNCIONARIO FUNCIONARIA PUBLICO PUBLICA MUNICIPAL ESTADUAL PROFESSOR PROFESSORA DOMESTICA LAR MOTORISTA PEDREIRO COMERCIANTE COMERCIARIO COMERCIARIA VENDEDOR VENDEDORA ENFERMEIRO ENFERMEIRA TECNICO TECNICA ENFERMAGEM MEDICO MEDICA ENGENHEIRO ENGENHEIRA BANCARIO BANCARIA AUXILIAR ADMINISTRATIVO ADMINISTRATIVA DESEMPREGADO DESEMPREGADA ESTUDANTE AUTONOMO AUTONOMA MILITAR POLICIAL ' +
+    'JA QUALIFICADO QUALIFICADA RESIDENTE DOMICILIADO DOMICILIADA MACEIO NASCIDO NASCIDA ' +
     'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'
   ).split(' '),
 );
@@ -79,7 +81,7 @@ const PODE_FICAR_NO_MEIO: ReadonlySet<string> = new Set(
 const PAPEL_DE_OUTRO =
   'ADVOGAD[OA]S?|OAB|ADV|PATRON[OA]|PERIT[OA]S?|CURADOR[A]?|REPRESENTANTES?|PROCURADOR(?:A|ES)?|INVENTARIANTE|TUTOR[A]?|GENITOR[A]?|CESSIONARI[OA]';
 const RE_PAPEL_DE_OUTRO = new RegExp(`\\b(?:${PAPEL_DE_OUTRO})\\b`);
-/** "REPRESENTANTE DO(A) AUTOR: " ou "ADVOGADO " colado antes do nome. */
+/** "ADVOGADO DA AUTORA ANA": não dá pra saber de quem é o papel; esse trecho não conta. */
 const RE_PAPEL_ANTES_DO_NOME = new RegExp(
   `\\b(?:${PAPEL_DE_OUTRO})(?:\\([AOS]+\\))*(?:\\s+D[OAE]S?(?:\\([AOS]+\\))*\\s+[A-Z]+(?:\\([AOS]+\\))*)?[\\s:.,-]*$`,
 );
@@ -94,6 +96,14 @@ function meioLimpo(meio: string, formatado: boolean): boolean {
   // Sem a palavra CPF, 11 algarismos seguidos podem ser telefone ou conta.
   return formatado && !/[\d*]/.test(meio);
 }
+
+/**
+ * "529... ANA SOUZA  111... PAULO REIS": numa tabela sem pontuação não dá pra
+ * saber se o CPF é o da esquerda ou o da direita do nome.
+ */
+const coladoNoAnterior = (meio: string): boolean => /^[\s:|()–-]*$/.test(meio);
+/** "CPF 000.000.000-00, OAB/AL 1234": é o CPF de um advogado. */
+const RE_OAB_DEPOIS_DO_CPF = /^[\s,.;:()-]{0,6}OAB\b/;
 
 /**
  * Acha o CPF do credor no texto do Diário (grátis). Só aceita o que vem escrito
@@ -123,9 +133,15 @@ export function cpfNoTexto(texto: string, nomeCredor: string): string | null {
   for (let p = t.indexOf(nome); p >= 0; p = t.indexOf(nome, p + 1)) {
     const fim = p + nome.length;
     if (/[A-Z]/.test(t[p - 1] ?? ' ') || /[A-Z]/.test(t[fim] ?? ' ')) continue;
-    if (RE_PAPEL_ANTES_DO_NOME.test(t.slice(Math.max(0, p - 60), p))) return null;
+    const antes = t.slice(Math.max(0, p - 90), p);
+    if (papelAntesDoNome(antes)) return null;
+    if (RE_PAPEL_ANTES_DO_NOME.test(antes)) continue;
+    const anterior = achados.findLast((x) => x.fim <= p);
+    if (anterior && coladoNoAnterior(t.slice(anterior.fim, p))) continue;
     const perto = achados.find((x) => x.pos > p && x.pos - fim < 120);
-    if (perto && meioLimpo(t.slice(fim, perto.pos), perto.formatado)) doCredor.add(perto.cpf);
+    if (!perto || !meioLimpo(t.slice(fim, perto.pos), perto.formatado)) continue;
+    if (RE_OAB_DEPOIS_DO_CPF.test(t.slice(perto.fim, perto.fim + 12))) return null;
+    doCredor.add(perto.cpf);
   }
   if (doCredor.size !== 1) return null;
 
@@ -195,7 +211,9 @@ export async function cpfNaJudit(
   const igual = candidatos.find((c) => c.nome === nome) ?? recorridos[0];
   if (igual) return igual.cpf;
   // Só o primeiro nome igual, ou ser o único da lista, trazia o CPF de outra parte.
-  return candidatos.find((c) => mesmoNome(c.nome, nome))?.cpf ?? null;
+  // E duas pessoas de nome parecido (irmãs no mesmo processo): não escolhe uma.
+  const parecidos = new Set(candidatos.filter((c) => mesmoNome(c.nome, nome)).map((c) => c.cpf));
+  return parecidos.size === 1 ? [...parecidos][0]! : null;
 }
 
 export type RespostaFonte = { status: number; json: unknown; ms: number; erro: string | null };
@@ -415,7 +433,8 @@ export async function buscarContato(
       encontrado: false,
       motivo,
       resultado: null,
-      erro: semSaldo ? 'judit_sem_saldo' : 'sem_cpf',
+      // CPF de outra pessoa, já pago: repetir a busca daria o mesmo, e pagaria de novo.
+      erro: semSaldo ? 'judit_sem_saldo' : recusados.size > 0 ? 'cpf_de_outro' : 'sem_cpf',
       custo_brl: chamadas * custo,
       ms: null,
       criado_por: pedido.criadoPor,

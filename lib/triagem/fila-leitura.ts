@@ -9,7 +9,7 @@ import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
 import { telefoneParaLigar, type BuscaGravada } from '@/lib/contato/telefone-para-ligar';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { FALHAS_DO_PROCESSO, type Leitura, TETO_LEITURA_USD } from './analisar';
-import { credorConfere } from './credor-confere';
+import { credorConfirmado } from './credor-confere';
 import { gastoDesde } from './limites';
 import { esperaConta, olhar, type Olhada } from './olhada';
 import {
@@ -670,7 +670,7 @@ export async function separarEstoque(
   const valida = new Map<string, BuscaGravada>();
   const semCpf = new Set<string>();
   for (const b of buscas) {
-    if (b.erro === 'sem_cpf') semCpf.add(b.prospeccao_id);
+    if (b.erro === 'sem_cpf' || b.erro === 'cpf_de_outro') semCpf.add(b.prospeccao_id);
     if (!b.erro && !valida.has(b.prospeccao_id)) valida.set(b.prospeccao_id, b);
   }
   const cnj = (p: { numero_processo: string }) => normalizarCnj(p.numero_processo);
@@ -695,7 +695,8 @@ export async function separarEstoque(
  * Quantos "Vale ligar" estão esperando a gestão: a última decisão é BOM, da
  * última semana, o processo ainda está no Banco, tem o nome do credor (sem ele
  * a distribuição recusa) e nenhum alerta grave (a lista "Para distribuir" os
- * esconde). Decisão antiga de estado que não é Alagoas não conta.
+ * esconde). Decisão antiga de estado que não é Alagoas não conta, nem nome do
+ * Banco diferente do que a IA leu.
  *
  * `exigeTelefone: false` = a busca de telefone está desligada: todo aprovado
  * conta como pronto, senão a leitura nunca pararia.
@@ -708,11 +709,13 @@ export async function estoqueNoBanco(
   const ids = await idsComDecisao(sb, 'BOM');
   if (ids.length === 0) return { prontos: 0, esperando: 0 };
   const noBanco = await lerEmLotes<
-    Pick<LinhaBanco, 'id' | 'numero_processo' | 'numero_precatorio' | 'qtd_rps'>
+    Pick<LinhaBanco, 'id' | 'numero_processo' | 'numero_precatorio' | 'qtd_rps'> & {
+      cedente_nome_provavel: string;
+    }
   >('vale ligar no banco', ids, (lote, de, ate) =>
     sb
       .from('prospeccao_precatorios')
-      .select('id, numero_processo, numero_precatorio, qtd_rps')
+      .select('id, numero_processo, numero_precatorio, qtd_rps, cedente_nome_provavel')
       .in('id', lote)
       .in('status', [...STATUS_NA_FILA])
       .not('cedente_nome_provavel', 'is', null)
@@ -729,6 +732,8 @@ export async function estoqueNoBanco(
   const prontos = distribuiveis.filter((p) => {
     const u = ultimaDecisao(ant.get(p.id) ?? []);
     if (u?.decisao !== 'BOM' || agora - ms(u) >= PRONTO_VALE_MS) return false;
+    // Nome que não bate com a leitura vai pra "Com dúvida": ninguém busca o telefone.
+    if (!credorConfirmado(p.cedente_nome_provavel, u.credor)) return false;
     return u.esfera !== 'estadual' || estadoPeloNome(u.devedor) !== 'outro';
   });
   if (exigeTelefone) return separarEstoque(sb, prontos, agora);
@@ -776,7 +781,7 @@ export async function todosValeLigar(
     sb,
     linhas
       // Nome do Banco diferente do que a IA leu: uma pessoa confere antes.
-      .filter((l) => credorConfere(l.cedente_nome_provavel, lido.get(l.id)))
+      .filter((l) => credorConfirmado(l.cedente_nome_provavel, lido.get(l.id)))
       .sort((a, b) => quando.get(b.id)! - quando.get(a.id)!),
   );
   // O mesmo processo em duas linhas do Banco é um credor só.

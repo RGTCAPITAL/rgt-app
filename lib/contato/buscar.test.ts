@@ -83,6 +83,33 @@ describe('CPF de outra pessoa não passa', () => {
     const t = `ANA SOUZA LIMA CPF ${CPF_A}. Exequente ANA SOUZA LIMA, CPF ${CPF_B}`;
     expect(cpfNoTexto(t, 'Ana Souza Lima')).toBeNull();
   });
+  it('tabela com o CPF ANTES do nome: não pega o da pessoa seguinte', () => {
+    for (const t of [
+      '<tr><td>529.982.247-25</td><td>ANA SOUZA LIMA</td></tr><tr><td>111.444.777-35</td><td>PAULO REIS MOTA</td></tr>',
+      'CPF: 529.982.247-25 - ANA SOUZA LIMA; CPF: 111.444.777-35 - PAULO REIS MOTA',
+    ])
+      expect(cpfNoTexto(t, 'ANA SOUZA LIMA')).toBeNull();
+  });
+  it('lista com o CPF DEPOIS do nome vale quando a pontuação separa as pessoas', () => {
+    const lista = (sep: string) =>
+      `PAULO REIS MOTA CPF: 111.444.777-35${sep}ANA SOUZA LIMA CPF: 529.982.247-25`;
+    expect(cpfNoTexto(lista('; '), 'ANA SOUZA LIMA')).toBe('52998224725');
+    expect(cpfNoTexto(lista(' '), 'ANA SOUZA LIMA')).toBeNull();
+  });
+  it.each([
+    'REPRESENTANTE LEGAL: ANA SOUZA LIMA, CPF 529.982.247-25',
+    'representado por ANA SOUZA LIMA, CPF 529.982.247-25',
+    'por sua genitora, Sra. ANA SOUZA LIMA, CPF 529.982.247-25',
+    'patrona Dra. ANA SOUZA LIMA, CPF 529.982.247-25',
+    'ANA SOUZA LIMA, CPF 529.982.247-25, OAB/AL 1234',
+  ])('quem o texto diz que é representante ou advogado: "%s"', (t) => {
+    expect(cpfNoTexto(t, 'ANA SOUZA LIMA')).toBeNull();
+  });
+  it('"Advogado da autora ANA": ANA é a autora, e o CPF dela em outro trecho vale', () => {
+    const t =
+      'Advogado da autora ANA SOUZA LIMA presente. ANA SOUZA LIMA, enfermeira, residente em Maceió, CPF 529.982.247-25';
+    expect(cpfNoTexto(t, 'ANA SOUZA LIMA')).toBe('52998224725');
+  });
   it('a qualificação normal entre o nome e o CPF continua valendo', () => {
     for (const meio of [
       ', brasileira, casada, aposentada, inscrita no CPF sob o nº',
@@ -102,6 +129,10 @@ describe('CPF de outra pessoa não passa', () => {
     expect(mesmoNome('JOSE CARLOS DA SILVA', 'JOSE ALBERTO DA SILVA')).toBe(false);
     expect(mesmoNome('PAULO REIS', 'JOSE LIMA COSTA')).toBe(false);
     expect(mesmoNome('MARIA', 'MARIA GOMES')).toBe(false);
+    // Pai e filho.
+    expect(mesmoNome('JOSE LIMA PRADO', 'JOSE LIMA PRADO FILHO')).toBe(false);
+    expect(mesmoNome('JOSE LIMA PRADO NETO', 'JOSE LIMA PRADO JUNIOR')).toBe(false);
+    expect(mesmoNome('JOSE LIMA PRADO JR', 'Jose Lima Prado Júnior')).toBe(true);
     expect(mesmoNome(null, 'MARIA GOMES')).toBe(false);
   });
 });
