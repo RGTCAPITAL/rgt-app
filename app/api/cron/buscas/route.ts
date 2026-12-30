@@ -7,6 +7,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { voltaDaBusca } from '@/lib/busca-programada/rodar';
 import { inicioDoDia, limiteUsdDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { lerProcesso } from '@/lib/triagem/ler';
+import { comCredorConferido } from '@/lib/triagem/credor-confere';
 import { comMesmoCredor } from '@/lib/triagem/mesmo-credor';
 import { SEM_DADOS } from '@/lib/triagem/tribunal';
 
@@ -55,10 +56,14 @@ async function rodar(req: Request): Promise<NextResponse> {
       semLer: q.get('sem_ler') === '1',
       deveParar: () => req.signal.aborted,
       ler: async (c) =>
-        comMesmoCredor(
+        comCredorConferido(
           sb,
           c.id,
-          await lerProcesso(c.numero_processo, dataBr, async () => SEM_DADOS, c.direto),
+          await comMesmoCredor(
+            sb,
+            c.id,
+            await lerProcesso(c.numero_processo, dataBr, async () => SEM_DADOS, c.direto),
+          ),
         ),
     });
     if (!r) return NextResponse.json({ nada: true });

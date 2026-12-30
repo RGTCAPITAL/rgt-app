@@ -68,8 +68,40 @@ describe('semContatoNaFonte', () => {
 
 describe('buscarSoContato', () => {
   const achou = { ok: true, buscaPor: 'cpf', cpfOrigem: 'diario', encontrado: true } as never;
-  const sb = {} as never;
+  /** A última leitura do processo, com o credor que a IA achou. */
+  const leitura = (credor: string | null, erro: string | null = null) => {
+    const c = {
+      select: () => c,
+      eq: () => c,
+      not: () => c,
+      order: () => c,
+      limit: () => c,
+      maybeSingle: async () =>
+        erro ? { data: null, error: { message: erro } } : { data: { credor }, error: null },
+    };
+    return { from: () => c } as never;
+  };
+  const sb = leitura('Ana Souza Lima');
   beforeEach(() => buscar.mockReset());
+
+  it('a leitura achou outro credor: não gasta busca, e diz por quê', async () => {
+    const r = await buscarSoContato(leitura('Rui Sales Mota'), [bom('1')], {
+      pagarJudit: true,
+      acabouOTempo: () => false,
+    });
+    expect(buscar).not.toHaveBeenCalled();
+    expect(r.contatos[0]).toMatchObject({ encontrado: false, erro: null });
+    expect(r.contatos[0].motivo).toMatch(/não é o credor que a leitura achou/);
+  });
+
+  it('sem conseguir comparar o nome, também não gasta', async () => {
+    const r = await buscarSoContato(leitura(null, 'fora'), [bom('1')], {
+      pagarJudit: true,
+      acabouOTempo: () => false,
+    });
+    expect(buscar).not.toHaveBeenCalled();
+    expect(r.contatos[0].motivo).toMatch(/conferir o nome/);
+  });
 
   it('busca todos e repassa se pode pagar a Judit', async () => {
     buscar.mockResolvedValue(achou);

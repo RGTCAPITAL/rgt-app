@@ -26,7 +26,7 @@ export function nomeParaCredilink(nome: string): string {
     .trim();
 }
 
-const PARTICULAS = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E']);
+export const PARTICULAS: ReadonlySet<string> = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E']);
 /** Pedaços do nome sem partículas, tolerando grafia (Souza/Sousa, Thiago/Tiago). */
 const pedacos = (nome: string) =>
   nomeParaCredilink(nome)

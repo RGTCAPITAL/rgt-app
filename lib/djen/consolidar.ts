@@ -17,6 +17,7 @@
  * rede — pra rodar em lote e ser testado com fixture.
  */
 
+import { mesmoNome, PARTICULAS } from '@/lib/contato/nomes';
 import { classificarDevedor, normalizarNome } from './devedor-publico';
 import type { Publicacao, RedFlag } from './types';
 
@@ -91,11 +92,13 @@ const SUFIXO_ROTULO = '(?:\\((?:A|O|S|AS|OS|ES)\\))*(?:\\/[A-Z()]+)?';
  * O rótulo não pode ser o complemento de outro papel: em "REPRESENTANTE DO(A)
  * AUTOR: FULANA" e "Advogado do(a) EXEQUENTE: FULANO" quem vem depois é o
  * representante ou o advogado, não a parte. Sem isso, com o autor de nome
- * escondido, o representante virava o credor (TRF5, 30/12). "NOME DO
- * EXEQUENTE:" é a parte mesmo, então continua valendo.
+ * escondido, o representante virava o credor (TRF5, 30/12). Vale também pra
+ * "ASSISTENTE TÉCNICO DA PARTE AUTORA: FULANO" e "ADVOGADO(A) REQUERENTE:
+ * FULANO" (TJRN). "NOME DO EXEQUENTE:" é a parte mesmo, então continua valendo.
  */
 const SEM_PAPEL_ANTES =
-  '(?<!(?<!\\bNOME(?:\\s+COMPLETO)?\\s+)\\b[Dd][OoAaEe][Ss]?(?:\\([AaOoSs]{1,2}\\))*\\s+)';
+  '(?<!(?<!\\bNOME(?:\\s+COMPLETO)?\\s+)\\b[Dd][OoAaEe][Ss]?(?:\\([AaOoSs]{1,2}\\))*\\s+(?:[Pp](?:ARTE|arte)\\s+)?' +
+  '|\\b(?:ADVOGAD|[Aa]dvogad)[OAoa][Ss]?(?:\\([AaOoSs]{1,2}\\))*\\s+)';
 
 /**
  * Rótulos de credor. Os longos aceitam vir colados na palavra anterior porque
@@ -103,7 +106,7 @@ const SEM_PAPEL_ANTES =
  * AUTOR é curto demais pra isso ("COAUTOR").
  */
 const RE_CAB_CREDOR = new RegExp(
-  `${SEM_PAPEL_ANTES}(?:(?<![${MAI}${MIN}])AUTOR(?:A|ES|AS)?|EXEQUENTES?|RECLAMANTES?|REQUERENTES?)${SUFIXO_ROTULO}\\s*:\\s*(${SEQUENCIA_NOME})`,
+  `${SEM_PAPEL_ANTES}(?:(?<![${MAI}${MIN}])AUTOR(?:A|ES|AS)?|EXEQUENTES?|RECLAMANTES?|REQUERENTES?)${SUFIXO_ROTULO}\\s*:\\s*(${SEQUENCIA_NOME}(?:\\s*,\\s*${SEQUENCIA_NOME})*)`,
   'g',
 );
 
@@ -125,9 +128,10 @@ const RE_CAB_DEVEDOR = new RegExp(
  * Cabeçalho sem rótulo, que o PJe gera em parte das intimações:
  * "0000123-45.2024.5.19.0004  : NOME (ESPÓLIO DE) E OUTROS (3)  : DEVEDOR".
  * Dois espaços antes do ":" é o que separa isso de um "Recorrente(s):" do corpo.
+ * Antes deles não pode ter palavra: no STJ, "RELATOR  : MINISTRO..." é rótulo.
  */
 const RE_CAB_SEM_ROTULO = new RegExp(
-  `(?:^|\\s{2,}):\\s*(${SEQUENCIA_NOME})(?:\\s{2,}:\\s*(${SEQUENCIA_NOME}))?`,
+  `(?:^|(?<![${MAI}${MIN}\\s])\\s{2,}):\\s*(${SEQUENCIA_NOME})(?:\\s{2,}:\\s*(${SEQUENCIA_NOME}))?`,
 );
 
 /**
@@ -139,10 +143,12 @@ const RE_CAB_SEM_ROTULO = new RegExp(
 const RE_CAUDA = new RegExp(
   `\\s*(?:(?<![${MAI}])(?:R[ÉE]US?|AUTOR(?:A|ES|AS)?|ADV\\.?|OAB|CPF|CNPJ|DRA?\\.?|PERIT[OA]S?` +
     `|REPRESENTANTES?|REPRESENTAD[OA]S?|ASSISTID[OA]S?|CURADORA?|TUTORA?|GENITORA?|POLO (?:ATIVO|PASSIVO))(?![${MAI}])` +
-    `|ADVOGAD|EXECUTAD|EXEQUENT|AGRAVANT|AGRAVAD|RECORRENT|RECORRID|RECLAMAD|RECLAMANT|REQUERENT|REQUERID` +
+    `|ADVOGAD(?!OS\\s+(?:(?:E|&)\\s+)?ASSOCIAD)|EXECUTAD|EXEQUENT|AGRAVANT|AGRAVAD|RECORRENT|RECORRID|RECLAMAD|RECLAMANT|REQUERENT|REQUERID` +
     `|EMBARGANT|EMBARGAD|PROCESSO|RELATOR|PROCURADOR|DESTINAT[ÁA]RI|INTIMA[ÇC][ÃA]O|NOTIFICA[ÇC][ÃA]O|INTERESSAD|CUSTOS LEGIS)`,
 );
 
+/** "FULANO DE TAL D E C I S Ã O": o título do ato, letra por letra. */
+const RE_TITULO_ESPACADO = new RegExp(`(?: [${MAI}]){4,}(?: .*)?$`);
 const RE_E_OUTROS = /(?:^|\s)E OUTR[OA]S?(?:\s|$|\().*$/;
 const RE_ESPOLIO_SUFIXO = /\s*\(ESP[ÓO]LIO(?: DE)?\)\s*/g;
 /** "ESPÓLIO DE NOME" ou "INVENTARIANTE ESPÓLIO DE NOME": o crédito é do falecido. */
@@ -160,6 +166,18 @@ interface NomeAnalisado {
   plurima: boolean;
 }
 
+const palavrasDe = (nome: string) =>
+  normalizarNome(nome)
+    .split(/[^A-Z'’&/-]+/)
+    .filter(Boolean);
+
+/** Nome que o tribunal escondeu: "E.A.D.O.", "J. M. C. DOS S.". */
+function soIniciais(nome: string): boolean {
+  const palavras = palavrasDe(nome);
+  const soltas = palavras.filter((p) => p.length === 1).length;
+  return soltas >= 2 && soltas * 2 >= palavras.length;
+}
+
 /**
  * Limpa um nome capturado. A ordem importa: primeiro corta o próximo rótulo,
  * depois o "E OUTROS", e só então o espólio — "(ESPÓLIO DE)" fica ANTES do
@@ -170,6 +188,7 @@ function analisarNome(bruto: string): NomeAnalisado | null {
 
   const cauda = RE_CAUDA.exec(s);
   if (cauda) s = s.slice(0, cauda.index);
+  s = s.replace(RE_TITULO_ESPACADO, '');
 
   let plurima = false;
   const outros = RE_E_OUTROS.exec(s);
@@ -197,10 +216,7 @@ function analisarNome(bruto: string): NomeAnalisado | null {
   // Uma palavra só é sigla ("SINDAGRO") ou nome mascarado ("E.A.D.O.") — não
   // dá pra prospectar nenhum dos dois pelo nome. A máscara também vem com
   // espaço ("J. M. C. DOS S."), e aí são as iniciais soltas que denunciam.
-  const palavras = s.split(' ');
-  if (palavras.length < 2) return null;
-  const iniciais = palavras.filter((p) => p.replace(/\./g, '').length === 1).length;
-  if (iniciais >= 2 && iniciais * 2 >= palavras.length) return null;
+  if (s.split(' ').length < 2 || soIniciais(s)) return null;
   const chave = normalizarNome(s);
   if (NOMES_VAZIOS.has(chave)) return null;
   return { nome: s, chave, espolio, plurima };
@@ -334,7 +350,10 @@ function capturasDoTexto(texto: string): Captura[] {
     if (analisado) capturas.push({ analisado, tipo });
   };
 
-  for (const m of texto.matchAll(RE_CAB_CREDOR)) empurra(m[1], 'cabecalho');
+  // "EXEQUENTE: ANA, BRUNO, CARLA": os herdeiros e coautores também são credores,
+  // e às vezes o Diário só lista o segundo.
+  for (const m of texto.matchAll(RE_CAB_CREDOR))
+    for (const nome of m[1]!.split(',')) empurra(nome, 'cabecalho');
   for (const m of texto.matchAll(RE_CAB_RECURSO)) empurra(m[1], 'recurso');
 
   // Sem rótulo, o 1º nome é o polo ativo DA INSTÂNCIA: na vara é o credor, no
@@ -367,11 +386,67 @@ interface Candidato {
   espolio: boolean;
 }
 
-/** Junta os nomes de advogado de todas as publicações (pra descartar como credor). */
+const RE_ESCRITORIO = /\bADVOGAD[OA]S\b|\bADVOCACIA\b/;
+
+/**
+ * Junta os nomes de advogado de todas as publicações (pra descartar como credor),
+ * mais os escritórios que cobram honorários como parte: "RUI SALES ADVOGADOS
+ * ASSOCIADOS" no texto pode chegar cortado em "RUI SALES", que parece gente.
+ */
 function nomesDeAdvogados(pubs: readonly Publicacao[]): string[] {
   const nomes = new Set<string>();
-  for (const pub of pubs) for (const a of pub.advogados ?? []) nomes.add(a.nome);
+  for (const pub of pubs) {
+    for (const a of pub.advogados ?? []) nomes.add(a.nome);
+    for (const d of pub.destinatarios ?? []) {
+      const nome = semPapelDoStj(d.nome);
+      if (RE_ESCRITORIO.test(normalizarNome(nome))) nomes.add(nome);
+    }
+  }
   return [...nomes];
+}
+
+/** O STJ manda a parte com número e papel: "1. FULANO DE TAL (AGRAVADO)". */
+function semPapelDoStj(nome: string): string {
+  return nome
+    .replace(/^\s*\d+\s*[.)-]\s+/, '')
+    .replace(
+      /\s*\((?:AGRAV|RECORR|EMBARG|REQUER|AUTOR|R[ÉE]U|IMPETR|INTERES|EXEQU|EXECUT|SUSCIT)[^()]*\)\s*$/i,
+      '',
+    )
+    .trim();
+}
+
+const UF = '(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)';
+
+/**
+ * O texto escreve uma OAB grudada neste nome ("FULANO - SP123456", "FULANO (OAB
+ * 123/AL)")? Então é advogado, seja qual for o rótulo que veio antes. `texto` já
+ * vem normalizado. O que está à esquerda precisa fechar o nome: "ANA MARTA LIMA
+ * - PE123" não diz nada sobre "MARTA LIMA".
+ */
+function temOabNoNome(texto: string, chave: string): boolean {
+  const nome = chave.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(
+    `(?:^|[^A-Z ] *|\\b(?:ADVOGAD[OA]S?|ADVS?|DRA?S?|PATRON[OA]S?|PROCURADOR(?:A|ES)?|E)\\.? )${nome}` +
+      `[ \\-–—,(:]{0,4}(?:OAB\\b|${UF}[ .-]?\\d{3,6}(?!\\d)|\\d{1,3}\\.?\\d{3}(?:-?[A-Z])? ?[/-] ?${UF}\\b)`,
+  ).test(texto);
+}
+
+/** Uma pessoa que o próprio Diário lista como parte, fora do texto. */
+interface ParteListada {
+  nome: string;
+  chave: string;
+  escondida: boolean;
+}
+
+const iniciaisDe = (palavras: readonly string[]) => palavras.map((p) => p[0]).join('');
+
+/** O nome lido no texto é esta parte? Escondida, compara as iniciais. */
+function ehAParte(nome: string, chave: string, parte: ParteListada): boolean {
+  if (!parte.escondida) return parte.chave === chave || mesmoNome(parte.nome, nome);
+  const [a, b] = [palavrasDe(nome), palavrasDe(parte.nome)];
+  const semParticulas = a.filter((p) => !PARTICULAS.has(p));
+  return iniciaisDe(a) === iniciaisDe(b) || iniciaisDe(semParticulas) === iniciaisDe(b);
 }
 
 /** Peritos do lote (opts) + os citados no próprio processo, tudo normalizado. */
@@ -386,6 +461,12 @@ function juntarPeritos(pubs: readonly Publicacao[], extra?: ReadonlySet<string>)
  * destinatário do polo A +1 — cada um contado uma vez por publicação. Vence
  * a maior pontuação entre quem não foi descartado; empate vai pra quem
  * aparece na publicação mais recente.
+ *
+ * O texto propõe, a lista de partes do Diário confirma: se ele lista alguma
+ * pessoa, o nome tem que ser de uma delas (ou bater com as iniciais, quando o
+ * tribunal esconde). É a trava pra rótulo que ninguém previu: relator do STJ,
+ * assistente técnico, parte de um julgado citado (varredura de 30/12, 55
+ * tribunais). Sem ninguém pra confirmar, sem nome: nome errado é pior que vazio.
  */
 export function escolherCredor(
   pubs: readonly Publicacao[],
@@ -393,6 +474,21 @@ export function escolherCredor(
 ): CredorConsolidado {
   const ordenadas = porRecencia(publicacoesValidas(pubs));
   const candidatos = new Map<string, Candidato>();
+  const partes: ParteListada[] = [];
+  const ctx = {
+    advogados: nomesDeAdvogados(ordenadas),
+    peritos: juntarPeritos(pubs, opts.peritos),
+  };
+  const textos = ordenadas.map((p) => normalizarNome(prepararTexto(p.texto)));
+  const oabs = new Map<string, boolean>();
+  const temOab = (chave: string): boolean => {
+    let tem = oabs.get(chave);
+    if (tem === undefined) {
+      tem = textos.some((t) => t.includes(chave) && temOabNoNome(t, chave));
+      oabs.set(chave, tem);
+    }
+    return tem;
+  };
 
   const candidato = (chave: string, i: number): Candidato => {
     let c = candidatos.get(chave);
@@ -433,9 +529,17 @@ export function escolherCredor(
 
     const poloNaPub = new Set<string>();
     for (const d of pub.destinatarios ?? []) {
-      if (d.polo !== 'A' || d.mascarado) continue;
-      const analisado = analisarNome(d.nome);
-      if (!analisado) continue;
+      const nome = semPapelDoStj(d.nome);
+      // O nome inteiro antes do corte: "FULANO ADVOGADOS" cortado parece gente.
+      if (motivoNaoCredor(nome, ctx) !== null) continue;
+      if (soIniciais(nome)) {
+        partes.push({ nome, chave: '', escondida: true });
+        continue;
+      }
+      const analisado = analisarNome(nome);
+      if (!analisado || temOab(analisado.chave)) continue;
+      partes.push({ nome: analisado.nome, chave: analisado.chave, escondida: false });
+      if (d.polo !== 'A') continue;
       const c = candidato(analisado.chave, i);
       c.nomePolo ??= analisado.nome;
       c.espolio ||= analisado.espolio;
@@ -449,18 +553,31 @@ export function escolherCredor(
     }
   });
 
-  const ctx = {
-    advogados: nomesDeAdvogados(ordenadas),
-    peritos: juntarPeritos(pubs, opts.peritos),
-  };
-  const validos = [...candidatos.values()]
-    .filter((c) => motivoNaoCredor(c.nomePolo ?? c.nomeTexto ?? '', ctx) === null)
-    .sort((a, b) => b.pontos - a.pontos || a.maisRecente - b.maisRecente);
+  const possiveis = [...candidatos].flatMap(([chave, c]) => {
+    const nome = c.nomePolo ?? c.nomeTexto ?? '';
+    if (motivoNaoCredor(nome, ctx) !== null || temOab(chave)) return [];
+    const parte =
+      partes.find((p) => p.chave === chave) ?? partes.find((p) => ehAParte(nome, chave, p));
+    // O nome da lista vem limpo; o do texto pode trazer a palavra seguinte.
+    if (parte && !parte.escondida) c.nomePolo = parte.nome;
+    return [{ c, listado: parte !== undefined }];
+  });
+  const listados = possiveis.filter((x) => x.listado).map((x) => x.c);
+  // O cabeçalho diz uma pessoa e a lista só traz outra, que nenhum rótulo chama
+  // de credor: ou o rótulo enganou, ou a listada é perito. Não dá pra saber.
+  const discordam =
+    !listados.some((c) => c.temCabecalho || c.temRecurso) &&
+    possiveis.some((x) => !x.listado && x.c.temCabecalho);
+  const validos = (
+    partes.length === 0 ? possiveis.map((x) => x.c) : discordam ? [] : listados
+  ).sort((a, b) => b.pontos - a.pontos || a.maisRecente - b.maisRecente);
 
   const exibir = (c: Candidato) => {
     const base = c.nomePolo ?? c.nomeTexto ?? '';
     return c.espolio ? `${base} (ESPÓLIO)` : base;
   };
+  /** A mesma pessoa pode vir com duas grafias no texto: conta uma vez. */
+  const mesma = (c: Candidato) => normalizarNome(c.nomePolo ?? c.nomeTexto ?? '');
 
   const vencedor = validos[0];
   if (!vencedor) return { nome: null, fonte: null, plurima: false, espolio: false, outros: [] };
@@ -471,7 +588,13 @@ export function escolherCredor(
     fonte,
     plurima: vencedor.plurima,
     espolio: vencedor.espolio,
-    outros: validos.slice(1).map(exibir),
+    outros: validos
+      .slice(1)
+      .filter(
+        (c, i, l) =>
+          mesma(c) !== mesma(vencedor) && l.findIndex((o) => mesma(o) === mesma(c)) === i,
+      )
+      .map(exibir),
   };
 }
 

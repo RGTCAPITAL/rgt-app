@@ -14,6 +14,7 @@ import {
 } from '@/lib/triagem/fila-leitura';
 import { lerProcesso } from '@/lib/triagem/ler';
 import { listaDoProcesso } from '@/lib/triagem/lista-oficial';
+import { comCredorConferido } from '@/lib/triagem/credor-confere';
 import { comMesmoCredor } from '@/lib/triagem/mesmo-credor';
 import { gastoDesde, inicioDoDia as meiaNoiteDe, limiteUsdDia } from '@/lib/triagem/limites';
 import { consultarTribunal } from '@/lib/triagem/tribunal';
@@ -92,7 +93,11 @@ export async function triarProcesso(
     // A tela espera no máximo uns 5 min: a leitura termina antes.
     { prazoMs: PRAZO_BOTAO_MS, lista: await listaDoProcesso(sb, processo.id) },
   );
-  const leitura = await comMesmoCredor(sb, processo.id, lida);
+  const leitura = await comCredorConferido(
+    sb,
+    processo.id,
+    await comMesmoCredor(sb, processo.id, lida),
+  );
   const gravou = await gravarLeitura(sb, reserva.id, camposDaLeitura(leitura));
   if (!leitura.ok) return { ok: false, error: leitura.erro };
   if (gravou !== 'gravou') return { ok: false, error: ERRO_NAO_GRAVOU };

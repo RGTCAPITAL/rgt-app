@@ -9,6 +9,7 @@ import { STATUS_NA_FILA } from '@/lib/prospeccao/fila';
 import { telefoneParaLigar, type BuscaGravada } from '@/lib/contato/telefone-para-ligar';
 import { lerEmLotes, lerTudo } from '@/lib/regras/executar';
 import { FALHAS_DO_PROCESSO, type Leitura, TETO_LEITURA_USD } from './analisar';
+import { credorConfere } from './credor-confere';
 import { gastoDesde } from './limites';
 import { esperaConta, olhar, type Olhada } from './olhada';
 import {
@@ -101,6 +102,8 @@ export type LeituraAnterior = {
   /** Da decisão da IA: 'federal', 'estadual'… */
   esfera: string | null;
   devedor: string | null;
+  /** Quem a IA disse que é o credor (credor-confere.ts). */
+  credor?: string | null;
   /** Da leitura: o processo que a IA quis consultar no tribunal, e se viu os dados ('true'). */
   tribunal_numero?: string | null;
   tribunal_viu?: string | null;
@@ -244,7 +247,7 @@ export const contaNaMeta = (l: LinhaBanco) =>
   Boolean(l.cedente_nome_provavel?.trim()) && !l.red_flags.some((c) => ALERTAS.includes(c));
 
 const CAMPOS_LEITURA =
-  'id, prospeccao_id, decisao, erro, modelo, custo_usd, created_at, criado_por, quem_resolve:resultado->>quem_resolve, esfera:resultado->>esfera, devedor:resultado->>devedor, tribunal_numero:resultado->tribunal->>numero, tribunal_viu:resultado->tribunal->>viu_dados';
+  'id, prospeccao_id, decisao, erro, modelo, custo_usd, created_at, criado_por, quem_resolve:resultado->>quem_resolve, esfera:resultado->>esfera, devedor:resultado->>devedor, credor:resultado->>credor, tribunal_numero:resultado->tribunal->>numero, tribunal_viu:resultado->tribunal->>viu_dados';
 
 export async function leiturasDe(
   sb: SupabaseClient,
@@ -746,9 +749,12 @@ export async function todosValeLigar(
   if (ids.length === 0) return [];
   const ant = await leiturasDe(sb, ids);
   const quando = new Map<string, number>();
+  const lido = new Map<string, string | null | undefined>();
   for (const id of ids) {
     const u = ultimaDecisao(ant.get(id) ?? []);
-    if (u?.decisao === 'BOM') quando.set(id, ms(u));
+    if (u?.decisao !== 'BOM') continue;
+    quando.set(id, ms(u));
+    lido.set(id, u.credor);
   }
   const linhas = await lerEmLotes<{
     id: string;
@@ -768,7 +774,10 @@ export async function todosValeLigar(
   );
   const daVez = await semVendidos(
     sb,
-    linhas.sort((a, b) => quando.get(b.id)! - quando.get(a.id)!),
+    linhas
+      // Nome do Banco diferente do que a IA leu: uma pessoa confere antes.
+      .filter((l) => credorConfere(l.cedente_nome_provavel, lido.get(l.id)))
+      .sort((a, b) => quando.get(b.id)! - quando.get(a.id)!),
   );
   // O mesmo processo em duas linhas do Banco é um credor só.
   const vistos = new Set<string>();

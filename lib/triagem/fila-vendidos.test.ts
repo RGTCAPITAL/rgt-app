@@ -76,3 +76,10 @@ it('acompanhar: a venda é publicação nova, e mesmo assim o vendido não é re
 it('a busca de telefone pula o vendido', async () => {
   expect((await todosValeLigar(banco('BOM'))).map((p) => p.id)).toEqual(['livre']);
 });
+
+it('nome do Banco diferente do que a IA leu: fica fora da busca de telefone', async () => {
+  const ids = async (credor: string) =>
+    (await todosValeLigar(banco('BOM', { credor }))).map((p) => p.id);
+  expect(await ids('Maria Exemplo')).toEqual(['livre']);
+  expect(await ids('Rui Sales Mota')).toEqual([]);
+});

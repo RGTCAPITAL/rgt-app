@@ -253,6 +253,193 @@ describe('escolherCredor', () => {
     }
   });
 
+  // As formas abaixo saíram da varredura de 30/12 nos 55 tribunais do Banco.
+  describe('o nome tem que bater com as partes que o Diário lista', () => {
+    it('STJ: "RELATOR  : MINISTRO..." não vira credor, e o agravado vem limpo', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `AGRAVO EM RECURSO ESPECIAL Nº 999999/PI (2025/0099999-9)  RELATOR  : MINISTRO OTAVIO REIS PRADO  AGRAVANTE  : ${ESTADO}  AGRAVADO  : MARTA DE SOUZA LIMA  ADVOGADO  : RUI SALES MOTA - PI12345`,
+          destinatarios: [
+            [`1. ${ESTADO} (AGRAVANTE)`, 'A'],
+            ['1. MARTA DE SOUZA LIMA (AGRAVADO)', 'P'],
+          ],
+        }),
+      ]);
+      expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+      expect(c.outros).toEqual([]);
+    });
+
+    it('STJ: o credor que recorre vem como "1. NOME (RECORRENTE)" no polo A', () => {
+      const c = escolherCredor([
+        pub({
+          texto: 'RELATORA  : MINISTRA CELIA REIS PRADO  RECORRENTE  : MARTA DE SOUZA LIMA',
+          destinatarios: [
+            ['1. MARTA DE SOUZA LIMA (RECORRENTE)', 'A'],
+            [`1. ${ESTADO} (RECORRIDO)`, 'P'],
+          ],
+        }),
+      ]);
+      expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+    });
+
+    it.each([
+      'ASSISTENTE TÉCNICO DA PARTE AUTORA: HELENA PRADO COUTO (evento 10).',
+      'Precedente. RECORRENTE: FAZENDA NACIONAL. RECORRIDO: HELENA PRADO COUTO. ADVOGADO',
+      'ADVOGADO(A) AUTORA: HELENA PRADO COUTO',
+    ])('"%s" não ganha de quem está na lista', (trecho) => {
+      const c = escolherCredor([
+        pub({
+          texto: trecho,
+          destinatarios: [
+            ['MARTA DE SOUZA LIMA', 'A'],
+            [ESTADO, 'P'],
+          ],
+        }),
+      ]);
+      expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+      expect(c.outros).toEqual([]);
+    });
+
+    it('o rótulo diz uma pessoa e a lista só traz outra: na dúvida, vazio', () => {
+      const c = escolherCredor([
+        pub({
+          texto: 'QUALQUER ROTULO NOVO AUTORA: HELENA PRADO COUTO  ',
+          destinatarios: [['MARTA DE SOUZA LIMA', 'A']],
+        }),
+      ]);
+      expect(c).toMatchObject({ nome: null, fonte: null, outros: [] });
+    });
+
+    it('herdeiros separados por vírgula: vale o que está na lista', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: ANA LIMA PRADO, MARTA DE SOUZA LIMA, BRUNO LIMA PRADO SUCEDIDO: JOSE LIMA PRADO ADVOGADO do(a) EXEQUENTE: RUI SALES MOTA - SP123456`,
+          destinatarios: [['MARTA DE SOUZA LIMA', 'A']],
+        }),
+      ]);
+      expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+      expect(c.fonte).toBe('cabecalho');
+    });
+
+    it('nome escondido no Diário: só vale o nome do texto que bate com as iniciais', () => {
+      const com = (nome: string) =>
+        escolherCredor([
+          pub({
+            texto: `Processo: Precatório ${CNJ_MASC}  REQUERENTE: ${nome}  REQUERIDO: ${ESTADO}`,
+            destinatarios: [
+              ['M.D.S.L.', 'A'],
+              [ESTADO, 'P'],
+            ],
+          }),
+        ]).nome;
+      expect(com('MARTA DE SOUZA LIMA')).toBe('MARTA DE SOUZA LIMA');
+      expect(com('HELENA PRADO COUTO')).toBeNull();
+    });
+
+    it('iniciais com espaço, e o representante num rótulo que a regra não conhece', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} AUTOR: M. D. S. L. RESPONSÁVEL PELA AUTORA: HELENA PRADO COUTO`,
+          destinatarios: [['M. D. S. L.', 'A']],
+        }),
+      ]);
+      expect(c.nome).toBeNull();
+    });
+
+    it('grafia um pouco diferente na lista (Sousa/Souza, sobrenome a mais) ainda é a pessoa', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: MARTA DE SOUZA LIMA  EXECUTADO: ${ESTADO}`,
+          destinatarios: [['MARTA DE SOUSA LIMA PRADO', 'A']],
+        }),
+      ]);
+      expect(c.nome).toMatch(/^MARTA DE SOU[SZ]A LIMA/);
+    });
+
+    it.each(['CUIDA-SE DE AGRAVO', 'D E C I S Ã O CUIDA-SE', 'S E N T E N Ç A'])(
+      'texto grudado no nome ("%s"): vale o nome limpo da lista',
+      (resto) => {
+        const c = escolherCredor([
+          pub({
+            texto: `AGRAVANTE: ${ESTADO} AGRAVADO: MARTA DE SOUZA LIMA ${resto}`,
+            destinatarios: [['MARTA DE SOUZA LIMA', 'P']],
+          }),
+        ]);
+        expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+        expect(c.outros).toEqual([]);
+      },
+    );
+
+    it('Diário que só lista o ente (ou ninguém): vale o cabeçalho, como antes', () => {
+      for (const destinatarios of [[[ESTADO, 'P']], []] as Array<Array<[string, Polo]>>) {
+        const c = escolherCredor([
+          pub({
+            texto: `${CNJ_MASC}  EXEQUENTE: MARTA DE SOUZA LIMA  EXECUTADO: ${ESTADO}`,
+            destinatarios,
+          }),
+        ]);
+        expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+      }
+    });
+  });
+
+  describe('advogado e escritório, em qualquer forma', () => {
+    it.each([
+      'RUI SALES ADVOGADOS ASSOCIADOS',
+      'RUI SALES SOCIEDADE INDIVIDUAL DE ADVOCACIA',
+      'RUI SALES ADVOGADOS',
+      'RUI SALES ADVOCACIA E CONSULTORIA',
+    ])('%s cobrando honorários não vira o credor RUI SALES', (escritorio) => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: ${escritorio} EXECUTADO: ${ESTADO}`,
+          destinatarios: [
+            [escritorio, 'A'],
+            ['MARTA DE SOUZA LIMA', 'A'],
+            [ESTADO, 'P'],
+          ],
+        }),
+      ]);
+      expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+      expect(c.outros).toEqual([]);
+    });
+
+    it('escritório só no texto, sem ninguém na lista: fica sem credor', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: RUI SALES ADVOGADOS ASSOCIADOS EXECUTADO: ${ESTADO}`,
+        }),
+      ]);
+      expect(c.nome).toBeNull();
+    });
+
+    it.each([
+      'RUI SALES MOTA - PE12345',
+      'RUI SALES MOTA (OAB 12345/PE)',
+      'RUI SALES MOTA - OAB PE12345-A',
+      'RUI SALES MOTA OAB/PE nº 12.345',
+      'RUI SALES MOTA, OAB: 12345/PE',
+      'Rui Sales Mota - OAB/PE 12345',
+    ])('quem tem OAB colada no nome não é o credor: "%s"', (comOab) => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: RUI SALES MOTA  EXECUTADO: ${ESTADO}  Intimado: ${comOab}`,
+        }),
+      ]);
+      expect(c.nome).toBeNull();
+    });
+
+    it('o credor antes do advogado, sem pontuação no meio, não herda a OAB', () => {
+      const c = escolherCredor([
+        pub({
+          texto: `${CNJ_MASC} EXEQUENTE: MARTA DE SOUZA LIMA ADVOGADO: RUI SALES MOTA - PE12345  Advogada: ANA MARTA DE SOUZA LIMA - PE54321`,
+          destinatarios: [['MARTA DE SOUZA LIMA', 'A']],
+        }),
+      ]);
+      expect(c.nome).toBe('MARTA DE SOUZA LIMA');
+    });
+  });
+
   it('"NOME DO EXEQUENTE:" continua valendo como credor', () => {
     const c = escolherCredor([
       pub({ texto: `${CNJ_MASC} NOME DO EXEQUENTE: MARTA DE SOUZA LIMA  ` }),
@@ -389,6 +576,7 @@ describe('escolherCredor', () => {
         texto: `${VARA}   ${CNJ_MASC}  : GERALDO BATISTA NEVES (ESPÓLIO DE) E OUTROS (3)  : ${ESTATAL} E OUTROS (1)  Destinatário: GERALDO BATISTA NEVES    NOTIFICAÇÃO PJe-JT`,
         destinatarios: [
           ['ADEMIR SOUTO CAVALCANTI', 'A'],
+          ['GERALDO BATISTA NEVES', 'A'],
           [ESTATAL, 'P'],
         ],
       }),
@@ -417,7 +605,10 @@ describe('escolherCredor', () => {
     const cabecalho = pub({
       data: '2025-01-10',
       texto: `${VARA}  ATOrd ${CNJ_MASC}  AUTOR: MARTA DE SOUZA LIMA  RÉU: ${ESTADO}`,
-      destinatarios: [['ANA BEATRIZ COSTA', 'A']],
+      destinatarios: [
+        ['ANA BEATRIZ COSTA', 'A'],
+        ['MARTA DE SOUZA LIMA', 'A'],
+      ],
     });
     expect(escolherCredor([cabecalho]).nome).toBe('MARTA DE SOUZA LIMA');
 

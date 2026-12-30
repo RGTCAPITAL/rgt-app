@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { credorConfere, credorDaLeitura } from '@/lib/triagem/credor-confere';
 import {
   buscarContato,
   contatoConfigurado,
@@ -100,6 +101,26 @@ async function buscarDoProcesso(
   pagarJudit: boolean,
 ): Promise<ContatoAutomatico> {
   const { numero } = p;
+  // Telefone de outra pessoa é o pior erro daqui: sem certeza do nome, não busca.
+  const lido = await credorDaLeitura(sb, p.id).catch((e: unknown) => {
+    console.error('[contato] não comparou o credor:', e);
+    return undefined;
+  });
+  if (lido === undefined || !credorConfere(p.credor, lido))
+    return {
+      numero,
+      buscaPor: null,
+      cpfOrigem: null,
+      encontrado: false,
+      telefones: 0,
+      whatsapp: false,
+      obito: null,
+      motivo:
+        lido === undefined
+          ? 'não deu para conferir o nome do credor'
+          : 'o nome do Banco não é o credor que a leitura achou',
+      erro: null,
+    };
   const r: ResultadoBusca = await buscarContato(sb, {
     prospeccaoId: p.id,
     nome: p.credor,
