@@ -252,6 +252,31 @@ it('a decisão recusa campo a mais ou faltando', () => {
 
 describe('pago em parte: uma pessoa decide (Renato, 17/12/2026)', () => {
   it.each([
+    'A pessoa pode pedir prioridade por idade e receber uma parte antes. Se isso acontecer, a compra vira um caso de saldo restante.',
+    'Confirmar na ligação que essa parte ainda não foi paga. Se já tiver sido, o caso passa a ser de pagamento em parte, com saldo a receber.',
+    'O credor é idoso e tem direito a receber uma parcela preferencial quando o Estado repassar o dinheiro do orçamento de 2027.',
+    'A parcela superpreferencial só será paga com os recursos de 2027.',
+    'A parcela superpreferencial foi concedida, mas ainda não foi paga.',
+    'Confirmar se o credor já recebeu a parcela preferencial.',
+  ])('prioridade que ainda não saiu não segura o "vale ligar": %s', (frase) => {
+    expect(decide({ pendencias: [frase] }).decisao).toBe('BOM');
+  });
+
+  it.each([
+    'O credor tem direito à parcela superpreferencial e já recebeu essa parte.',
+    'A parcela superpreferencial foi paga em maio; o resto será pago em 2027.',
+    'Já recebeu a parcela preferencial. Falta ver se há saldo.',
+    'O precatório foi parcialmente pago.',
+    'Houve pagamento parcial; ainda não se sabe o saldo.',
+    'Há saldo a receber.',
+  ])('o que já saiu continua indo para a gestão: %s', (frase) => {
+    expect(decide({ pendencias: [frase] })).toMatchObject({
+      decisao: 'CONFERIR',
+      quem_resolve: 'regra_da_rgt',
+    });
+  });
+
+  it.each([
     ['Não há sinal disso no texto.', 'BOM'],
     ['Sim, em 2024.', 'CONFERIR'],
   ])('a pergunta sozinha não é afirmação: resposta "%s" vira %s', (resposta, esperado) => {

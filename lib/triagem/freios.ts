@@ -148,6 +148,28 @@ export const reais = (v: number) => `R$ ${v.toLocaleString('pt-BR', { maximumFra
 const RE_PAGO_EM_PARTE =
   /pag[oa]s? em parte|pagamento parcial|parcialmente pag|parcela (super)?preferencial|superprefer|saldo (a receber|remanescente|restante)|j[áa] recebeu (uma )?parte|parte j[áa] (foi )?paga/i;
 
+/** Prioridade só concedida ou prevista: o dinheiro ainda não saiu. */
+const RE_PARTE_NO_FUTURO =
+  /ainda n[ãa]o|s[óo] ser[áa]|ser[áa] pag|vai receber|deve receber|deve sair|pode (pedir|receber|sair)|(tem|ter[áa]|faz) (direito|jus)|quando [^.;]*(repassar|repasse|pagar)|s[óo] concedid/i;
+const RE_PARTE_JA_PAGA =
+  /\bj[áa] (recebeu|foi pag|houve|saiu)|\brecebeu\b|\b(foi|foram) pag[oa]s?\b/i;
+
+/**
+ * A frase conta que uma parte JÁ foi paga? Em Alagoas o tribunal concede a
+ * prioridade por idade junto com a inclusão no orçamento e só paga no ano dele
+ * (30/12/2026: 3 de 16 processos bons presos por causa disso). A parte da
+ * frase depois de "se" é hipótese ("se já tiver recebido, sobra saldo").
+ */
+function contaPagamentoEmParte(frase: string): boolean {
+  const fato = frase.replace(/(^|[\s,(])se\s.*$/i, ' ');
+  if (!RE_PAGO_EM_PARTE.test(fato)) return false;
+  const semNegacao = fato.replace(
+    /ainda n[ãa]o (foi|foram) pag[oa]s?|ainda n[ãa]o recebeu/gi,
+    'ainda não',
+  );
+  return !RE_PARTE_NO_FUTURO.test(semNegacao) || RE_PARTE_JA_PAGA.test(semNegacao);
+}
+
 /** "Vale ligar" de um precatório que a IA mesma diz que já foi pago em parte. */
 export function bomPagoEmParte(d: DecisaoIA): boolean {
   if (d.decisao !== 'BOM') return false;
@@ -160,8 +182,8 @@ export function bomPagoEmParte(d: DecisaoIA): boolean {
     ...d.duvidas.flatMap((x) =>
       /^\s*sim\b/i.test(x.resposta) ? [x.pergunta, x.resposta] : [x.resposta],
     ),
-  ].join(' | ');
-  return RE_PAGO_EM_PARTE.test(escrito);
+  ];
+  return escrito.some((t) => t.split(/(?<=[.;!?])\s+/).some(contaPagamentoEmParte));
 }
 
 /**
