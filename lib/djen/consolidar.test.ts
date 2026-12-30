@@ -125,6 +125,10 @@ describe('motivoNaoCredor', () => {
       'ESCRITORIO CENTRAL DE ARRECADACAO E DISTRIBUICAO',
       'ALFA COMERCIO DE PRODUTOS LIMITADA',
       'CONSORCIO ALFA BETA',
+      'USUÁRIO DO SISTEMA',
+      'EM SEGREDO DE JUSTIÇA',
+      'CADASTRO NACIONAL DE PESSOAS JURÍDICAS',
+      'DISTRITO FEDERAL',
       'HOSPITAL ALFA SA - UNIDADE CENTRO',
     ]) {
       expect(motivoNaoCredor(nome), nome).not.toBeNull();

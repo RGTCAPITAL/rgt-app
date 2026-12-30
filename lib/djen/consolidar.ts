@@ -285,9 +285,11 @@ const RE_PESSOA_JURIDICA = new RegExp(
     // Vistos no Banco em 30/12/2026, gravados como credor: a previdência de São
     // Paulo (que é quem deve), departamento de estradas, cartório, arrecadação.
     '|LIMITADA|PREVIDENCIA|DEPARTAMENTO|SUPERINTENDENCIA|CONSORCIO|COMERCIO|IRMANDADE|GRAFICA' +
-    '|IMPORTACAO|EXPORTACAO|CONSTRUCOES|EQUIPAMENTOS|AUTOMACAO|OFICIAL DE REGISTRO|SERVICO SOCIAL' +
+    '|IMPORTACAO|EXPORTACAO|CONSTRUCOES|EQUIPAMENTOS|AUTOMACAO|OFICIAL DE REGISTRO|SERVICO (?:SOCIAL|NACIONAL)' +
     '|ESCRITORIO (?:CENTRAL|DE)|ESCOLA (?:SUPERIOR|TECNICA|ESTADUAL|MUNICIPAL|DE)|TRANSPORTES? DE CARGAS' +
-    '|RENT A CAR)\\b|\\bSA - UNIDADE\\b' +
+    '|RENT A CAR' +
+    // Texto que o sistema do tribunal põe no lugar do nome da parte.
+    '|USUARIO DO SISTEMA|SEGREDO DE JUSTICA|CADASTRO NACIONAL|DISTRITO FEDERAL)\\b|\\bSA - UNIDADE\\b' +
     '|(?:^|\\s)S\\s?\\/\\s?A(?:\\s|\\.|$)|(?:^|\\s)S\\.A\\.?(?:\\s|$)|(?:^|[\\s-])MEI?$',
 );
 
