@@ -1,3 +1,4 @@
+import type { ParaConferir } from './conferencia';
 import { juntarNomes, type SituacaoCertidao } from './situacao';
 import { motivoDaFalta } from './tipos';
 
@@ -17,7 +18,12 @@ export type Falta = {
   site?: string;
 };
 
-export type OQueFalta = { aMao: Falta[]; deNovo: Falta[] };
+export type OQueFalta = {
+  /** O papel que a pessoa anexou tem algo estranho. */
+  conferir: Falta[];
+  aMao: Falta[];
+  deNovo: Falta[];
+};
 
 /** As do Tribunal de Justiça pedem os dados digitados no site e um captcha. */
 const DO_TJ = [
@@ -30,6 +36,7 @@ export function oQueFalta(
   lista: readonly SituacaoCertidao[],
   /** Tipos de documento obrigatórios que ainda não têm arquivo. */
   semArquivo: readonly string[],
+  anexadas: readonly ParaConferir[] = [],
 ): OQueFalta {
   const aMao: Falta[] = [];
   const deNovo: Falta[] = [];
@@ -60,5 +67,8 @@ export function oQueFalta(
   if (semArquivo.includes('serasa'))
     aMao.push({ nome: 'Serasa', porque: 'Ainda não sai sozinho.' });
 
-  return { aMao, deNovo };
+  const conferir = anexadas
+    .filter((c) => c.avisos.length > 0)
+    .map((c) => ({ nome: c.nome, porque: c.avisos.join(' ') }));
+  return { conferir, aMao, deNovo };
 }

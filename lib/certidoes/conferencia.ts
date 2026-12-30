@@ -47,6 +47,8 @@ export type ParaConferir = {
   arquivos: string[];
   /** Quando chegou o mais novo deles. */
   chegou: string;
+  /** O que a plataforma estranhou no papel. Vazio quando algum arquivo serve. */
+  avisos: string[];
 };
 
 /** O que a pessoa respondeu. `comProblema` vazio = nada consta em nenhuma. */
@@ -69,6 +71,8 @@ export function certidoesParaConferir(
   consultas: readonly ConsultaFeita[],
   /** Onde o credor mora: a resposta de outro estado não vale por esta. */
   uf: Uf | null,
+  /** O que a plataforma viu no papel de cada arquivo (sem linha = não conferiu). */
+  papeis: Readonly<Record<string, { avisos: string[] }>> = {},
 ): ParaConferir[] {
   const dosOrgaos = new Set(consultas.flatMap((c) => c.documento_ids));
   return CERTIDOES.flatMap(({ chave, nome, tipos }) => {
@@ -84,7 +88,14 @@ export function certidoesParaConferir(
     );
     if (!daqui.length) return [];
     const chegou = daqui.map((a) => a.uploaded_at).sort(porHora)[daqui.length - 1];
-    return [{ chave, nome, arquivos: daqui.map((a) => a.id), chegou }];
+    // O arquivo errado que ficou ao lado do certo não atrapalha.
+    const avisos = tipos.flatMap((t) => {
+      const ruins = daqui.filter((a) => a.tipo === t).map((a) => papeis[a.id]?.avisos ?? []);
+      return ruins.every((x) => x.length > 0) ? ruins.flat() : [];
+    });
+    return [
+      { chave, nome, arquivos: daqui.map((a) => a.id), chegou, avisos: [...new Set(avisos)] },
+    ];
   });
 }
 
@@ -157,6 +168,9 @@ export function travaDaConferencia(
   if (!r) return 'Abra os arquivos e responda onde apareceu dívida ou processo.';
   if (!respostaValeAinda(lista, r)) return 'Os arquivos mudaram. Abra e responda de novo.';
   const ruins = lista.filter((c) => r.comProblema.includes(c.chave));
+  const estranhas = lista.filter((c) => c.avisos.length > 0);
+  if (estranhas.length && !linhasDaPessoa(texto, situacao).length)
+    return `Escreva o que você conferiu em ${nomes(estranhas)}.`;
   if (!ruins.length) return null;
   if (!comRestricao)
     return `Apareceu dívida ou processo em ${nomes(ruins)}. Marque "Com restrição" e conte o que é.`;
@@ -191,7 +205,8 @@ export const semConferencia = (texto: string): string =>
 
 /**
  * As frases do bloco Fiscal no resumo do Renato, e se alguma certidão ficou sem
- * ninguém dizer o que há nela (ele não pode ver "em ordem").
+ * ninguém dizer o que há nela, ou se o papel tem algo estranho (ele não pode ver
+ * "em ordem").
  */
 export function conferenciaNoResumo(
   lista: readonly ParaConferir[],
@@ -204,5 +219,13 @@ export function conferenciaNoResumo(
     : feita
       ? `${INICIO} chegou depois da análise fiscal e ninguém conferiu: ${nomes(faltam)}`
       : `${INICIO} ninguém disse se tem dívida ou processo em ${nomes(faltam)}`;
-  return { linhas: [feita, aviso].filter((l) => l !== null), falta: faltam.length > 0 };
+  const estranhas = lista.filter((c) => c.avisos.length > 0);
+  return {
+    linhas: [
+      feita,
+      aviso,
+      ...estranhas.map((c) => `${c.nome}: ${c.avisos.join(' ').replace(/\.$/, '')}`),
+    ].filter((l) => l !== null),
+    falta: faltam.length > 0 || estranhas.length > 0,
+  };
 }

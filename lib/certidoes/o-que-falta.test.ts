@@ -73,6 +73,7 @@ describe('o que falta e por quê', () => {
       { ...FALHOU, consulta: 'tributos_federais', erro: 'O órgão não respondeu. Tente de novo.' },
     ]);
     expect(oQueFalta(lista, TJ_E_SERASA)).toEqual({
+      conferir: [],
       aMao: [
         {
           nome: 'Cível federal (TRF6) e Criminal federal (TRF6)',
@@ -107,6 +108,7 @@ describe('o que falta e por quê', () => {
   ])('%s: o papel dos impostos que veio não basta', (uf, porque) => {
     const lista = puxadas(uf, [{ consulta: 'tributos_estaduais' }]);
     expect(oQueFalta(lista, [])).toEqual({
+      conferir: [],
       aMao: [
         { nome: `Impostos do estado (${uf})`, porque, site: expect.stringMatching(/^https:/) },
       ],
@@ -119,6 +121,7 @@ describe('o que falta e por quê', () => {
       { ...FALHOU, consulta: 'tributos_estaduais', erro: SEM_CADASTRO },
     ]);
     expect(oQueFalta(lista, [])).toEqual({
+      conferir: [],
       aMao: [
         {
           nome: 'Impostos do estado (RN)',
@@ -133,6 +136,7 @@ describe('o que falta e por quê', () => {
   it('Alagoas: a federal veio inteira, só sobram as à mão', () => {
     const lista = puxadas('AL', [{ consulta: 'federal_civel' }]);
     expect(oQueFalta(lista, ['serasa'])).toEqual({
+      conferir: [],
       aMao: [{ nome: 'Serasa', porque: 'Ainda não sai sozinho.' }],
       deNovo: [],
     });
@@ -144,8 +148,21 @@ describe('o que falta e por quê', () => {
     ]);
   });
 
+  it('o papel anexado à mão que tem algo estranho entra com o motivo; o que está bom, não', () => {
+    const anexada = { chave: 'serasa', nome: 'Serasa', arquivos: ['s1'], chegou: '' };
+    const lista = [
+      { ...anexada, avisos: [] },
+      { ...anexada, nome: 'Cível do TJ', avisos: ['É de outra pessoa.', 'Venceu.'] },
+    ];
+    expect(oQueFalta([], [], lista)).toEqual({
+      conferir: [{ nome: 'Cível do TJ', porque: 'É de outra pessoa. Venceu.' }],
+      aMao: [],
+      deNovo: [],
+    });
+  });
+
   it('tudo no lugar: nada falta', () => {
-    expect(oQueFalta(puxadas('AL', [{}]), [])).toEqual({ aMao: [], deNovo: [] });
+    expect(oQueFalta(puxadas('AL', [{}]), [])).toEqual({ conferir: [], aMao: [], deNovo: [] });
   });
 
   it('veio, e a tentativa seguinte falhou: a que vale já está aí', () => {
@@ -153,6 +170,6 @@ describe('o que falta e por quê', () => {
       {},
       { ...FALHOU, erro: 'O órgão não respondeu.', created_at: '2026-12-29T11:00:00Z' },
     ]);
-    expect(oQueFalta(lista, [])).toEqual({ aMao: [], deNovo: [] });
+    expect(oQueFalta(lista, [])).toEqual({ conferir: [], aMao: [], deNovo: [] });
   });
 });

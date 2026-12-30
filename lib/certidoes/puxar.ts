@@ -7,6 +7,8 @@ import { inicioDoDia, numeroDoAmbiente } from '@/lib/triagem/limites';
 import { pedirContinuacao } from './continuar';
 import * as directdata from './directdata';
 import { interpretar, type Leitura } from './interpretar';
+import { lerPapel } from './ler-papel';
+import { juntarPapel, NAO_LIDO, type Papel } from './papel';
 import { certidoesDaOperacao } from './carregar';
 import { contarResultados, novidadesDepoisDe } from './situacao';
 import {
@@ -14,6 +16,7 @@ import {
   EM_ANDAMENTO,
   PDF_NAO_ABRIU,
   SEM_CADASTRO,
+  faltaOutra,
   mesmoLugar,
   nomeComLugar,
   type Consulta,
@@ -66,10 +69,10 @@ type Linha = {
   created_at: string;
   verificada_em: string | null;
   reaberta_em: string | null;
-  operacao: { cedente_nome: string } | null;
+  operacao: { cedente_nome: string; cedente_cpf: string | null } | null;
 };
 const COLUNAS =
-  'id, operacao_id, lote, consulta, uf, uid, status, criado_por, created_at, verificada_em, reaberta_em, operacao:operacoes(cedente_nome)';
+  'id, operacao_id, lote, consulta, uf, uid, status, criado_por, created_at, verificada_em, reaberta_em, operacao:operacoes(cedente_nome, cedente_cpf)';
 
 const agoraIso = () => new Date().toISOString();
 const espera = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -448,14 +451,15 @@ async function recolherUma(
     }
   }
   const semPdf = !guardado.ok || (!leitura.url && !pendencia);
-  const limpaSemPdf = semPdf && leitura.resultado === 'limpa';
+  const lida = juntarPapel(leitura, guardado.ok ? guardado.papel : NAO_LIDO);
+  const limpaSemPdf = semPdf && lida.resultado === 'limpa';
   const aviso = pendencia
     ? `${PDF_NAO_ABRIU}.`
     : `${PDF_NAO_ABRIU}: baixe no site do órgão e anexe.`;
   await terminar(sb, l, {
     status: 'pronta',
-    resultado: limpaSemPdf ? 'conferir' : leitura.resultado,
-    resumo: semPdf ? `${leitura.resumo} ${aviso}` : leitura.resumo,
+    resultado: limpaSemPdf ? 'conferir' : lida.resultado,
+    resumo: semPdf ? `${lida.resumo} ${aviso}` : lida.resumo,
     // Marca a que só ficou sem o PDF: o arquivo anexado à mão resolve (situacao.ts).
     erro: limpaSemPdf ? `${PDF_NAO_ABRIU}.` : null,
     documento_ids: guardado.ok ? guardado.ids : [],
@@ -463,7 +467,7 @@ async function recolherUma(
     processos_total: leitura.processosTotal,
     codigo: leitura.codigo,
     emitida_em: leitura.emitidaEm,
-    valida_ate: leitura.validaAte,
+    valida_ate: lida.validaAte,
   });
   return false;
 }
@@ -488,8 +492,10 @@ async function guardarPdf(
   l: Linha,
   leitura: Leitura,
   api: Api,
-): Promise<{ ok: true; ids: string[] } | { ok: false; definitivo: boolean; erro: string }> {
-  if (!leitura.url) return { ok: true, ids: [] };
+): Promise<
+  { ok: true; ids: string[]; papel: Papel } | { ok: false; definitivo: boolean; erro: string }
+> {
+  if (!leitura.url) return { ok: true, ids: [], papel: NAO_LIDO };
   const pdf = await api.baixarPdf(leitura.url);
   if (!pdf.ok) return pdf;
 
@@ -522,7 +528,13 @@ async function guardarPdf(
     .select('id')
     .returns<{ id: string }[]>();
   if (error) return { ok: false, definitivo: false, erro: `documentos: ${error.message}` };
-  return { ok: true, ids: data.map((d) => d.id) };
+  const papel = await lerPapel(pdf.bytes, {
+    tipo: arquivos[0].tipo,
+    cpf: l.operacao?.cedente_cpf ?? null,
+    nome: l.operacao?.cedente_nome ?? '',
+    faltaConhecida: faltaOutra(l.consulta, l.uf) !== null,
+  });
+  return { ok: true, ids: data.map((d) => d.id), papel };
 }
 
 /**

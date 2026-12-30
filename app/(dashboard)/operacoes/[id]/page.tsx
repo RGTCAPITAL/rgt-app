@@ -393,6 +393,7 @@ export default async function OperacaoDetalhePage({
       impede: dados.impede,
       euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
       semArquivo: fluxo.ok ? fluxo.certidoesSemArquivo : [],
+      anexadas: paraConferir,
     };
   }
   // A última análise pode ser um "não" (operação reaberta): aí não há compra aprovada.
@@ -568,7 +569,9 @@ export default async function OperacaoDetalhePage({
   const blocosDocs = BLOCOS.map((b) => ({
     ...b,
     sit: situacaoBloco(itensDoBloco(b.key, ctxDocs), tiposComArquivo),
-    aConferir: b.key === 'certidoes' && respostas.some(precisaDeGente),
+    aConferir:
+      b.key === 'certidoes' &&
+      (respostas.some(precisaDeGente) || paraConferir.some((c) => c.avisos.length > 0)),
   }));
   const tarefasAbertas = (tarefas ?? []).filter((t) =>
     ['pendente', 'em_andamento'].includes(t.status),

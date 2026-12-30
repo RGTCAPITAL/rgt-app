@@ -32,6 +32,18 @@ export async function lerPaginas(bytes: Uint8Array, arquivo: number): Promise<Pa
   }
 }
 
+/** O texto corrido do PDF. null = é digitalizado: o que houver de texto é leitura automática. */
+export async function textoDoPdf(bytes: Uint8Array): Promise<string | null> {
+  const pdf = await getDocumentProxy(new Uint8Array(bytes), { verbosity: 0 });
+  try {
+    const { text } = await extractText(pdf);
+    const { pages } = await inspectPages(pdf);
+    return text.every((t, i) => ehDigitalizada(t, pages[i])) ? null : text.join('\n');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+}
+
 /** Um PDF só com essas páginas (a partir de 1). null = não deu para recortar. */
 export async function recortar(bytes: Uint8Array, paginas: number[]): Promise<Uint8Array | null> {
   try {

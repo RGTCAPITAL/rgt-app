@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_VOLTAS, pedirContinuacao } from './continuar';
 import { CUSTO_CERTIDAO_BRL, type DadosDoCredor } from './directdata';
@@ -46,6 +47,7 @@ function bancoFalso() {
     pareceres: [],
     certidao_consultas: [],
     documentos: [],
+    documento_papeis: [],
     tarefas: [],
     notificacoes: [],
   };
@@ -790,6 +792,36 @@ describe('guardar o PDF', () => {
         resultado: 'pendencia',
         resumo: expect.not.stringContaining('503'),
       });
+    });
+  });
+
+  it('o papel diz que deixou algo de fora: "nada consta" vira "conferir"', async () => {
+    vi.useRealTimers();
+    const doc = await PDFDocument.create();
+    const texto =
+      'JUSTIÇA DO TRABALHO. Certidão Negativa de Débitos Trabalhistas. Nome: Credora Teste. ' +
+      'Certifica-se que a pessoa acima não consta como inadimplente. Expedição: 24/12/2026. ' +
+      'Esta certidão não abrange os processos do sistema antigo. Validade: 22/06/2027.';
+    doc.addPage().drawText(texto, {
+      x: 40,
+      y: 700,
+      size: 10,
+      font: await doc.embedFont(StandardFonts.Helvetica),
+      maxWidth: 500,
+    });
+    const bytes = await doc.save();
+    const b = bancoFalso();
+    b.ja({ uid: 'pedido-trabalhista', lote: 'lote-1' });
+    await recolher(
+      b.sb,
+      { operacaoId: OP },
+      apiFalsa({ baixarPdf: async () => ({ ok: true, bytes }) }),
+    );
+    expect(b.certidao('trabalhista')).toMatchObject({
+      status: 'pronta',
+      resultado: 'conferir',
+      resumo: 'Nada consta. O papel avisa: “não abrange os processos do sistema antigo”.',
+      valida_ate: '2027-06-22',
     });
   });
 

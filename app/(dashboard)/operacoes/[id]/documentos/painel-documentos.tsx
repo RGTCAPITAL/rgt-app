@@ -24,6 +24,7 @@ import {
   precisaDeGente,
   type SituacaoCertidao,
 } from '@/lib/certidoes/situacao';
+import type { Papel } from '@/lib/certidoes/papel';
 import { consultaDoDocumento } from '@/lib/certidoes/tipos';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import type { BlocoDocumentos, ItemDocumento, SituacaoBloco } from '@/lib/documentos/blocos';
@@ -121,6 +122,7 @@ export function PainelDocumentos({
   pedido,
   documentos,
   certidoes,
+  papeis,
   naDdFiscal,
   certidoesSemLer,
   usuarioAtualId,
@@ -138,6 +140,8 @@ export function PainelDocumentos({
   documentos: ArquivoDoc[];
   /** O que os órgãos responderam (null = a busca ainda não existe no banco). */
   certidoes: CertidoesView | null;
+  /** O que a plataforma viu no papel de cada certidão anexada à mão, pelo id. */
+  papeis: Record<string, Papel>;
   /** Deu erro ao ler as respostas: as linhas não podem parecer em ordem. */
   certidoesSemLer: boolean;
   naDdFiscal: boolean;
@@ -178,7 +182,13 @@ export function PainelDocumentos({
   const comPendencia = (certidoes?.lista ?? []).some((c) => c.estado === 'pendencia');
   // O órgão recusou e não deu papel: não há o que anexar nesta linha.
   const semPapel = new Set(documentosSemPapel(certidoes?.lista ?? []));
-  const aConferir = certidoesSemLer || (certidoes?.lista ?? []).some(precisaDeGente);
+  /** Todo arquivo da linha tem algo estranho. O errado ao lado do certo não conta. */
+  const papelRuim = (tipo: string) =>
+    porTipo(tipo).length > 0 && porTipo(tipo).every((d) => papeis[d.id]?.avisos.length);
+  const aConferir =
+    certidoesSemLer ||
+    (certidoes?.lista ?? []).some(precisaDeGente) ||
+    documentos.some((d) => papelRuim(d.tipo));
 
   async function baixar(doc: ArquivoDoc) {
     const r = await getSignedUrl(doc.storage_path);
@@ -315,6 +325,8 @@ export function PainelDocumentos({
                 certidao={certidaoDe(item.tipo)}
                 aMao={certidoes?.podePuxar === true && A_MAO.has(item.tipo)}
                 semPapel={semPapel.has(item.tipo)}
+                papeis={papeis}
+                papelRuim={papelRuim(item.tipo)}
                 naDdFiscal={naDdFiscal}
                 onPuxar={certidoes?.podePuxar && !certidoes.impede && !pedindo ? puxar : undefined}
               />
@@ -348,9 +360,9 @@ export function PainelDocumentos({
                 const c = certidaoDe(i.tipo);
                 return (
                   <li key={i.tipo} className="flex items-start gap-2">
-                    {c && precisaDeGente(c) ? (
+                    {(c && precisaDeGente(c)) || papelRuim(i.tipo) ? (
                       <CircleAlert
-                        className={`mt-0.5 size-4 shrink-0 ${c.estado === 'pendencia' ? 'text-red-600' : 'text-amber-600'}`}
+                        className={`mt-0.5 size-4 shrink-0 ${c?.estado === 'pendencia' ? 'text-red-600' : 'text-amber-600'}`}
                       />
                     ) : ok ? (
                       <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-green-600" />
@@ -397,6 +409,8 @@ function LinhaDocumento({
   certidao,
   aMao,
   semPapel,
+  papeis,
+  papelRuim,
   naDdFiscal,
   onPuxar,
 }: {
@@ -411,6 +425,9 @@ function LinhaDocumento({
   aMao: boolean;
   /** O órgão recusou a certidão: não cobra arquivo. */
   semPapel: boolean;
+  papeis: Record<string, Papel>;
+  /** Nenhum arquivo desta linha serve como está. */
+  papelRuim: boolean;
   naDdFiscal: boolean;
   onPuxar?: (consulta: string) => void;
 }) {
@@ -418,7 +435,7 @@ function LinhaDocumento({
   const input = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
   const enviado = arquivos.some((d) => d.tipo === item.tipo);
-  const selo = certidao ? seloDa(certidao) : null;
+  const selo = (certidao && seloDa(certidao)) ?? (papelRuim ? PAPEL_RUIM : null);
   const jaTem = certidao?.estado === 'anexada' || certidao?.estado === 'limpa';
   const site = certidao?.falta?.site ?? (jaTem ? null : certidao?.site);
   const cor = selo?.cor ?? (enviado ? 'verde' : 'nenhuma');
@@ -562,6 +579,7 @@ function LinhaDocumento({
                   <div className="text-xs text-neutral-500">
                     Enviado em {fmtData(d.uploaded_at)}
                   </div>
+                  <NoPapel papel={papeis[d.id]} />
                 </div>
               </div>
               {/* Ícone + palavra: quem não conhece o ícone não precisa passar o mouse. */}
@@ -594,6 +612,32 @@ function LinhaDocumento({
     </div>
   );
 }
+
+/** O que a plataforma viu no papel que a pessoa anexou. */
+function NoPapel({ papel }: { papel: Papel | undefined }) {
+  if (!papel) return null;
+  if (!papel.lido)
+    return <p className="mt-1 text-sm text-neutral-700">É foto: a plataforma não leu.</p>;
+  if (papel.avisos.length > 0)
+    return (
+      <ul className="mt-1 text-sm font-medium text-amber-800">
+        {papel.avisos.map((a) => (
+          <li key={a}>{a}</li>
+        ))}
+      </ul>
+    );
+  return (
+    <p className="mt-1 text-sm font-medium text-green-700">
+      É do credor{papel.validaAte && ` e vale até ${dataBR(papel.validaAte)}`}.
+    </p>
+  );
+}
+
+const PAPEL_RUIM: NonNullable<ReturnType<typeof seloDa>> = {
+  cor: 'ambar',
+  rotulo: 'Conferir',
+  texto: null,
+};
 
 type Cor = 'verde' | 'ambar' | 'vermelha' | 'nenhuma';
 

@@ -57,13 +57,15 @@ export function ConferenciaArquivos({
       <p aria-hidden className="font-semibold text-neutral-900">
         Onde apareceu dívida ou processo contra o credor?
       </p>
-      <p className="mt-0.5 text-neutral-700">A plataforma não lê estes arquivos. Abra cada um.</p>
+      <p className="mt-0.5 text-neutral-700">
+        A plataforma vê de quem é o papel e a validade. Dívida ou processo, só abrindo.
+      </p>
       <ul className="mt-3 divide-y divide-neutral-100">
         {lista.map((c) => {
           const marcada = marcadas.includes(c.chave);
           return (
             <li key={c.chave} className="flex items-center justify-between gap-3">
-              <label className="flex min-h-10 flex-1 cursor-pointer items-center gap-3">
+              <label className="flex min-h-10 flex-1 cursor-pointer items-center gap-3 py-1.5">
                 <input
                   type="checkbox"
                   className={caixa}
@@ -72,6 +74,9 @@ export function ConferenciaArquivos({
                 />
                 <span className={marcada ? 'font-semibold text-red-700' : 'text-neutral-900'}>
                   {c.nome}
+                  {c.avisos.length > 0 && (
+                    <span className="block font-medium text-amber-800">{c.avisos.join(' ')}</span>
+                  )}
                 </span>
               </label>
               <span className="flex flex-wrap justify-end gap-x-3">

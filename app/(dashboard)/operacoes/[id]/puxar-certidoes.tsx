@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import type { ParaConferir } from '@/lib/certidoes/conferencia';
 import { oQueFalta, type Falta } from '@/lib/certidoes/o-que-falta';
 import { faltaPuxar, type SituacaoCertidao } from '@/lib/certidoes/situacao';
 import { UFS, type Uf } from '@/lib/certidoes/tipos';
@@ -32,6 +33,8 @@ export type CertidoesView = {
   euPedi: boolean;
   /** As linhas obrigatórias das certidões ainda sem arquivo. */
   semArquivo: string[];
+  /** As anexadas à mão, com o que a plataforma estranhou no papel. */
+  anexadas: ParaConferir[];
 };
 
 const PERGUNTA_MS = 8_000;
@@ -171,19 +174,21 @@ export function PuxarCertidoes({
   const temResposta = c.lista.some(
     (x) => x.falha || !['vazia', 'anexada', 'puxando'].includes(x.estado),
   );
-  // Só depois de puxar: antes, falta tudo, e a lista de Documentos já mostra.
-  const falta = temResposta && puxando === 0 ? oQueFalta(c.lista, c.semArquivo) : null;
+  const tudo = oQueFalta(c.lista, c.semArquivo, c.anexadas);
+  // Só depois de puxar: antes, falta tudo, e a lista de Documentos já mostra. O papel
+  // errado aparece sempre.
+  const falta = temResposta && puxando === 0 ? tudo : { ...tudo, aMao: [], deNovo: [] };
   const rotulo =
     faltam.length === c.lista.length
       ? 'Puxar certidões'
-      : falta?.deNovo.length === faltam.length
+      : falta.deNovo.length === faltam.length
         ? 'Tentar de novo'
         : c.lista.some((x) => x.estado === 'vazia')
           ? 'Puxar as que faltam'
           : 'Puxar de novo';
   const mostraBotao = c.podePuxar && puxando === 0 && faltam.length > 0;
 
-  if (!mostraBotao && puxando === 0 && !temResposta) return null;
+  if (!mostraBotao && puxando === 0 && !temResposta && !falta.conferir.length) return null;
 
   return (
     <div className="space-y-3 rounded-lg border border-neutral-200 p-4">
@@ -247,9 +252,10 @@ export function PuxarCertidoes({
         </ul>
       )}
 
-      {falta && falta.aMao.length + falta.deNovo.length > 0 && (
+      {falta.conferir.length + falta.aMao.length + falta.deNovo.length > 0 && (
         <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50/60 p-4">
           <h3 className="text-base font-semibold text-neutral-900">O que falta e por quê</h3>
+          <Faltas titulo="Confira o papel que foi enviado" itens={falta.conferir} />
           <Faltas titulo="Tire no site do órgão e envie" itens={falta.aMao} />
           <Faltas titulo="Não veio" itens={falta.deNovo} />
         </div>

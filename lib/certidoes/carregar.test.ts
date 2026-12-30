@@ -74,6 +74,35 @@ describe('certidoesDaOperacao', () => {
     expect(await estado({ validaAte: '2026-12-23' })).toBe('vencida');
   });
 
+  describe('o papel anexado à mão', () => {
+    const serasa = { id: 's-1', tipo: 'serasa', uploaded_at: '2026-12-02T10:00:00Z' };
+    const lidas = (papeis: Resposta) =>
+      certidoesDaOperacao(
+        sbFake({ ...banco({}), documentos: { data: [serasa] }, documento_papeis: papeis }),
+        'op-1',
+      );
+
+    it('o que a plataforma viu chega à tela, com a validade contada no dia de hoje', async () => {
+      const papel = { documento_id: 's-1', lido: true, avisos: ['X.'], valida_ate: '2026-12-23' };
+      const avisos = ['X.', 'Venceu em 23/12/2026.'];
+      expect(await lidas({ data: [papel] })).toMatchObject({
+        ok: true,
+        papeis: { 's-1': { lido: true, avisos, validaAte: '2026-12-23' } },
+        conferir: [{ chave: 'serasa', avisos }],
+      });
+    });
+
+    it('sem a tabela, ou com ela fora do ar, o resto da tela continua', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const semAviso = { ok: true, papeis: {}, conferir: [{ chave: 'serasa', avisos: [] }] };
+      const erro = (code: string) => ({ data: null, error: { code, message: 'x' } });
+      expect(await lidas(erro('PGRST205'))).toMatchObject(semAviso);
+      expect(log).not.toHaveBeenCalled();
+      expect(await lidas(erro('XX000'))).toMatchObject(semAviso);
+      expect(log).toHaveBeenCalledOnce();
+    });
+  });
+
   it('no cartório vale o dia marcado, no relógio daqui', async () => {
     // 22h30 do dia 10 em Maceió: em Londres já é dia 11.
     const noDia10 = { etapa: 'cartorio', cartorio: '2027-01-11T01:30:00Z' };

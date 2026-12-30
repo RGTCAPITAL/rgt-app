@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { TIPOS_DOCUMENTO, type TipoDocumento } from '@/lib/documentos-checklist';
+import { guardarPapel } from '@/lib/certidoes/guardar-papel';
 import { fecharTarefasDeDocumentos } from '@/lib/documentos/completos';
 import {
   BUCKET_DOCUMENTOS as BUCKET,
@@ -192,7 +193,10 @@ export async function registrarDocumento(
     return { ok: false, error: 'Não deu para registrar o documento. Tente de novo.' };
   }
 
-  await fecharTarefasDeDocumentos(supabase, operacaoId, userId);
+  await Promise.all([
+    fecharTarefasDeDocumentos(supabase, operacaoId, userId),
+    guardarPapel({ id: inserted.id, operacaoId, tipo, caminho, mime }),
+  ]);
 
   revalidatePath(`/operacoes/${operacaoId}`);
   revalidatePath('/tarefas');

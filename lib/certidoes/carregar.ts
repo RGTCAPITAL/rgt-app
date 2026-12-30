@@ -3,6 +3,7 @@ import { cpfValido } from '@/lib/contato/normalizar';
 import { hojeEmSaoPaulo } from '@/lib/datas';
 import { certidoesParaConferir, type ParaConferir } from './conferencia';
 import type { DadosDoCredor } from './directdata';
+import { avisosNoDia, type Papel } from './papel';
 import { situacaoDasCertidoes, type SituacaoCertidao } from './situacao';
 import { ehUf, type ConsultaFeita, type Uf } from './tipos';
 
@@ -12,7 +13,13 @@ const SEM_TABELA = new Set(['PGRST205', '42P01']);
 const JA_ASSINADA = new Set(['pagamento', 'finalizada', 'cancelada']);
 
 export type CertidoesLidas =
-  | { ok: true; certidoes: SituacaoCertidao[]; conferir: ParaConferir[] }
+  | {
+      ok: true;
+      certidoes: SituacaoCertidao[];
+      conferir: ParaConferir[];
+      /** O papel de cada arquivo anexado à mão, pelo id do documento. */
+      papeis: Record<string, Papel>;
+    }
   | { ok: false; semTabela: boolean };
 
 /**
@@ -24,7 +31,7 @@ export async function certidoesDaOperacao(
   sb: SupabaseClient,
   operacaoId: string,
 ): Promise<CertidoesLidas> {
-  const [consultas, arquivos, op, cedente] = await Promise.all([
+  const [consultas, arquivos, op, cedente, lidos] = await Promise.all([
     sb
       .from('certidao_consultas')
       .select(
@@ -49,6 +56,13 @@ export async function certidoesDaOperacao(
       .select('uf')
       .eq('operacao_id', operacaoId)
       .maybeSingle<{ uf: string | null }>(),
+    sb
+      .from('documento_papeis')
+      .select('documento_id, lido, avisos, valida_ate')
+      .eq('operacao_id', operacaoId)
+      .returns<
+        { documento_id: string; lido: boolean; avisos: string[]; valida_ate: string | null }[]
+      >(),
   ]);
   const erro = consultas.error ?? arquivos.error ?? op.error ?? cedente.error;
   if (erro) {
@@ -64,21 +78,32 @@ export async function certidoesDaOperacao(
       ? hojeEmSaoPaulo(new Date(op.data.cartorio_em))
       : hoje;
   const uf = ufValida(cedente.data?.uf);
+  const dia = JA_ASSINADA.has(op.data?.etapa_atual ?? '')
+    ? '0000-01-01'
+    : cartorio > hoje
+      ? cartorio
+      : hoje;
+  // É só uma ajuda: sem ela a pessoa abre o arquivo e responde, como sempre foi.
+  if (lidos.error && !SEM_TABELA.has(lidos.error.code))
+    console.error('[certidoes] não leu os papéis:', lidos.error.message);
+  const papeis = Object.fromEntries(
+    (lidos.data ?? []).map((l) => {
+      const papel = { lido: l.lido, avisos: l.avisos, validaAte: l.valida_ate };
+      return [l.documento_id, { ...papel, avisos: avisosNoDia(papel, hoje, dia) }];
+    }),
+  );
   const certidoes = situacaoDasCertidoes({
     consultas: consultas.data ?? [],
     arquivos: arquivos.data ?? [],
     hojeIso: hoje,
-    diaIso: JA_ASSINADA.has(op.data?.etapa_atual ?? '')
-      ? '0000-01-01'
-      : cartorio > hoje
-        ? cartorio
-        : hoje,
+    diaIso: dia,
     uf,
   });
   return {
     ok: true,
     certidoes,
-    conferir: certidoesParaConferir(arquivos.data ?? [], consultas.data ?? [], uf),
+    conferir: certidoesParaConferir(arquivos.data ?? [], consultas.data ?? [], uf, papeis),
+    papeis,
   };
 }
 

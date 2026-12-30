@@ -758,7 +758,9 @@ export function PainelEtapa(p: Props) {
           {caixaTexto(
             restricao
               ? 'Qual restrição (ex.: Serasa: dívida no banco X)'
-              : travaRestricao && !a.trava && !travaDaEspera(lista)
+              : (travaRestricao || conferir.some((c) => c.avisos.length > 0)) &&
+                  !a.trava &&
+                  !travaDaEspera(lista)
                 ? 'O que você conferiu.'
                 : 'Observação (opcional).',
           )}

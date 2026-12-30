@@ -49,7 +49,13 @@ describe('montarResumoInvestimento', () => {
 
   describe('os arquivos que só uma pessoa lê', () => {
     const conferir = [
-      { chave: 'serasa', nome: 'Serasa', arquivos: ['s1'], chegou: '2026-12-01T10:00:00Z' },
+      {
+        chave: 'serasa',
+        nome: 'Serasa',
+        arquivos: ['s1'],
+        chegou: '2026-12-01T10:00:00Z',
+        avisos: [],
+      },
     ];
     const comTexto = (texto: string, chegou = conferir[0].chegou) =>
       montarResumoInvestimento({

@@ -180,9 +180,11 @@ export default async function DocumentosPage({
                   impede: dados.impede,
                   euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
                   semArquivo: fluxo.certidoesSemArquivo,
+                  anexadas: certidoes.conferir,
                 }
               : null
           }
+          papeis={certidoes?.ok ? certidoes.papeis : {}}
           usuarioAtualId={user.id}
           isAdmin={role === 'admin'}
           usaIa={ia !== null}

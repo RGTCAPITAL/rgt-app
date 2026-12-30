@@ -138,11 +138,49 @@ const item = (chave: string, nome: string, chegou = DE_MANHA): ParaConferir => (
   nome,
   arquivos: [`doc-${chave}`],
   chegou,
+  avisos: [],
 });
 const LISTA = [item('certidao_civel_tj_estadual', 'Cível do TJ'), item('serasa', 'Serasa')];
 const TODOS = LISTA.flatMap((c) => c.arquivos);
 const NADA: Conferencia = { arquivos: TODOS, comProblema: [] };
 const NO_SERASA: Conferencia = { arquivos: TODOS, comProblema: ['serasa'] };
+
+describe('o que a plataforma estranhou no papel', () => {
+  const VENCEU = ['Venceu em 01/12/2026.'];
+  const avisos = (papeis: Record<string, { avisos: string[] }>, ...ids: string[]) =>
+    certidoesParaConferir(
+      ids.map((id) => ({ id, tipo: 'serasa', uploaded_at: DE_MANHA })),
+      [],
+      null,
+      papeis,
+    )[0].avisos;
+
+  it('vai junto com a certidão; sem conferência, não diz nada', () => {
+    expect(avisos({ a: { avisos: VENCEU } }, 'a')).toEqual(VENCEU);
+    expect(avisos({}, 'a')).toEqual([]);
+  });
+  it('o papel certo ao lado do errado resolve', () => {
+    expect(avisos({ a: { avisos: VENCEU }, b: { avisos: [] } }, 'a', 'b')).toEqual([]);
+    expect(avisos({ a: { avisos: VENCEU }, b: { avisos: VENCEU } }, 'a', 'b')).toEqual(VENCEU);
+  });
+
+  const estranha = [LISTA[0], { ...LISTA[1], avisos: VENCEU }];
+  it('só segue com uma explicação escrita, mesmo com "nada consta"', () => {
+    const trava = (texto: string) => travaDaConferencia(estranha, NADA, false, texto, []);
+    expect(trava('')).toBe('Escreva o que você conferiu em Serasa.');
+    expect(trava('Pedi outro, chega amanhã.')).toBeNull();
+  });
+  it('quem decide a compra vê o aviso, e o bloco não fica "em ordem"', () => {
+    const parecer = { texto: linhaDaConferencia(estranha, NADA), data: '2026-12-31T10:00:00Z' };
+    expect(conferenciaNoResumo(estranha, parecer)).toEqual({
+      linhas: [
+        'Conferência dos arquivos: nada consta em Cível do TJ e Serasa',
+        'Serasa: Venceu em 01/12/2026',
+      ],
+      falta: true,
+    });
+  });
+});
 
 describe('travaDaConferencia', () => {
   const trava = (r: Conferencia | null, comRestricao = false, texto = '') =>
