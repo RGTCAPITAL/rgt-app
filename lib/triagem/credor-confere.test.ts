@@ -67,6 +67,13 @@ describe('credorConfere', () => {
   ])('outra pessoa: %s × %s', (doBanco, daIA) => {
     expect(credorConfere(doBanco, daIA)).toBe(false);
   });
+  it('"Fulana, herdeira de Sicrana": o credor é a Fulana, e o outro nome não ajuda a casar', () => {
+    const ia = 'Helena Prado Couto, herdeira de Marta de Souza Lima';
+    expect(credorConfere('HELENA PRADO COUTO', ia)).toBe(true);
+    expect(credorConfere('HELENA PRADO LIMA', ia)).toBe(false);
+    expect(credorConfere('MARTA DE SOUZA LIMA', ia)).toBe(false);
+    expect(credorConfere('MARTA DE SOUZA LIMA', 'Herdeiros de Marta de Souza Lima')).toBe(true);
+  });
   it('sem um dos nomes não há o que comparar', () => {
     expect(credorConfere(null, 'Marta de Souza Lima')).toBe(true);
     expect(credorConfere('MARTA DE SOUZA LIMA', '')).toBe(true);

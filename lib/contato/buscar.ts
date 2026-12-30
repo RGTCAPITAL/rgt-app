@@ -86,8 +86,37 @@ const RE_PAPEL_ANTES_DO_NOME = new RegExp(
   `\\b(?:${PAPEL_DE_OUTRO})(?:\\([AOS]+\\))*(?:\\s+D[OAE]S?(?:\\([AOS]+\\))*\\s+[A-Z]+(?:\\([AOS]+\\))*)?[\\s:.,-]*$`,
 );
 
+/** "casada com FULANO, CPF": o CPF pode ser do cônjuge. */
+const RE_CONJUGE = /\b(?:CASAD[OA]|CONVIVENTE|ESTAVEL|VIUV[OA])\s+(?:COM|D[EOA])\b/;
+/** "FULANA REQUERENTE: CPF ...": começou outro campo, já é outra pessoa. */
+const RE_OUTRO_CAMPO =
+  /(?<!\bD[OA]S?(?:\([AO]\))?\s)\b(?:AUTORA?|EXEQUENTE|REQUERENTE|RECLAMANTE|CREDORA?|BENEFICIARI[OA])\s*:/;
+
+/**
+ * Palavras que vêm coladas antes do nome sem fazer parte dele ("EM FAVOR DE
+ * ANA", "BENEFICIÁRIO ANA"). Qualquer outra pode ser o começo de um nome maior:
+ * "MARIA ANA SOUZA LIMA" não é "ANA SOUZA LIMA".
+ */
+const PODE_VIR_ANTES: ReadonlySet<string> = new Set(
+  (
+    'FAVOR NOME EXEQUENDO ESPOLIO HABILITACAO POR EM AO AOS PELO PELA PARA QUE COMO E SR SRA DONA ' +
+    'AUTOR AUTORA EXEQUENTE REQUERENTE RECLAMANTE BENEFICIARIO BENEFICIARIA CREDOR CREDORA CEDENTE TITULAR PARTE ' +
+    'AGRAVADO AGRAVADA RECORRIDO RECORRIDA APELADO APELADA EMBARGADO EMBARGADA INTERESSADO INTERESSADA ' +
+    'SERVIDOR SERVIDORA FUNCIONARIO FUNCIONARIA APOSENTADO APOSENTADA PENSIONISTA SEGURADO SEGURADA ' +
+    'SUBSTITUIDO SUBSTITUIDA SUCESSOR SUCESSORA HERDEIRO HERDEIRA HABILITADO HABILITADA FALECIDO FALECIDA ' +
+    'PRINCIPAL PROCESSUAL CPF RELATORIO DESPACHO DECISAO SENTENCA INTIMACAO CREDITO VALOR PRECATORIO REQUISITORIO'
+  ).split(' '),
+);
+/** O nome procurado é só o fim do nome de outra pessoa? */
+function podeSerNomeMaior(antes: string): boolean {
+  const m = /([A-Z]{2,}) (?:D[EOA]S? )?$/.exec(antes);
+  if (!m || /^D[EOA]S?$/.test(m[1]!)) return false;
+  return !PODE_VIR_ANTES.has(m[1]!);
+}
+
 /** Entre o nome e o CPF só há qualificação ("brasileira, casada, CPF nº")? */
 function meioLimpo(meio: string, formatado: boolean): boolean {
+  if (RE_CONJUGE.test(meio) || RE_OUTRO_CAMPO.test(meio)) return false;
   if ((meio.match(/[A-Z]{2,}/g) ?? []).some((p) => !PODE_FICAR_NO_MEIO.has(p))) return false;
   const cpfs = meio.match(/\bCPF\b/g)?.length ?? 0;
   // Dois "CPF" no meio: o primeiro era o do credor, escondido ou com erro.
@@ -135,7 +164,7 @@ export function cpfNoTexto(texto: string, nomeCredor: string): string | null {
     if (/[A-Z]/.test(t[p - 1] ?? ' ') || /[A-Z]/.test(t[fim] ?? ' ')) continue;
     const antes = t.slice(Math.max(0, p - 90), p);
     if (papelAntesDoNome(antes)) return null;
-    if (RE_PAPEL_ANTES_DO_NOME.test(antes)) continue;
+    if (RE_PAPEL_ANTES_DO_NOME.test(antes) || podeSerNomeMaior(antes)) continue;
     const anterior = achados.findLast((x) => x.fim <= p);
     if (anterior && coladoNoAnterior(t.slice(anterior.fim, p))) continue;
     const perto = achados.find((x) => x.pos > p && x.pos - fim < 120);
@@ -194,7 +223,9 @@ export async function cpfNaJudit(
       const doc = String(p.main_document ?? '').replace(/\D/g, '');
       if (doc.length !== 11 || !cpfValido(doc)) continue;
       // A Judit lista os advogados junto com as partes, no mesmo lado do credor.
-      if (RE_PAPEL_DE_OUTRO.test(nomeParaCredilink(p.person_type ?? ''))) continue;
+      const papel = nomeParaCredilink(p.person_type ?? '');
+      if (RE_PAPEL_DE_OUTRO.test(papel) || /\b(?:LAWYER|ATTORNEY|DEFENSOR[A]?)\b/.test(papel))
+        continue;
       const candidato = { cpf: doc, nome: nomeParaCredilink(p.name ?? '') };
       if (p.side && !/active|ativo|autor/i.test(p.side)) {
         // Quando quem recorre é o Estado, o credor vira o AGRAVADO/RECORRIDO:
@@ -208,8 +239,10 @@ export async function cpfNaJudit(
       candidatos.push(candidato);
     }
   }
-  const igual = candidatos.find((c) => c.nome === nome) ?? recorridos[0];
-  if (igual) return igual.cpf;
+  const iguais = candidatos.filter((c) => c.nome === nome);
+  const cpfsIguais = new Set((iguais.length ? iguais : recorridos).map((c) => c.cpf));
+  // Dois homônimos com CPFs diferentes no mesmo processo: não escolhe um.
+  if (cpfsIguais.size) return cpfsIguais.size === 1 ? [...cpfsIguais][0]! : null;
   // Só o primeiro nome igual, ou ser o único da lista, trazia o CPF de outra parte.
   // E duas pessoas de nome parecido (irmãs no mesmo processo): não escolhe uma.
   const parecidos = new Set(candidatos.filter((c) => mesmoNome(c.nome, nome)).map((c) => c.cpf));

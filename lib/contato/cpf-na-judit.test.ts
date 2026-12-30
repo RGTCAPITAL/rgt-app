@@ -42,6 +42,16 @@ describe('cpfNaJudit', () => {
       expect(await achar(parte('Active', papel))).toBeNull();
     expect(await achar(parte('', 'ADVOGADO'))).toBeNull();
   });
+  it('advogado com o papel em inglês, e defensor, também não', async () => {
+    for (const papel of ['LAWYER', 'Attorney', 'DEFENSOR PÚBLICO'])
+      expect(await achar(parte('Active', papel))).toBeNull();
+  });
+  it('dois homônimos com CPFs diferentes: não escolhe um', async () => {
+    const um = parte('Active', 'EXEQUENTE');
+    const sb = banco([um, { ...um, main_document: '11144477735' }]);
+    expect(await cpfNaJudit(sb, '0', 'Maria de Teste Silva')).toBeNull();
+    expect(await cpfNaJudit(banco([um, { ...um }]), '0', 'Maria de Teste Silva')).toBe(CPF);
+  });
   it('duas pessoas de nome parecido (irmãs): não escolhe uma', async () => {
     const outra = {
       ...parte('Active', 'AUTOR', 'Maria Ana de Teste Silva'),

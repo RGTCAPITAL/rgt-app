@@ -90,6 +90,21 @@ describe('CPF de outra pessoa não passa', () => {
     ])
       expect(cpfNoTexto(t, 'ANA SOUZA LIMA')).toBeNull();
   });
+  it('o nome procurado é só o fim do nome de outra pessoa', () => {
+    for (const antes of ['MARIA ', 'MARIA DE '])
+      expect(cpfNoTexto(`${antes}ANA SOUZA LIMA, CPF 529.982.247-25`, 'ANA SOUZA LIMA')).toBeNull();
+    for (const antes of ['EM FAVOR DE ', 'BENEFICIÁRIO ', 'PAULO REIS E ', 'Nome: ', ''])
+      expect(cpfNoTexto(`${antes}ANA SOUZA LIMA, CPF 529.982.247-25`, 'ANA SOUZA LIMA')).toBe(
+        '52998224725',
+      );
+  });
+  it('CPF do cônjuge, ou do campo seguinte, não é do credor', () => {
+    for (const meio of [', casada com o autor, CPF ', ' REQUERENTE: CPF '])
+      expect(cpfNoTexto(`ANA SOUZA LIMA${meio}529.982.247-25`, 'ANA SOUZA LIMA')).toBeNull();
+    expect(cpfNoTexto('ANA SOUZA LIMA CPF DO BENEFICIÁRIO: 529.982.247-25', 'ANA SOUZA LIMA')).toBe(
+      '52998224725',
+    );
+  });
   it('lista com o CPF DEPOIS do nome vale quando a pontuação separa as pessoas', () => {
     const lista = (sep: string) =>
       `PAULO REIS MOTA CPF: 111.444.777-35${sep}ANA SOUZA LIMA CPF: 529.982.247-25`;

@@ -149,7 +149,7 @@ const RE_CAUDA = new RegExp(
 );
 
 /** "NOME SOCIAL registrado(a) civilmente como NOME CIVIL": fica o primeiro. */
-const RE_NOME_CIVIL = /\s+registrad[oa](?:\([ao]\))? civilmente\b.*$/i;
+const RE_NOME_CIVIL = /\s+REGISTRAD[OA](?:\([AO]\))? CIVILMENTE\b.*$/;
 /** "FULANO DE TAL D E C I S Ã O": o título do ato, letra por letra. */
 const RE_TITULO_ESPACADO = new RegExp(`(?: [${MAI}]){4,}(?: .*)?$`);
 /** Numa lista "ANA, BRUNO, representado por...": daqui em diante já não são credores. */
@@ -159,8 +159,9 @@ const RE_FIM_DA_LISTA =
 const NOME_MAX = 150;
 const RE_E_OUTROS = /(?:^|\s)E OUTR[OA]S?(?:\s|$|\().*$/;
 const RE_ESPOLIO_SUFIXO = /\s*\(ESP[ÓO]LIO(?: DE)?\)\s*/g;
-/** "ESPÓLIO DE NOME" ou "INVENTARIANTE ESPÓLIO DE NOME": o crédito é do falecido. */
-const RE_ESPOLIO_PREFIXO = /(?:^|\s)ESP[ÓO]LIO D[EOA]\s+(.+)$/;
+/** "ESPÓLIO DE NOME", "SUCESSÃO DE NOME", "HERDEIROS DE NOME": o crédito é do falecido. */
+const RE_ESPOLIO_PREFIXO =
+  /(?:^|\s)(?:ESP[ÓO]LIO|SUCESS[ÃA]O|SUCESSOR(?:ES|AS?)?|HERDEIR[OA]S?) D[EOA]\s+(.+)$/;
 
 /** Placeholders que aparecem no lugar do nome ("RECORRIDOS: OS MESMOS"). */
 const NOMES_VAZIOS: ReadonlySet<string> = new Set(['OS MESMOS', 'AS MESMAS', 'O MESMO', 'A MESMA']);
@@ -192,7 +193,9 @@ function soIniciais(nome: string): boolean {
  * "E OUTROS" no texto real e não pode esconder a plúrima.
  */
 function analisarNome(bruto: string): NomeAnalisado | null {
-  let s = corrigirCaixaLegada(bruto).replace(/\s+/g, ' ').trim();
+  // A lista vem às vezes em minúsculas ("Espólio de Fulano", TJAL e TJPR), e
+  // tudo que limpa o nome lê maiúsculas.
+  let s = corrigirCaixaLegada(bruto).replace(/\s+/g, ' ').trim().toUpperCase();
 
   const cauda = RE_CAUDA.exec(s);
   if (cauda) s = s.slice(0, cauda.index);

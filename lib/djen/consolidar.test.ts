@@ -504,6 +504,16 @@ describe('escolherCredor', () => {
     expect(com('MARTA DE SOUZA LIMA (REGISTRO ANTIGO)').nome).toBe('MARTA DE SOUZA LIMA');
   });
 
+  it('nome em minúsculas na lista passa pela mesma limpeza', () => {
+    const so = (nome: string) =>
+      escolherCredor([pub({ texto: 'Intimação.', destinatarios: [[nome, 'A']] })]);
+    expect(so('Espólio de Marta de Souza Lima').nome).toBe('MARTA DE SOUZA LIMA (ESPÓLIO)');
+    expect(so('Sucessão de Marta de Souza Lima').nome).toBe('MARTA DE SOUZA LIMA (ESPÓLIO)');
+    expect(so('Marta de Souza Lima representada por Helena Prado Couto').nome).toBe(
+      'MARTA DE SOUZA LIMA',
+    );
+  });
+
   it('"nome" gigante (texto inteiro em maiúsculas) não derruba a coleta', () => {
     const c = escolherCredor([
       pub({

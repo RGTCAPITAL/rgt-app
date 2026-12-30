@@ -13,7 +13,7 @@ import type { ResultadoTriagem } from './schema';
 
 /** Daqui pra frente o texto da IA já fala de outra pessoa, não do credor. */
 const RE_OUTRA_PESSOA =
-  /[,;(-]?\s*\b(?:representad[oa]|assistid[oa]|sucedid[oa]|substitu[ií]d[oa]|advogad[oa]|procurador[a]?|curador[a]?|tutor[a]?|representante|genitor[a]?|por (?:seu|sua))\b.*$/i;
+  /[,;(-]?\s*\b(?:(?:herdeir[oa]s?|vi[úu]v[oa]|filh[oa]s?|espos[oa]|sucessor[a]?) d[eoa]s?|representad[oa]|assistid[oa]|sucedid[oa]|substitu[ií]d[oa]|advogad[oa]|procurador[a]?|curador[a]?|tutor[a]?|representante|genitor[a]?|por (?:seu|sua))\b.*$/i;
 /** "Fulana (representante do menor)", "Fulano, advogado": o papel é da própria pessoa. */
 const RE_NAO_E_O_CREDOR =
   /^[^,;:()–]+(?:[,;(–]|\s-\s)\s*(?:(?:na qualidade de|como)\s+)?(?:representante|curador[a]?|tutor[a]?|genitor[a]?|m[ãa]e|pai|advogad[oa]|procurador[a]?|inventariante|cession[áa]ri[oa]|perit[oa])(?:\s+legal)?\s*(?:d[oae]s?\b|[,;)]|$)/i;
@@ -26,8 +26,8 @@ const RE_ANTES_DO_NOME =
 const soONome = (nome: string) =>
   nome
     .replace(RE_TRATAMENTO, '')
+    .replace(RE_ANTES_DO_NOME, '')
     .replace(RE_OUTRA_PESSOA, ' ')
-    .replace(RE_ANTES_DO_NOME, ' ')
     .replace(/\s+e\s+outr[oa]s?\b.*$/i, ' ');
 
 /** `false` só quando dá pra dizer que são pessoas diferentes. */
