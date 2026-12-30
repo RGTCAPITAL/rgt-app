@@ -392,6 +392,7 @@ export default async function OperacaoDetalhePage({
       uf: dados.uf,
       impede: dados.impede,
       euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
+      semArquivo: fluxo.ok ? fluxo.certidoesSemArquivo : [],
     };
   }
   // A última análise pode ser um "não" (operação reaberta): aí não há compra aprovada.

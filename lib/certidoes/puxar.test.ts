@@ -4,7 +4,7 @@ import { MAX_VOLTAS, pedirContinuacao } from './continuar';
 import { CUSTO_CERTIDAO_BRL, type DadosDoCredor } from './directdata';
 import type * as directdata from './directdata';
 import { acompanharLote, nomeDoArquivo, recolher, reservar, rodarLote } from './puxar';
-import { CONSULTAS, EM_ANDAMENTO, type Consulta, type StatusConsulta } from './tipos';
+import { CONSULTAS, EM_ANDAMENTO, SEM_CADASTRO, type Consulta, type StatusConsulta } from './tipos';
 
 /**
  * O caminho de uma certidão, do clique ao aviso, com banco e fornecedor de
@@ -836,6 +836,22 @@ describe('a espera', () => {
       erro: 'Fora do ar.',
       custo_brl: 0,
     });
+  });
+
+  it.each<[Consulta, string]>([
+    ['tributos_estaduais', SEM_CADASTRO],
+    ['trabalhista', 'O órgão não encontrou este CPF. Confira os dados do credor.'],
+  ])('%s: o órgão não conhece o CPF: é cobrada e não reabre', async (consulta, erro) => {
+    const b = bancoFalso();
+    const api = apiFalsa({ buscar: async () => ({ tipo: 'nao_achou' }) });
+    await correr(clicar(b, api, [consulta]));
+    expect(b.certidao(consulta)).toMatchObject({
+      status: 'falhou',
+      erro,
+      uid: null,
+      custo_brl: CUSTO_CERTIDAO_BRL,
+    });
+    expect(b.documentos()).toEqual([]);
   });
 
   it('órgão lento: o servidor pede para continuar na volta seguinte', async () => {

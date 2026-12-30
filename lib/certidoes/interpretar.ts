@@ -65,6 +65,8 @@ const EH_IMPOSTO: ReadonlySet<Consulta> = new Set(['tributos_federais', 'tributo
 const RE_NADA = /n[aã]o\s+consta|nada\s+consta|n[aã]o\s+possui/i;
 /** "Efeitos de negativa" na Receita, "Efeito Negativo" na SEFAZ-AL. */
 const RE_EFEITO = /efeitos?\s+(de\s+)?negativ[oa]/i;
+/** Mato Grosso põe um aviso no lugar do nome de quem não tem cadastro lá. */
+const RE_SEM_CADASTRO = /n[aã]o\s+(consta|est[aá]|possui|tem|inscrit|cadastrad|identificad)/i;
 const MAX_DETALHES = 5;
 
 /** Um processo ou débito em uma linha: "0000000-00… · 1ª Vara…". */
@@ -148,7 +150,7 @@ export function interpretar(consulta: Consulta, corpo: unknown, cedente: string)
   if (flag !== false || !RE_NADA.test(dizem))
     return diz('conferir', 'A resposta do órgão não ficou clara. Abra o PDF e confira.');
   if (!nome) return diz('conferir', 'A certidão veio sem o nome. Abra o PDF e confira de quem é.');
-  if (!mesmoNome(nome, cedente))
+  if (!RE_SEM_CADASTRO.test(nome) && !mesmoNome(nome, cedente))
     return diz(
       'conferir',
       'A certidão saiu com outro nome: o CPF do cadastro pode ser de outra pessoa.',

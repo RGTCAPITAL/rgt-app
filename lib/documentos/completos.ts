@@ -17,11 +17,16 @@ export function checklists(op: OpDocumentos, tipos: ReadonlySet<string>) {
     dataNascimento: op.cedente_data_nascimento,
     hojeIso: hojeEmSaoPaulo(),
   };
-  const certidoes = situacaoBloco(itensDoBloco('certidoes', ctx), tipos);
+  const itens = itensDoBloco('certidoes', ctx);
+  const certidoes = situacaoBloco(itens, tipos);
   return {
     cedenteCompleto: situacaoBloco(itensDoBloco('cedente', ctx), tipos).completo,
     certidoesCompletas: certidoes.completo,
     certidoesFaltando: certidoes.obrigatoriosTotal - certidoes.obrigatoriosEnviados,
+    /** As linhas obrigatórias ainda sem arquivo. */
+    certidoesSemArquivo: itens
+      .filter((i) => i.obrigatorio && !tipos.has(i.tipo))
+      .map((i) => i.tipo),
   };
 }
 

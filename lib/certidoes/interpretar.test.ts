@@ -276,6 +276,14 @@ describe('na dúvida, uma pessoa confere', () => {
     expect(l?.resumo).toMatch(/outro nome/);
   });
 
+  it('o estado escreve um aviso no lugar do nome de quem não tem cadastro lá (MT)', () => {
+    const nomeEntidade = 'Contribuinte não consta no Cadastro de Contribuinte da SEFAZ e PGE';
+    expect(ler('tributos_estaduais', { nome: undefined, nomeEntidade })).toMatchObject({
+      resultado: 'limpa',
+      resumo: 'Nada consta.',
+    });
+  });
+
   it('nome com acento, partícula ou sobrenome a mais é a mesma pessoa', () => {
     expect(ler('federal_civel', { nomeEntidade: 'CRÉDORA TESTE SILVA EXEMPLO' })?.resultado).toBe(
       'limpa',

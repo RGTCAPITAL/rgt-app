@@ -31,6 +31,7 @@ export async function carregarContextoFluxo(
       ctx: ContextoFluxo;
       op: OpFluxo;
       certidoesFaltando: number;
+      certidoesSemArquivo: string[];
       certidoes: CertidoesLidas;
     }
   | { ok: false; error: string }
@@ -68,12 +69,14 @@ export async function carregarContextoFluxo(
     ...tipos,
     ...(certidoes.ok ? documentosSemPapel(certidoes.certidoes) : []),
   ]);
-  const { cedenteCompleto, certidoesCompletas, certidoesFaltando } = checklists(op, respondidos);
+  const { cedenteCompleto, certidoesCompletas, certidoesFaltando, certidoesSemArquivo } =
+    checklists(op, respondidos);
 
   return {
     ok: true,
     op,
     certidoesFaltando,
+    certidoesSemArquivo,
     certidoes,
     ctx: {
       etapa: op.etapa_atual,

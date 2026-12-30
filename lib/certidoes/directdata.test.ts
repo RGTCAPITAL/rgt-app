@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { baixarPdf, buscar, enderecoConfiavel, pedir, type DadosDoCredor } from './directdata';
-import { CONSULTAS } from './tipos';
+import { CONSULTAS, SO_NO_SITE } from './tipos';
 
 /** Fetch falso: nada sai da máquina e nada é cobrado. CPF inventado. */
 const CREDORA: DadosDoCredor = { cpf: '52998224725', nascimento: '1950-03-09', uf: 'AL' };
@@ -169,14 +169,21 @@ describe('buscar a resposta', () => {
     });
   });
 
-  it.each(['Não Encontrado', 'Documento não foi encontrado'])(
-    '"%s": o órgão não achou o CPF, manda conferir os dados',
+  it('manutenção que não volta (impostos de Minas): só no site do órgão', async () => {
+    const corpo = meta('Consulta Em Manutenção');
+    responde(503, { ...corpo, metaDados: { ...corpo.metaDados, mensagem: 'Descontinuada' } });
+    expect(await buscar('uid-teste')).toEqual({ tipo: 'falhou', erro: SO_NO_SITE });
+    expect(await pedir('tributos_estaduais', { ...CREDORA, uf: 'MG' })).toEqual({
+      tipo: 'recusado',
+      erro: SO_NO_SITE,
+    });
+  });
+
+  it.each(['Documento Entidade Não Encontrada', 'Não Encontrado', 'Documento não foi encontrado'])(
+    '"%s": o órgão não conhece o CPF',
     async (resultado) => {
       responde(404, meta(resultado));
-      expect(await buscar('uid-teste')).toEqual({
-        tipo: 'falhou',
-        erro: expect.stringContaining('não encontrou este CPF'),
-      });
+      expect(await buscar('uid-teste')).toEqual({ tipo: 'nao_achou' });
     },
   );
 

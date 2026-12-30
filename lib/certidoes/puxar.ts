@@ -13,6 +13,7 @@ import {
   DOCUMENTOS_DA_CONSULTA,
   EM_ANDAMENTO,
   PDF_NAO_ABRIU,
+  SEM_CADASTRO,
   mesmoLugar,
   nomeComLugar,
   type Consulta,
@@ -385,6 +386,18 @@ async function recolherUma(
     await falhar(sb, l, { erro: 'O órgão não respondeu. Tente de novo.' });
     return false;
   }
+  if (r.tipo === 'nao_achou') {
+    await falhar(sb, l, {
+      erro:
+        l.consulta === 'tributos_estaduais'
+          ? SEM_CADASTRO
+          : 'O órgão não encontrou este CPF. Confira os dados do credor.',
+      custo_brl: directdata.CUSTO_CERTIDAO_BRL,
+      // Sem isto o próximo clique reabriria esta resposta, com o CPF errado.
+      uid: null,
+    });
+    return false;
+  }
   if (r.tipo === 'falhou') {
     // Falha técnica não é cobrada.
     await falhar(sb, l, { erro: r.erro, custo_brl: 0 });
@@ -532,7 +545,7 @@ async function fecharLote(sb: SupabaseClient, lote: string): Promise<boolean> {
       .eq('lote', lote)
       .is('avisado_em', null)
       .select(
-        'operacao_id, criado_por, status, resultado, operacao:operacoes(cedente_nome, etapa_atual)',
+        'operacao_id, criado_por, consulta, uf, status, resultado, erro, operacao:operacoes(cedente_nome, etapa_atual)',
       )
       .returns<LinhaFechada[]>();
     if (erroMarca) throw new Error(erroMarca.message);
@@ -567,8 +580,11 @@ async function desmarcarAviso(sb: SupabaseClient, lote: string) {
 type LinhaFechada = {
   operacao_id: string;
   criado_por: string | null;
+  consulta: Consulta;
+  uf: Uf;
   status: string;
   resultado: string | null;
+  erro: string | null;
   operacao: { cedente_nome: string; etapa_atual: string } | null;
 };
 

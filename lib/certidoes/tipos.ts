@@ -127,5 +127,69 @@ export type ConsultaFeita = {
   criado_por: string | null;
 };
 
+/**
+ * Fica em `erro`: o fornecedor não tem esta certidão (a de impostos de Minas, em
+ * 29/12/2026). Nenhuma lista diz quais estados faltam: ele só avisa na resposta,
+ * que não é cobrada. Tentar de novo não adianta.
+ */
+export const SO_NO_SITE = 'O órgão só entrega no site dele.';
+/**
+ * O estado não conhece o CPF e não emite sozinho (Rio Grande do Norte, em
+ * 29/12/2026; os outros emitem assim mesmo). Esta resposta é cobrada.
+ */
+export const SEM_CADASTRO = 'O estado não tem cadastro deste CPF.';
+export const soAMao = (erro: string | null) => erro === SO_NO_SITE || erro === SEM_CADASTRO;
+
+/** Onde tirar os impostos dos estados que não saem por aqui (páginas oficiais). */
+export const SITE_DOS_IMPOSTOS: Partial<Record<Uf, string>> = {
+  // Pede entrar com o gov.br; a negativa sai para qualquer pessoa que entrar.
+  MG: 'https://cdt.fazenda.mg.gov.br',
+  RN: 'https://uvt.sefaz.rn.gov.br',
+};
+
+/** O papel que chega não olha tudo, e ele mesmo diz: falta outra, tirada à mão. */
+export type FaltaOutra = {
+  /** O que tem de errado com a que veio. */
+  porque: string;
+  /** Qual é a outra, para completar "Falta …". */
+  qual: string;
+  /** A mesma coisa em poucas palavras, para o selo da linha. */
+  selo: string;
+  site: string;
+};
+
+/**
+ * Pelo lugar que emitiu. Lido nos PDFs de 24 e 29/12/2026 (27 lugares):
+ *  - TRF6 (Minas): a observação "g" deixa de fora o eproc de 1º e 2º graus;
+ *  - AC: "excetuados os créditos inscritos em Dívida Ativa";
+ *  - PI: vem a do Tribunal de Contas, que não fala de imposto.
+ */
+const FALTA_OUTRA: Readonly<Record<string, FaltaOutra>> = {
+  TRF6: {
+    porque: 'A que veio não olha o sistema novo do tribunal.',
+    qual: 'a do sistema novo (eproc)',
+    selo: 'Falta a do eproc',
+    site: 'https://certidao.trf6.jus.br',
+  },
+  AC: {
+    porque: 'A que veio não olha a dívida ativa do estado.',
+    qual: 'a de dívida ativa, da Procuradoria do Estado',
+    selo: 'Falta a dívida ativa',
+    site: 'https://www.ac.gov.br/servico/certidao-negativa-de-debitos-pge',
+  },
+  PI: {
+    porque: 'A que veio é do Tribunal de Contas, e não fala de imposto.',
+    qual: 'a de impostos, da Secretaria da Fazenda',
+    selo: 'Falta a da Fazenda',
+    site: 'https://pidigital.pi.gov.br/app/catalog/financas-e-pagamentos/obter-certidao-negativa-de-debitos-do-estado-piaui',
+  },
+};
+
+/** O motivo por inteiro: o que veio e qual é a que falta. */
+export const motivoDaFalta = (f: FaltaOutra) => `${f.porque} Falta ${f.qual}.`;
+
+export const faltaOutra = (consulta: Consulta, uf: Uf): FaltaOutra | null =>
+  FALTA_OUTRA[lugarDa(consulta, uf) ?? ''] ?? null;
+
 /** Vai no fim do resumo quando a resposta veio e o arquivo não. */
 export const PDF_NAO_ABRIU = 'O PDF não abriu';

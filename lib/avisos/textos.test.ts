@@ -132,7 +132,7 @@ describe('avisoOperacaoNova', () => {
 });
 
 describe('avisoCertidoes', () => {
-  const nada = { limpas: 0, pendencias: 0, conferir: 0, falhas: 0 };
+  const nada = { limpas: 0, incompletas: 0, pendencias: 0, conferir: 0, aMao: 0, falhas: 0 };
 
   it.each([
     [{ limpas: 5 }, 'Joana: certidões prontas', '5 limpas'],
@@ -147,6 +147,12 @@ describe('avisoCertidoes', () => {
       'Abra os documentos para ver.',
     ],
     [{ falhas: 2 }, 'Joana: as certidões não vieram', '2 não vieram: tente de novo'],
+    [
+      { limpas: 1, incompletas: 2, aMao: 1, falhas: 1 },
+      'Joana: certidões prontas',
+      '1 limpa · 2 incompletas · 1 para tirar à mão · 1 não veio: tente de novo',
+    ],
+    [{ aMao: 1 }, 'Joana: as certidões não vieram', '1 para tirar à mão'],
   ])('%j', (n, titulo, descricao) => {
     expect(avisoCertidoes('Joana', { ...nada, ...n })).toEqual({ titulo, descricao });
   });

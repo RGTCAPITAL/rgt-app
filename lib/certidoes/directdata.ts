@@ -1,5 +1,5 @@
 import { MAX_BYTES_DOCUMENTO, tipoPelosBytes } from '@/lib/documentos/arquivo';
-import { TRF_DA_UF, type Consulta, type Uf } from './tipos';
+import { SO_NO_SITE, TRF_DA_UF, type Consulta, type Uf } from './tipos';
 
 /**
  * As certidões na Direct Data, em segundo plano: pedir cobra e devolve um
@@ -55,8 +55,10 @@ export function pedidoDe(
 
 const cabecalho = () => ({ Authorization: `Bearer ${process.env.DIRECTD_TOKEN ?? ''}` });
 
-type Meta = { resultado?: string; consultaUid?: string };
+type Meta = { resultado?: string; mensagem?: string | null; consultaUid?: string };
 const metaDe = (j: unknown): Meta => (j as { metaDados?: Meta } | null)?.metaDados ?? {};
+/** Vem como "Consulta Em Manutenção", mas a mensagem diz que não volta. */
+const naoTemMais = (m: Meta) => /descontinuad/i.test(`${m.resultado ?? ''} ${m.mensagem ?? ''}`);
 const nomeDoErro = (e: unknown) => (e instanceof Error ? e.name : 'erro');
 
 export type RespostaPedido =
@@ -76,11 +78,13 @@ export async function pedir(consulta: Consulta, d: DadosDoCredor): Promise<Respo
       signal: AbortSignal.timeout(PEDIR_MAX_MS),
       cache: 'no-store',
     });
-    const uid = metaDe(await r.json().catch(() => null)).consultaUid;
+    const meta = metaDe(await r.json().catch(() => null));
+    const uid = meta.consultaUid;
     if (r.ok)
       return uid
         ? { tipo: 'aceito', uid }
         : { tipo: 'incerto', erro: 'O pedido saiu, mas a resposta não veio. Tente de novo.' };
+    if (naoTemMais(meta)) return { tipo: 'recusado', erro: SO_NO_SITE };
     if (r.status === 400)
       return { tipo: 'recusado', erro: 'O órgão recusou os dados. Confira o CPF e o nascimento.' };
     // 401 token, 403 saldo. Quem opera não resolve: o log diz qual dos dois.
@@ -104,6 +108,9 @@ export type RespostaBusca =
   /** Não deu para perguntar (rede, fornecedor instável): não diz nada sobre o órgão. */
   | { tipo: 'sem_resposta' }
   | { tipo: 'pronta'; corpo: unknown }
+  /** O órgão respondeu que não conhece o CPF. É resposta, então é cobrada. */
+  | { tipo: 'nao_achou' }
+  /** Falha do órgão ou do fornecedor: não é cobrada. */
   | { tipo: 'falhou'; erro: string };
 
 /** Grátis. Nunca lança. */
@@ -115,18 +122,19 @@ export async function buscar(uid: string): Promise<RespostaBusca> {
     );
     if (r.status === 202) return { tipo: 'esperando' };
     const corpo: unknown = await r.json().catch(() => null);
-    const resultado = metaDe(corpo).resultado ?? '';
+    const meta = metaDe(corpo);
+    const resultado = meta.resultado ?? '';
     if (/processamento/i.test(resultado)) return { tipo: 'esperando' };
     if (r.ok && /^sucesso/i.test(resultado)) return { tipo: 'pronta', corpo };
     // Erro sem o formato deles é instabilidade, não a resposta do órgão.
     if (!resultado) return { tipo: 'sem_resposta' };
+    if (naoTemMais(meta)) return { tipo: 'falhou', erro: SO_NO_SITE };
+    if (/n[aã]o\s+(foi\s+)?encontrad/i.test(resultado)) return { tipo: 'nao_achou' };
     return {
       tipo: 'falhou',
       erro: /manuten/i.test(resultado)
         ? 'O site do órgão está em manutenção. Tente de novo mais tarde.'
-        : /n[aã]o\s+(foi\s+)?encontrad/i.test(resultado)
-          ? 'O órgão não encontrou este CPF. Confira os dados do credor.'
-          : 'O órgão não respondeu. Tente de novo.',
+        : 'O órgão não respondeu. Tente de novo.',
     };
   } catch {
     return { tipo: 'sem_resposta' };

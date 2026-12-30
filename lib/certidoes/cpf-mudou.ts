@@ -55,6 +55,15 @@ export async function soltarCertidoesDoCpfAntigo(
     .neq('status', 'falhou')
     .select('id');
   if (error) return falhou(error.message);
+
+  // As que já tinham falhado também eram do CPF antigo: sem isto, o próximo clique
+  // reabriria o pedido antigo, ou a tela seguiria dizendo que o estado não o conhece.
+  const { error: erroAntigas } = await sb
+    .from('certidao_consultas')
+    .update({ uid: null, erro: 'O CPF do credor mudou. Puxe de novo.' })
+    .eq('operacao_id', operacaoId)
+    .eq('status', 'falhou');
+  if (erroAntigas) return falhou(erroAntigas.message);
   return (arquivos?.length ?? 0) + (consultas?.length ?? 0);
 }
 

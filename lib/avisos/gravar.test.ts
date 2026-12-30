@@ -149,8 +149,10 @@ describe('avisarCertidoesProntas', () => {
     credor: 'Joana Pereira Lima',
     destinatarios: ['estagiario', 'renato'],
     limpas: 4,
+    incompletas: 0,
     pendencias: 1,
     conferir: 0,
+    aMao: 0,
     falhas: 0,
   };
 

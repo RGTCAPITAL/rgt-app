@@ -3,8 +3,8 @@
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { CircleAlert, CircleCheck, CircleX, FileDown } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { CircleAlert, CircleCheck, CircleX, ExternalLink, FileDown } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { oQueFalta, type Falta } from '@/lib/certidoes/o-que-falta';
 import { faltaPuxar, type SituacaoCertidao } from '@/lib/certidoes/situacao';
 import { UFS, type Uf } from '@/lib/certidoes/tipos';
 import { acompanharCertidoes, puxarCertidoes } from './certidoes-actions';
@@ -29,6 +30,8 @@ export type CertidoesView = {
   impede: string | null;
   /** Quem está vendo é quem mandou puxar as que estão chegando: recebe o aviso. */
   euPedi: boolean;
+  /** As linhas obrigatórias das certidões ainda sem arquivo. */
+  semArquivo: string[];
 };
 
 const PERGUNTA_MS = 8_000;
@@ -159,21 +162,25 @@ export function PuxarCertidoes({
     c.lista.filter((x) => x.estado === e).map((x) => x.nome);
   const limpas = nome('limpa');
   const pendentes = nome('pendencia');
-  const conferir = c.lista.filter((x) => x.estado === 'conferir');
+  const conferir = c.lista.filter((x) => x.estado === 'conferir' && !x.falta);
   const deFora = nome('outro_estado');
-  const vencidas = c.lista.filter((x) => x.estado === 'vencida' && !x.esperar).map((x) => x.nome);
-  const esperar = c.lista.filter((x) => x.esperar).map((x) => x.nome);
-  const falharam = c.lista
-    .filter((x) => x.falha && !['anexada', 'limpa'].includes(x.estado))
+  const vencidas = c.lista
+    .filter((x) => x.estado === 'vencida' && !x.esperar && !x.soNoSite)
     .map((x) => x.nome);
-  const temResposta =
-    [limpas, pendentes, conferir, deFora, vencidas, esperar, falharam].flat().length > 0;
+  const esperar = c.lista.filter((x) => x.esperar).map((x) => x.nome);
+  const temResposta = c.lista.some(
+    (x) => x.falha || !['vazia', 'anexada', 'puxando'].includes(x.estado),
+  );
+  // Só depois de puxar: antes, falta tudo, e a lista de Documentos já mostra.
+  const falta = temResposta && puxando === 0 ? oQueFalta(c.lista, c.semArquivo) : null;
   const rotulo =
     faltam.length === c.lista.length
       ? 'Puxar certidões'
-      : c.lista.some((x) => x.estado === 'vazia')
-        ? 'Puxar as que faltam'
-        : 'Puxar de novo';
+      : falta?.deNovo.length === faltam.length
+        ? 'Tentar de novo'
+        : c.lista.some((x) => x.estado === 'vazia')
+          ? 'Puxar as que faltam'
+          : 'Puxar de novo';
   const mostraBotao = c.podePuxar && puxando === 0 && faltam.length > 0;
 
   if (!mostraBotao && puxando === 0 && !temResposta) return null;
@@ -236,12 +243,57 @@ export function PuxarCertidoes({
             nomes={vencidas}
           />
           <Resposta tom="ambar" titulo="Vence antes do cartório" nomes={esperar} />
-          <Resposta tom="ambar" titulo="Não veio" nomes={falharam} />
           <Resposta tom="verde" titulo="Nada consta" nomes={limpas} />
         </ul>
       )}
+
+      {falta && falta.aMao.length + falta.deNovo.length > 0 && (
+        <div className="space-y-4 rounded-lg border border-amber-200 bg-amber-50/60 p-4">
+          <h3 className="text-base font-semibold text-neutral-900">O que falta e por quê</h3>
+          <Faltas titulo="Tire no site do órgão e envie" itens={falta.aMao} />
+          <Faltas titulo="Não veio" itens={falta.deNovo} />
+        </div>
+      )}
       {pergunta}
     </div>
+  );
+}
+
+function Faltas({ titulo, itens }: { titulo: string; itens: Falta[] }) {
+  if (itens.length === 0) return null;
+  return (
+    <div>
+      <h4 className="text-sm font-semibold text-amber-900">{titulo}</h4>
+      <ul className="mt-1.5 divide-y divide-amber-200/70">
+        {itens.map((f) => (
+          <li
+            key={f.nome}
+            className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2"
+          >
+            <div className="min-w-0">
+              <div className="text-base font-medium text-neutral-900">{f.nome}</div>
+              <div className="text-sm text-neutral-800">{f.porque}</div>
+            </div>
+            {f.site && <AbrirSite site={f.site} />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Sempre a página oficial do órgão (ver lib/certidoes/tipos.ts). */
+export function AbrirSite({ site }: { site: string }) {
+  return (
+    <a
+      href={site}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={buttonVariants({ variant: 'outline', size: 'sm' })}
+    >
+      <ExternalLink className="size-4" />
+      Abrir o site
+    </a>
   );
 }
 

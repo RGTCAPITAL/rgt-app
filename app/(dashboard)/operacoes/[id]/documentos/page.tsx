@@ -179,6 +179,7 @@ export default async function DocumentosPage({
                   uf: dados.uf,
                   impede: dados.impede,
                   euPedi: certidoes.certidoes.some((c) => c.pedidaPor === user.id),
+                  semArquivo: fluxo.certidoesSemArquivo,
                 }
               : null
           }

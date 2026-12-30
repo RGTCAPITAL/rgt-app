@@ -8,8 +8,13 @@ import {
   mesmoLugar,
   nomeComLugar,
   NOME_CONSULTA,
+  faltaOutra,
+  motivoDaFalta,
+  SITE_DOS_IMPOSTOS,
+  soAMao,
   type Consulta,
   type ConsultaFeita,
+  type FaltaOutra,
   type Uf,
 } from './tipos';
 
@@ -44,6 +49,15 @@ export type SituacaoCertidao = {
   validaAte: string | null;
   /** A última tentativa falhou; `estado` é o que valia antes dela. */
   falha: string | null;
+  /**
+   * A última tentativa disse que esta só sai no site do órgão: puxar não adianta.
+   * É o nome da que falta, que pode não ser o da que já veio (outro estado).
+   */
+  soNoSite: string | null;
+  /** Com `soNoSite`: o endereço, quando a plataforma sabe. */
+  site: string | null;
+  /** A que veio não olha tudo, e ninguém anexou a outra ainda. */
+  falta: FaltaOutra | null;
   /**
    * O órgão já respondeu com pendência, e depois anexaram outro arquivo ou
    * puxaram para outro lugar. Segue marcando "Com restrição" até alguém explicar.
@@ -138,6 +152,15 @@ export function situacaoDasCertidoes(p: {
       validaAte: null,
       falha:
         !andando && ultima?.status === 'falhou' ? (ultima.erro ?? 'Não deu para puxar.') : null,
+      soNoSite:
+        !andando &&
+        ultima?.status === 'falhou' &&
+        soAMao(ultima.erro) &&
+        (!uf || mesmoLugar(consulta, ultima.uf, uf))
+          ? nomeComLugar(consulta, ultima.uf)
+          : null,
+      site: null as string | null,
+      falta: null,
       tinhaPendencia: false,
       noLugar: !pronta || !uf || !!daqui,
       esperar: false,
@@ -146,6 +169,9 @@ export function situacaoDasCertidoes(p: {
       pedidaPor: andando?.criado_por ?? null,
       desde: null,
     };
+
+    if (base.soNoSite && consulta === 'tributos_estaduais' && ultima)
+      base.site = SITE_DOS_IMPOSTOS[ultima.uf] ?? null;
 
     if (andando) return { ...base, estado: 'puxando' };
     if (!pronta) return { ...base, estado: completo ? 'anexada' : 'vazia' };
@@ -180,11 +206,19 @@ export function situacaoDasCertidoes(p: {
     const lugar = lugarDa(consulta, pronta.uf);
     const foraDoLugar = base.noLugar ? null : `Saiu para ${lugar}, mas o credor mora em ${uf}.`;
     const juntar = (...partes: (string | null)[]) => partes.filter(Boolean).join(' ') || null;
+    // A outra cobre os dois graus: basta um arquivo à mão, em qualquer das linhas.
+    // Se o PDF da que veio não abriu, os primeiros anexos são ela mesma.
+    const outra = base.noLugar ? faltaOutra(consulta, pronta.uf) : null;
+    const aMao = arquivos.filter(
+      (a) => !nossos.has(a.id) && Date.parse(a.uploaded_at) > hora(pronta),
+    );
+    const juntouOutra = aMao.length > (pronta.erro ? tipos.length : 0);
     const lida = {
       ...base,
       motivo: resultado === 'limpa' ? semAvisoDoPdf(pronta) || null : pronta.resumo,
       detalhes: pronta.detalhes,
       validaAte: pronta.valida_ate,
+      falta: juntouOutra ? null : outra,
       desde: desde(pronta),
     };
 
@@ -274,6 +308,13 @@ export function situacaoDasCertidoes(p: {
       return { ...comLembrete, estado: 'conferir', motivo: juntar(semUf, comLembrete.motivo) };
     // Limpa, mas apagaram o PDF: a linha volta a ficar por fazer.
     if (!completo) return { ...base, estado: 'vazia' };
+    // "Nada consta" que não olhou tudo não é "nada consta".
+    if (lida.falta)
+      return {
+        ...lida,
+        estado: 'conferir',
+        motivo: juntar('Nada consta.', motivoDaFalta(lida.falta)),
+      };
     return { ...lida, estado: 'limpa' };
   });
 }
@@ -286,7 +327,7 @@ export function situacaoDasCertidoes(p: {
 export function faltaPuxar(s: readonly SituacaoCertidao[], uf: Uf | null): Consulta[] {
   return s
     .filter((c) => {
-      if (c.estado === 'puxando' || c.estado === 'anexada' || c.esperar) return false;
+      if (c.estado === 'puxando' || c.estado === 'anexada' || c.esperar || c.soNoSite) return false;
       if (['vazia', 'vencida', 'outro_estado'].includes(c.estado)) return true;
       return uf !== null && c.uf !== null && !mesmoLugar(c.consulta, c.uf, uf);
     })
@@ -376,6 +417,11 @@ export function travaDaRestricao(
   const vencidas = nomes((c) => c.estado === 'vencida');
   if (vencidas.length)
     return `Venceu: ${juntarNomes(vencidas)}. Puxe de novo ou escreva por que segue assim.`;
+  const incompletas = s.filter((c) => c.estado === 'conferir' && c.falta !== null);
+  if (incompletas.length) {
+    const quais = [...new Set(incompletas.map((c) => c.falta!.qual))];
+    return `Em ${juntarNomes(incompletas.map((c) => c.nome))}, falta ${juntarNomes(quais)}. Anexe ou escreva por que segue assim.`;
+  }
   const conferir = nomes((c) => c.estado === 'conferir');
   if (conferir.length) return `Escreva o que você conferiu em ${juntarNomes(conferir)}.`;
   return null;
@@ -391,7 +437,8 @@ export const precisaDeGente = (c: SituacaoCertidao): boolean =>
 export function linhasDoResumo(s: readonly SituacaoCertidao[]): string[] {
   const linhas = s.filter(precisaDeGente).map((c) => {
     const venceu = c.estado === 'vencida' && c.validaAte && `Venceu em ${dataBR(c.validaAte)}.`;
-    const diz = [venceu, c.motivo].filter(Boolean).join(' ') || 'conferir';
+    const resta = c.falta && !c.motivo?.includes(c.falta.porque) && c.falta.porque;
+    const diz = [venceu, c.motivo, resta].filter(Boolean).join(' ') || 'conferir';
     return `${c.nome}: ${diz.replace(/\.$/, '')}`;
   });
   const limpas = s.filter((c) => c.estado === 'limpa');
@@ -445,18 +492,28 @@ export function novidadesDepoisDe(
 }
 
 /** Contagem para o aviso do sino. */
-export function contarResultados(linhas: readonly { status: string; resultado: string | null }[]): {
-  limpas: number;
-  pendencias: number;
-  conferir: number;
-  falhas: number;
-} {
-  const n = (f: (l: { status: string; resultado: string | null }) => boolean) =>
-    linhas.filter(f).length;
+export function contarResultados(
+  linhas: readonly {
+    consulta: Consulta;
+    uf: Uf;
+    status: string;
+    resultado: string | null;
+    erro: string | null;
+  }[],
+) {
+  const prontas = (r: string) => linhas.filter((l) => l.status === 'pronta' && l.resultado === r);
+  const falhas = linhas.filter((l) => l.status === 'falhou');
+  const limpas = prontas('limpa');
+  const incompletas = limpas.filter((l) => faltaOutra(l.consulta, l.uf)).length;
+  const aMao = falhas.filter((l) => soAMao(l.erro)).length;
   return {
-    limpas: n((l) => l.status === 'pronta' && l.resultado === 'limpa'),
-    pendencias: n((l) => l.status === 'pronta' && l.resultado === 'pendencia'),
-    conferir: n((l) => l.status === 'pronta' && l.resultado === 'conferir'),
-    falhas: n((l) => l.status === 'falhou'),
+    limpas: limpas.length - incompletas,
+    /** Nada consta, mas falta outra certidão. */
+    incompletas,
+    pendencias: prontas('pendencia').length,
+    conferir: prontas('conferir').length,
+    /** Só saem no site do órgão. */
+    aMao,
+    falhas: falhas.length - aMao,
   };
 }

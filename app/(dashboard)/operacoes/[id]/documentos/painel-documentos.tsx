@@ -31,7 +31,7 @@ import { labelTipoDoc } from '@/lib/documentos-checklist';
 import { cn } from '@/lib/utils';
 import { deletarDocumento, getSignedUrl } from '../documentos-actions';
 import { enviarDocumento } from '../enviar-documento';
-import { PuxarCertidoes, usePuxar, type CertidoesView } from '../puxar-certidoes';
+import { AbrirSite, PuxarCertidoes, usePuxar, type CertidoesView } from '../puxar-certidoes';
 import { EnviarVarios } from './enviar-varios';
 import { ABAIXO_DA_FAIXA } from './faixa-ia';
 
@@ -419,6 +419,8 @@ function LinhaDocumento({
   const [pending, startTransition] = useTransition();
   const enviado = arquivos.some((d) => d.tipo === item.tipo);
   const selo = certidao ? seloDa(certidao) : null;
+  const jaTem = certidao?.estado === 'anexada' || certidao?.estado === 'limpa';
+  const site = certidao?.falta?.site ?? (jaTem ? null : certidao?.site);
   const cor = selo?.cor ?? (enviado ? 'verde' : 'nenhuma');
 
   function enviar(files: FileList | null) {
@@ -500,6 +502,7 @@ function LinhaDocumento({
               {selo.rotulo}
             </span>
           )}
+          {site && <AbrirSite site={site} />}
           {selo?.puxarDeNovo && certidao && onPuxar && (
             <Button size="sm" variant="outline" onClick={() => onPuxar(certidao.consulta)}>
               <RefreshCw className="size-4" />
@@ -645,16 +648,17 @@ function seloDa(c: SituacaoCertidao): {
     case 'conferir':
       return {
         cor: 'ambar',
-        rotulo: 'Conferir',
+        rotulo: c.falta ? c.falta.selo : 'Conferir',
         texto: comFalha(c.motivo),
-        puxarDeNovo: 'Puxar de novo',
+        // A nova viria igual, e cada pedido é pago.
+        puxarDeNovo: c.falta ? undefined : 'Puxar de novo',
       };
     case 'outro_estado':
       return {
         cor: 'ambar',
         rotulo: 'Outro estado',
         texto: comFalha(c.motivo),
-        puxarDeNovo: 'Puxar de novo',
+        puxarDeNovo: c.soNoSite ? undefined : 'Puxar de novo',
       };
     case 'vencida': {
       // Ainda vale hoje, mas não no dia marcado no cartório.
@@ -671,10 +675,11 @@ function seloDa(c: SituacaoCertidao): {
             .filter(Boolean)
             .join(' '),
         ),
-        puxarDeNovo: c.esperar ? undefined : 'Puxar de novo',
+        puxarDeNovo: c.esperar || c.soNoSite ? undefined : 'Puxar de novo',
       };
     }
     case 'vazia':
+      if (c.soNoSite) return { cor: 'ambar', rotulo: 'À mão', texto: c.falha };
       return c.falha
         ? { cor: 'ambar', rotulo: 'Não veio', texto: c.falha, puxarDeNovo: 'Tentar de novo' }
         : null;

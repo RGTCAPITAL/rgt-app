@@ -7,6 +7,7 @@ import {
   avisoOperacaoNova,
   avisoPastaNova,
   contarPorDono,
+  type ContagemCertidoes,
   type ContagemConferencia,
   type TextoAviso,
 } from './textos';
@@ -124,11 +125,7 @@ export async function avisarCertidoesProntas(
     lote: string;
     credor: string;
     destinatarios: string[];
-    limpas: number;
-    pendencias: number;
-    conferir: number;
-    falhas: number;
-  },
+  } & ContagemCertidoes,
   sb: SupabaseClient,
 ): Promise<boolean> {
   try {

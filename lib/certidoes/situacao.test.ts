@@ -20,6 +20,8 @@ import {
   CONSULTAS,
   DOCUMENTOS_DA_CONSULTA,
   EM_ANDAMENTO,
+  SEM_CADASTRO,
+  SO_NO_SITE,
   type Consulta,
   type ConsultaFeita,
   type Uf,
@@ -720,6 +722,9 @@ const sit = (
   detalhes: [],
   validaAte: null,
   falha: null,
+  soNoSite: null,
+  site: null,
+  falta: null,
   tinhaPendencia: false,
   noLugar: true,
   esperar: false,
@@ -1045,14 +1050,135 @@ describe('novidadesDepoisDe a compra aprovada', () => {
   });
 });
 
-it('contarResultados: a que falhou não conta como limpa nem pendência', () => {
-  expect(
-    contarResultados([
-      { status: 'pronta', resultado: 'limpa' },
-      { status: 'pronta', resultado: 'limpa' },
-      { status: 'pronta', resultado: 'pendencia' },
-      { status: 'pronta', resultado: 'conferir' },
-      { status: 'falhou', resultado: null },
-    ]),
-  ).toEqual({ limpas: 2, pendencias: 1, conferir: 1, falhas: 1 });
+describe('contarResultados', () => {
+  const linha = (l: Partial<ConsultaFeita>) => ({ ...PRONTA, ...l });
+
+  it('a que falhou não conta como limpa nem pendência', () => {
+    expect(
+      contarResultados([
+        linha({}),
+        linha({}),
+        linha({ resultado: 'pendencia' }),
+        linha({ resultado: 'conferir' }),
+        linha(FALHOU),
+      ]),
+    ).toEqual({ limpas: 2, incompletas: 0, pendencias: 1, conferir: 1, aMao: 0, falhas: 1 });
+  });
+
+  it('Minas: as duas federais são incompletas, e a do estado é à mão', () => {
+    expect(
+      contarResultados([
+        linha({ consulta: 'federal_civel', uf: 'MG' }),
+        linha({ consulta: 'federal_criminal', uf: 'MG' }),
+        linha({ uf: 'MG' }),
+        linha({ ...FALHOU, consulta: 'tributos_estaduais', uf: 'MG', erro: SO_NO_SITE }),
+      ]),
+    ).toEqual({ limpas: 1, incompletas: 2, pendencias: 0, conferir: 0, aMao: 1, falhas: 0 });
+  });
+});
+
+describe('Minas: a federal que veio não olha tudo', () => {
+  const CIVEL = { consulta: 'federal_civel', uf: 'MG' } as const;
+  const g1 = pdf('pdf-1', CHEGOU, 'certidao_civel_federal_1_grau');
+  const g2 = pdf('pdf-2', CHEGOU, 'certidao_civel_federal_2_grau');
+  const outra = pdf('a-outra', DEPOIS, 'certidao_civel_federal_1_grau');
+  const civel = (c: Partial<ConsultaFeita>, arquivos: ReturnType<typeof pdf>[], uf: Uf = 'MG') =>
+    uma(
+      situacoes([{ ...CIVEL, documento_ids: ['pdf-1', 'pdf-2'], ...c }], arquivos, { uf }),
+      'federal_civel',
+    );
+
+  it('"nada consta" fica para conferir, dizendo o que falta e onde', () => {
+    const c = civel({}, [g1, g2]);
+    expect(c).toMatchObject({
+      estado: 'conferir',
+      falta: { site: 'https://certidao.trf6.jus.br' },
+      problema: false,
+    });
+    expect(c.motivo).toBe(
+      'Nada consta. A que veio não olha o sistema novo do tribunal. Falta a do sistema novo (eproc).',
+    );
+    // Puxar de novo traria a mesma, e cada pedido é pago.
+    expect(faltaPuxar([c], 'MG')).toEqual([]);
+  });
+
+  it('anexou a outra, numa linha só: limpa', () => {
+    expect(civel({}, [g1, g2, outra])).toMatchObject({ estado: 'limpa', falta: null });
+  });
+
+  it('o PDF não abriu: os dois anexos à mão são a que veio, a outra ainda falta', () => {
+    const semPdf: Partial<ConsultaFeita> = {
+      resultado: 'conferir',
+      erro: 'x',
+      documento_ids: [],
+    };
+    const m1 = pdf('m1', DEPOIS, 'certidao_civel_federal_1_grau');
+    const m2 = pdf('m2', DEPOIS, 'certidao_civel_federal_2_grau');
+    expect(civel(semPdf, [m1, m2])).toMatchObject({ estado: 'conferir' });
+    expect(civel(semPdf, [m1, m2, outra])).toMatchObject({ estado: 'limpa' });
+  });
+
+  it('com processo, continua pendência', () => {
+    expect(civel(PENDENCIA, [g1, g2])).toMatchObject({ estado: 'pendencia' });
+  });
+
+  it('o credor mora em outro estado: o que falta é a de lá', () => {
+    expect(civel({}, [g1, g2], 'AL')).toMatchObject({ estado: 'outro_estado', falta: null });
+  });
+
+  it.each(['AL', 'SP', 'DF'] as const)('%s: a federal continua limpa', (uf) => {
+    expect(civel({ uf }, [g1, g2], uf)).toMatchObject({ estado: 'limpa', falta: null });
+  });
+
+  it('para a análise, pede a outra ou o porquê; o resumo do Renato conta', () => {
+    const c = civel({}, [g1, g2]);
+    expect(travaDaRestricao([c], false, '')).toBe(
+      'Em Cível federal (TRF6), falta a do sistema novo (eproc). Anexe ou escreva por que segue assim.',
+    );
+    expect(travaDaRestricao([c], false, 'Tirei e nada consta.')).toBeNull();
+    expect(linhasDoResumo([c])).toEqual([
+      'Cível federal (TRF6): Nada consta. A que veio não olha o sistema novo do tribunal. Falta a do sistema novo (eproc)',
+    ]);
+  });
+});
+
+describe('a que só sai no site do órgão', () => {
+  const NAO_TEM = {
+    ...FALHOU,
+    consulta: 'tributos_estaduais',
+    uf: 'MG',
+    erro: SO_NO_SITE,
+  } as const;
+  const doEstado = (uf: Uf | null, consultas: Partial<ConsultaFeita>[] = [NAO_TEM]) =>
+    uma(situacoes(consultas, [], { uf }), 'tributos_estaduais');
+
+  it('o botão para de oferecer', () => {
+    const c = doEstado('MG');
+    expect(c).toMatchObject({ estado: 'vazia', soNoSite: 'Impostos do estado (MG)' });
+    expect(faltaPuxar([c], 'MG')).toEqual([]);
+  });
+
+  it('o credor mora em outro estado: lá pode sair', () => {
+    expect(doEstado('AL').soNoSite).toBeNull();
+    expect(faltaPuxar([doEstado('AL')], 'AL')).toEqual(['tributos_estaduais']);
+  });
+
+  it('já tinha saído para outro estado: a que falta é a de onde ele mora', () => {
+    const c = doEstado('MG', [{ consulta: 'tributos_estaduais', uf: 'SP' }, NAO_TEM]);
+    expect(c).toMatchObject({ estado: 'outro_estado', soNoSite: 'Impostos do estado (MG)' });
+    expect(faltaPuxar([c], 'MG')).toEqual([]);
+  });
+
+  it('o estado que não conhece o CPF também é à mão, com o endereço', () => {
+    const c = doEstado('RN', [{ ...NAO_TEM, uf: 'RN', erro: SEM_CADASTRO }]);
+    expect(c).toMatchObject({
+      soNoSite: 'Impostos do estado (RN)',
+      site: 'https://uvt.sefaz.rn.gov.br',
+    });
+    expect(faltaPuxar([c], 'RN')).toEqual([]);
+  });
+
+  it('a falha comum continua podendo tentar de novo', () => {
+    expect(doEstado('MG', [{ ...NAO_TEM, erro: 'O órgão não respondeu.' }]).soNoSite).toBeNull();
+  });
 });

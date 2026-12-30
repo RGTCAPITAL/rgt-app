@@ -98,19 +98,27 @@ export function avisoOperacaoNova(
   };
 }
 
+export type ContagemCertidoes = {
+  limpas: number;
+  incompletas: number;
+  pendencias: number;
+  conferir: number;
+  aMao: number;
+  falhas: number;
+};
+
 /**
  * Aviso para quem mandou puxar as certidões. O que precisa de gente vem antes:
  * "Joana Lima: certidões prontas, 1 com pendência" / "4 limpas · 1 não veio".
  */
-export function avisoCertidoes(
-  credor: string,
-  n: { limpas: number; pendencias: number; conferir: number; falhas: number },
-): TextoAviso {
+export function avisoCertidoes(credor: string, n: ContagemCertidoes): TextoAviso {
   const nome = credor.trim() || 'Operação';
-  const prontas = n.limpas + n.pendencias + n.conferir;
+  const prontas = n.limpas + n.incompletas + n.pendencias + n.conferir;
   const partes = [
     n.limpas ? `${n.limpas} ${n.limpas === 1 ? 'limpa' : 'limpas'}` : '',
+    n.incompletas ? `${n.incompletas} ${n.incompletas === 1 ? 'incompleta' : 'incompletas'}` : '',
     n.conferir ? `${n.conferir} para conferir` : '',
+    n.aMao ? `${n.aMao} para tirar à mão` : '',
     n.falhas ? `${n.falhas} ${n.falhas === 1 ? 'não veio' : 'não vieram'}: tente de novo` : '',
   ].filter(Boolean);
   return {
